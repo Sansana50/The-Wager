@@ -75,6 +75,17 @@ func _init() -> void:
 		var h := int(round(float(w) / CardView.CARD_RATIO))
 		check(int(c.size.x) == w and int(c.size.y) == h,
 			"sc=%.2f 的卡正好是 %d×%d（实际 %d×%d）" % [sc, w, h, int(c.size.x), int(c.size.y)])
+		# 放进一个更宽的 VBox 里，卡面不能被拉宽（之前卡组详情就是这么变方的）
+		var wide := VBoxContainer.new()
+		wide.custom_minimum_size = Vector2(360, 0)
+		host.add_child(wide)
+		var probe: Control = cv.make_card(GameData.make_card("guard", 1, ""),
+			func() -> void: pass, Callable(), sc)
+		wide.add_child(probe)
+		await self.process_frame
+		await self.process_frame
+		check(int(probe.size.x) == w, "VBox 里也不会被拉宽（容器 360 宽，卡牌 %d）" % int(probe.size.x))
+		wide.queue_free()
 		check(absf(float(c.size.y) / float(c.size.x) - 1024.0 / 734.0) < 0.01,
 			"sc=%.2f 的比例也对（%.4f）" % [sc, float(c.size.y) / float(c.size.x)])
 		c.queue_free()

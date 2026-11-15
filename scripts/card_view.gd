@@ -173,6 +173,9 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(w, h)
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# 水平方向也必须锁住：默认 FILL 会让卡片被同一个 VBox 里更宽的兄弟
+	# （比如按钮行）横向拉长，比例就毁了，变成了方卡。
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var style := StyleBoxFlat.new()
