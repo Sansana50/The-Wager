@@ -82,9 +82,9 @@ func _build() -> void:
 	deck_btn.pressed.connect(_open_deck)
 	row.add_child(deck_btn)
 
-	var pawn_btn := _make_button("卡 店", 133, 46)
-	pawn_btn.pressed.connect(_open_shop)
-	row.add_child(pawn_btn)
+	var shop_btn := _make_button("卡 店", 133, 46)
+	shop_btn.pressed.connect(_open_shop)
+	row.add_child(shop_btn)
 
 	var fuse_btn := _make_button("合 成", 133, 46)
 	fuse_btn.pressed.connect(_open_fuse)

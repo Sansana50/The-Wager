@@ -205,6 +205,7 @@ godot-m0/
 │   ├── test_card_levels.gd # 卡牌三级数值与文案
 │   ├── test_modes.gd       # 三档难度：入场费/强度/收益递增
 │   ├── test_rewards.gd     # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
+│   ├── test_scenes.gd      # 7 个场景全部加载 + 实例化（防「启动灰屏」）
 │   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 赌场搜打撤_v1.md
@@ -258,7 +259,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 十五个测试
+## 十六个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -276,6 +277,7 @@ godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数�
 godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里
 godot --headless --path . --script res://tests/test_modes.gd        # 三档：入场费/强度/收益递增，只有新手不丢牌组
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
+godot --headless --path . --script res://tests/test_scenes.gd       # 7 个场景全部实例化一遍（防「灰屏启动」）
 ```
 
 ---
