@@ -14,6 +14,8 @@ signal message(text: String)
 signal busted
 signal won
 signal lost
+# 卡牌被永久降级（腐蚀者）。main 用它同步本局牌组。
+signal card_degraded(uid: int, new_lv: int)
 
 const BASE_CASH := 0.4
 const BASE_DEALER_CASH := 0.8
@@ -65,15 +67,26 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary, augme
 	dealer_bet = int(opponent.get("bet", 1))
 	dealer_rule = str(opponent.get("rule", ""))
 
+	# 镜像：直接拿玩家这一局带的牌组打你（等级一起复制，词条不复制）
+	var dealer_deck = opponent.get("deck", GameData.STANDARD_DECK)
+	if dealer_rule == "mirror":
+		dealer_deck = player_deck
+
 	dealer = Gambler.new()
 	dealer.display_name = opponent["name"]
 	dealer.can_bust = bool(opponent.get("can_bust", false))
-	_setup_gambler(dealer, opponent.get("deck", GameData.STANDARD_DECK), opponent["bankroll"])
+	_setup_gambler(dealer, dealer_deck, opponent["bankroll"])
 
+	# 额外筹码必须同时给手牌位。
+	# 只给筹码是没用的 —— 庄家手牌上限 3 张，牌打完了筹码再多也照样结束回合。
+	var extra := 0
 	if dealer_rule == "rich":
-		dealer.chips_per_turn += 1
+		extra += 1
 	if opponent.has("extra_chips"):
-		dealer.chips_per_turn += int(opponent["extra_chips"])
+		extra += int(opponent["extra_chips"])
+	if extra > 0:
+		dealer.chips_per_turn += extra
+		dealer.hand_size += extra
 
 	_apply_augments(augments)
 
@@ -151,9 +164,41 @@ func _begin_round() -> void:
 		player.chips -= 1
 		message.emit("%s 收走了你 1 个筹码。" % dealer.display_name)
 
+	# 腐蚀者：每回合把你等级最高的一张牌打低一级
+	if dealer_rule == "corrode":
+		_corrode_player()
+
 	player_turn_active = true
 	message.emit("—— 第 %d 回合 ——" % round_index)
 	state_changed.emit()
+
+
+# 腐蚀：手上 / 牌库 / 弃牌堆里等级最高的一张，永久降 1 级（下限 Lv1）。
+# 同等级的有多张时随机挑一张。这一局内不会恢复 —— 撤离之后才复原。
+func _corrode_player() -> void:
+	var best_lv := 1
+	for zone in [player.hand, player.draw_pile, player.discard_pile]:
+		for card in zone:
+			best_lv = maxi(best_lv, GameData.card_lv(card))
+	if best_lv <= 1:
+		message.emit("%s 想腐蚀你的牌，但你的牌已经全是一级。" % dealer.display_name)
+		return
+
+	var candidates: Array = []
+	for zone in [player.hand, player.draw_pile, player.discard_pile]:
+		for card in zone:
+			if GameData.card_lv(card) == best_lv:
+				candidates.append(card)
+	if candidates.is_empty():
+		return
+
+	var target: Dictionary = candidates[rng.randi() % candidates.size()]
+	var new_lv := best_lv - 1
+	var uid := GameData.card_uid(target)
+	target["lv"] = new_lv
+	message.emit("腐蚀：你的「%s」从 %s 掉到 %s。"
+		% [GameData.card_name(target), GameData.roman_level(best_lv), GameData.roman_level(new_lv)])
+	card_degraded.emit(uid, new_lv)
 
 
 # ---------- 玩家操作 ----------

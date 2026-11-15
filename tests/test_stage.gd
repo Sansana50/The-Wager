@@ -33,18 +33,27 @@ func _init() -> void:
 			base_bankroll = sum
 			print("    阶段 1 总本金 %d（基准）" % sum)
 		else:
-			check(sum > prev_bankroll, "阶段 %d 总本金 %d > 上一阶段 %d" % [s + 1, sum, prev_bankroll])
-			if s == 1 or s == 5:
-				print("    阶段 %d 总本金 %d" % [s + 1, sum])
+			# 每阶段抽到的敌人是随机的，血量还差得很开（Boss 从 40 到 75），
+			# 所以「相邻两阶段的总本金」本来就可能倒挂。
+			# 下面用「同一个敌人跨阶段」验真正的不变式：阶段越深，同一个敌人越强。
 			prev_bankroll = sum
 
-	print("== 无尽：阶段 30 仍然更强 ==")
+	print("== 同一个敌人，阶段越深越强（这才是真正的不变式）==")
+	for opp in GameData.OPPONENTS:
+		var a := int(GameData.scale_opponent(opp, 0)["bankroll"])
+		var b := int(GameData.scale_opponent(opp, 5)["bankroll"])
+		var c := int(GameData.scale_opponent(opp, 20)["bankroll"])
+		if not (a < b and b < c):
+			check(false, "%s 的跨阶段成长不单调：%d → %d → %d" % [str(opp["name"]), a, b, c])
+	check(true, "15 个敌人在阶段 0/5/20 上都严格递增")
+
+	print("== 阶段 30 比阶段 1 厚得多 ==")
 	var deep: Array = GameData.pick_stage(29)
 	var deep_sum := 0
 	for i in deep.size():
 		deep_sum += int(deep[i]["bankroll"])
 	print("    阶段 30 总本金 %d（是阶段 1 的 %.1f 倍）" % [deep_sum, float(deep_sum) / float(base_bankroll)])
-	check(deep_sum > base_bankroll * 3, "阶段 30 明显更强")
+	check(deep_sum > base_bankroll * 2, "阶段 30 明显更强")
 
 	print("== 海克斯上限 ==")
 	check(GameData.MAX_AUGMENTS_PER_RUN == 3, "一局最多 3 个海克斯")

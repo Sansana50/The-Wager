@@ -600,12 +600,48 @@ const PLAYER_STARTING_DECK := [
 ]
 
 # ---------------- 敌人 ----------------
+#
+#  敌人档位（tier）决定它出现在 6 场里的哪个位置，和「阶段」不是一回事：
+#    tier1 → 第 1、2 场         tier2 → 第 3、4、5 场（含小 Boss）
+#    tier3 → 第 6 场（大 Boss）
+#  一个阶段固定抽 tier1×2 + tier2×3 + tier3×1，所以池子必须 ≥ 3，否则一定会重复出场。
+#
+#  庄家没有 AI：它从左到右打手牌，每张花 bet 个筹码，打不动就收手。
+#  所以它的强度只来自这几件事：
+#    bankroll（血量，同时决定掉落）／bet（押注档位）／extra_chips（多打几张）
+#    ／cash（兑现系数）／can_bust（会不会爆）／rule（特殊机制）
 const STANDARD_DECK := [
 	"press", "press", "press", "press", "press", "press",
 	"guard", "guard", "guard",
 ]
+# 只有压注、没有护盘 —— 身上没有保险护体
+const ALL_PRESS_DECK := [
+	"press", "press", "press", "press", "press",
+	"press", "press", "press", "press",
+]
+# 半数加倍 —— 输出高，但真的会爆
+const GAMBLER_DECK := [
+	"press", "press", "press", "press", "press",
+	"double", "double", "guard", "guard",
+]
+# 攒保险：打不穿的类型
+const TANKY_DECK := [
+	"guard", "guard", "guard", "moat", "moat",
+	"press", "press", "press", "press",
+]
 
 const OPPONENTS := [
+	# ================= tier 1：开胃菜，伤害统一 13 =================
+	{
+		"name": "新手庄家",
+		"tier": 1,
+		"bankroll": 40,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"rule": "",
+		"desc": "最软的庄家。什么都不做，就是来让你赢第一把的。",
+	},
 	{
 		"name": "庄家·小鬼",
 		"tier": 1,
@@ -627,6 +663,18 @@ const OPPONENTS := [
 		"desc": "你的保险效果减半。靠堆护甲拖时间的那套会很难受。",
 	},
 	{
+		"name": "铁算盘",
+		"tier": 1,
+		"bankroll": 46,
+		"deck": ALL_PRESS_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"rule": "",
+		"desc": "牌组里全是压注，一张护盘都没有 —— 它身上没有保险护体。打它要快，别拖。",
+	},
+
+	# ================= tier 2：开始有针对性 =================
+	{
 		"name": "收税人",
 		"tier": 2,
 		"bankroll": 52,
@@ -634,26 +682,56 @@ const OPPONENTS := [
 		"can_bust": false,
 		"bet": 1,
 		"rule": "tax",
-		"desc": "每两回合从你桌上拿走 1 个筹码。逼你少下注、或者攒够了再押。",
+		"desc": "每两回合从你桌上拿走 1 个筹码。攒筹码赌一把的打法会被它一直打断。",
 	},
 	{
 		"name": "抽水机",
 		"tier": 2,
-		"bankroll": 68,
+		"bankroll": 50,
 		"deck": STANDARD_DECK,
 		"can_bust": false,
 		"bet": 1,
 		"rule": "rich",
-		"desc": "每回合多拿 1 个筹码，所以他每回合能打 4 张牌。越拖越疼。",
+		"desc": "每回合能打 4 张牌，比你多一张。越拖越疼。",
 	},
+	{
+		"name": "双薪",
+		"tier": 2,
+		"bankroll": 46,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"extra_chips": 1,
+		"rule": "",
+		"desc": "每回合多打一张牌。没有花招，纯粹比你快 —— 慢热的牌组会被它压死。",
+	},
+	{
+		"name": "霉运",
+		"tier": 2,
+		"bankroll": 44,
+		"deck": GAMBLER_DECK,
+		"can_bust": true,
+		"bet": 2,
+		"rule": "",
+		"desc": "每张押 2，而且真的会爆。输出极高，但每三回合就有一次整局白给。",
+	},
+	{
+		"name": "账房",
+		"tier": 2,
+		"bankroll": 50,
+		"deck": TANKY_DECK,
+		"can_bust": false,
+		"bet": 2,
+		"rule": "",
+		"desc": "本金最厚，还在不停给自己上保险。没有爆发就打不穿它。",
+	},
+
+	# ================= tier 3：Boss =================
 	{
 		"name": "疯子",
 		"tier": 3,
 		"bankroll": 52,
-		"deck": [
-			"press", "press", "press", "press", "press",
-			"double", "double", "guard", "guard",
-		],
+		"deck": GAMBLER_DECK,
 		"can_bust": true,
 		"bet": 2,
 		"rule": "",
@@ -669,6 +747,48 @@ const OPPONENTS := [
 		"rule": "",
 		"cash": 0.9,
 		"desc": "本金薄，但兑现系数比你高得多，而且每张押 2。两回合就能打残你。",
+	},
+	{
+		"name": "镜像·你",
+		"tier": 3,
+		"bankroll": 58,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"extra_chips": 1,
+		"rule": "mirror",
+		"desc": "它拿你这一局带的牌组打你，连等级都一样。你有词条它没有，但它永远不会爆。你的收藏再强也压不过它。",
+	},
+	{
+		"name": "双簧",
+		"tier": 3,
+		"bankroll": 46,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"extra_chips": 2,
+		"rule": "",
+		"desc": "每回合打 6 张牌 —— 是你的一倍。倍率攒不够的牌组，会被它一回合打穿。",
+	},
+	{
+		"name": "庄家·本尊",
+		"tier": 3,
+		"bankroll": 40,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 3,
+		"rule": "",
+		"desc": "每张押 3。一回合只打一张牌，但那一张就是 39 点伤害。你必须比它先死。",
+	},
+	{
+		"name": "腐蚀者",
+		"tier": 3,
+		"bankroll": 75,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"rule": "corrode",
+		"desc": "每回合把你等级最高的一张牌永久降一级（这一局内不恢复）。它不靠伤害赢，靠拖 —— 你带的牌越强，它越疼。",
 	},
 ]
 

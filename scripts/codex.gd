@@ -16,7 +16,7 @@ func _ready() -> void:
 
 func _wants_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
-	for flag in ["shot", "shotglossary", "shotaugments", "shotaffixes"]:
+	for flag in ["shot", "shotglossary", "shotaugments", "shotaffixes", "shotenemies"]:
 		if flag in args:
 			return true
 	return false
@@ -98,6 +98,8 @@ func _build() -> void:
 		shot_tab = "glossary"
 	elif "shotaugments" in args:
 		shot_tab = "augments"
+	elif "shotenemies" in args:
+		shot_tab = "enemies"
 	elif "shotaffixes" in args:
 		shot_tab = "affixes"
 	if shot_tab != "":

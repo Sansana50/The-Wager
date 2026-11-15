@@ -82,7 +82,10 @@
   - 中注：标准强度（每流派 3 张）
   - 重注：上限高但带明确代价——爆率、本金、保险（每流派 2 张）
 - **4 套起始牌组**，开局三选一
-- **6 个敌人**，按 tier 随机，随阶段无限加强
+- **15 个敌人**（tier1 ×4 / tier2 ×5 / tier3 ×6），随阶段无限加强
+  - 档位决定出场位置：tier1 → 第 1–2 场、tier2 → 第 3–5 场、tier3 → 第 6 场
+  - **每个档位池子必须 ≥ 3**，否则一个阶段内会重复出场
+  - 机制型：盗筹码 / 保险减半 / 多打一张 / 会爆 / 镜像（抄玩家牌组）/ 腐蚀（每回合降等级）
 - **20 个海克斯**，每阶段开头三选一，一局最多 3 个
 - **搜打撤循环**：无尽阶段 + 撤离点（离场 / 继续）+ 银行存款（仅内存，新手 500）
 - **卡组编辑 + 卡店**：都能用了
@@ -135,7 +138,8 @@ godot-m0/
 │   ├── test_preview.gd     # 悬停预览：每一张手牌都要有，且不会被误清
 │   ├── test_extract_flow.gd # 撤离点「继续」之后必须真的开下一场
 │   ├── test_fusion.gd      # 合成规则
-│   └── test_card_levels.gd # 卡牌三级数值与文案
+│   ├── test_card_levels.gd # 卡牌三级数值与文案
+│   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 赌场搜打撤_v1.md
 │   ├── 赌博流派设计_v1.md
@@ -188,7 +192,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 十二个测试
+## 十三个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -203,6 +207,7 @@ godot --headless --path . --script res://tests/test_extract_flow.gd # 撤离点�
 godot --headless --path . --script res://tests/test_card_layout.gd  # 卡面文案不超行、比例 734:1024
 godot --headless --path . --script res://tests/test_fusion.gd      # 合成：3 同名同级→1 高一级、无词条
 godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数值：代价不随等级变大
+godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里
 ```
 
 ---

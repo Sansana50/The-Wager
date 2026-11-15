@@ -516,6 +516,7 @@ func _start_battle() -> void:
 	combat.busted.connect(_on_player_busted)
 	combat.won.connect(_on_combat_won)
 	combat.lost.connect(_on_combat_lost)
+	combat.card_degraded.connect(_on_card_degraded)
 
 	# 新的一场：手感层的「上一帧值」全部作废，否则会把满血当成本回合的加血
 	_shown_mult = 1.0
@@ -576,6 +577,14 @@ func _on_combat_lost() -> void:
 
 func _on_combat_message(text: String) -> void:
 	log_box.append_text(text + "\n")
+
+
+# 腐蚀者降了某张牌的等级 —— 本局牌组跟着改，这场之后也不会恢复。
+# 收藏里那张牌不受影响：撤离之后牌组复原。
+func _on_card_degraded(uid: int, new_lv: int) -> void:
+	for c in run_deck:
+		if GameData.card_uid(c) == uid:
+			c["lv"] = new_lv
 
 
 # ------------------------------------------------------------
