@@ -3,11 +3,15 @@ extends Control
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
 	UiTheme.add_background(self)
+	Settings.ensure_loaded()
+	Settings.apply_display()
+	Profile.mode = Settings.default_mode
 	_build()
 	if "shot" in OS.get_cmdline_user_args():
 		_capture()
@@ -22,6 +26,20 @@ func _capture() -> void:
 
 
 func _build() -> void:
+	# ---- 右上角的小齿轮 ----
+	var gear := Button.new()
+	gear.text = "⚙"
+	gear.tooltip_text = "设置"
+	gear.add_theme_font_size_override("font_size", 22)
+	gear.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	gear.offset_left = -70.0
+	gear.offset_top = 18.0
+	gear.offset_right = -18.0
+	gear.offset_bottom = 62.0
+	gear.size_flags_horizontal = Control.SIZE_SHRINK_END
+	gear.pressed.connect(_open_settings)
+	add_child(gear)
+
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -133,6 +151,10 @@ func _open_fuse() -> void:
 
 func _open_pawn() -> void:
 	get_tree().change_scene_to_file("res://pawn.tscn")
+
+
+func _open_settings() -> void:
+	get_tree().change_scene_to_file("res://settings.tscn")
 
 
 func _quit_game() -> void:

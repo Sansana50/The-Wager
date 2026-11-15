@@ -1,0 +1,128 @@
+extends RefCounted
+
+# ============================================================
+#  设置：只存「玩起来顺不顺手」，不碰银行 / 收藏 / 卡组。
+#
+#  这目前是**唯一**会写进磁盘的东西（user://settings.cfg）。
+#  它和以后的大存档（银行 / 收藏）互不影响 —— 那边要做的时候另开一份文件即可。
+# ============================================================
+
+const GameData = preload("res://scripts/game_data.gd")
+
+const PATH := "user://settings.cfg"
+
+# 演出速度：乘在「重复性演出」上（骰子 / 飞卡 / 飘字 / 落位 / 爆牌暂停）。
+# 一次性演出（收手结算 / 撤离点 / 破产）不吃这个系数 —— 那是节奏点，加速就没意义了。
+const SPEEDS := {"slow": 1.45, "normal": 1.0, "fast": 0.62}
+const SPEED_NAMES := {"slow": "慢", "normal": "正常", "fast": "快"}
+
+const DICE_MODES := ["always", "risky", "off"]
+const DICE_NAMES := {"always": "每次都掷", "risky": "只押 2/3 时", "off": "不播动画"}
+
+const LOG_MODES := ["all", "brief"]
+const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
+
+# 精简日志保留哪些行（按关键字）
+const LOG_KEYWORDS := ["爆", "撤离", "破产", "海克斯", "腐蚀", "降级", "Boss"]
+
+static var speed := "normal"
+static var dice := "always"
+static var log_detail := "all"
+static var rate_icons := false
+static var fullscreen := false
+static var hover_preview := true
+static var bust_pause := 0.75
+static var default_mode := GameData.MODE_NORMAL
+
+static var _loaded := false
+
+
+# ------------------------------------------------------------
+#  读写
+# ------------------------------------------------------------
+static func ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	load_from_disk()
+
+
+static func load_from_disk() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PATH) != OK:
+		return
+	speed = _pick(str(cfg.get_value("feel", "speed", speed)), SPEEDS.keys(), speed)
+	dice = _pick(str(cfg.get_value("feel", "dice", dice)), DICE_MODES, dice)
+	log_detail = _pick(str(cfg.get_value("feel", "log", log_detail)), LOG_MODES, log_detail)
+	rate_icons = bool(cfg.get_value("feel", "rate_icons", rate_icons))
+	hover_preview = bool(cfg.get_value("feel", "hover_preview", hover_preview))
+	bust_pause = clampf(float(cfg.get_value("feel", "bust_pause", bust_pause)), 0.2, 1.5)
+	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
+	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
+		GameData.MODES.keys(), default_mode)
+
+
+static func save_to_disk() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("feel", "speed", speed)
+	cfg.set_value("feel", "dice", dice)
+	cfg.set_value("feel", "log", log_detail)
+	cfg.set_value("feel", "rate_icons", rate_icons)
+	cfg.set_value("feel", "hover_preview", hover_preview)
+	cfg.set_value("feel", "bust_pause", bust_pause)
+	cfg.set_value("video", "fullscreen", fullscreen)
+	cfg.set_value("run", "default_mode", default_mode)
+	cfg.save(PATH)
+
+
+static func reset_to_defaults() -> void:
+	speed = "normal"
+	dice = "always"
+	log_detail = "all"
+	rate_icons = false
+	hover_preview = true
+	bust_pause = 0.75
+	fullscreen = false
+	default_mode = GameData.MODE_NORMAL
+	save_to_disk()
+
+
+# ------------------------------------------------------------
+#  取值
+# ------------------------------------------------------------
+
+# 重复性演出的时长（秒）。所有「会反复播」的计时都该走这里。
+static func t(base: float) -> float:
+	return maxf(0.0, base * speed_mult())
+
+
+static func speed_mult() -> float:
+	return float(SPEEDS.get(speed, 1.0))
+
+
+static func dice_enabled(bet: int) -> bool:
+	if dice == "off":
+		return false
+	if dice == "risky":
+		return bet >= 2
+	return true
+
+
+static func log_allows(text: String) -> bool:
+	if log_detail == "all":
+		return true
+	for k in LOG_KEYWORDS:
+		if str(k) in text:
+			return true
+	return false
+
+
+static func apply_display() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(
+		DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+static func _pick(value: String, keys: Array, fallback: String) -> String:
+	return value if keys.has(value) else fallback

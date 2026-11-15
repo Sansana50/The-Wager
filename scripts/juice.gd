@@ -12,6 +12,8 @@ const C_GOLD := Color("#E0B453")     # 招牌金
 const C_ORANGE := Color("#FFA554")   # 倍率变热
 const C_HEAT := Color("#FF7A5F")     # 倍率烫手
 
+const Settings = preload("res://scripts/settings.gd")
+
 ## 所有飘字都挂在这个全屏层上。它在游戏 UI 之上、遮罩层之下。
 var layer: Control = null
 
@@ -27,6 +29,12 @@ func setup(host: Control) -> void:
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.add_child(layer)
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## 重复性演出统一吃「演出速度」设置：快 = 0.62x，慢 = 1.45x。
+## 收手结算（cash_out）不吃 —— 那是一次性的节奏点，加速就没意义了。
+func _t(base: float) -> float:
+	return Settings.t(base)
 
 
 ## 全局坐标 → 特效层坐标
@@ -71,13 +79,13 @@ func fly_card(card: Dictionary, cards_ref, from_global: Vector2, to_global: Vect
 	var to := _local(to_global) - sz * 0.5
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(ghost, "modulate:a", 0.95, 0.05)
-	tw.tween_property(ghost, "position", to, 0.22) \
+	tw.tween_property(ghost, "modulate:a", 0.95, _t(0.05))
+	tw.tween_property(ghost, "position", to, _t(0.22)) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ghost, "scale", Vector2(1.12, 1.12), 0.22) \
+	tw.tween_property(ghost, "scale", Vector2(1.12, 1.12), _t(0.22)) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	# 抬起来的同时化掉，不要停在任何一个地方挡东西
-	tw.tween_property(ghost, "modulate:a", 0.0, 0.15).set_delay(0.06)
+	tw.tween_property(ghost, "modulate:a", 0.0, _t(0.15)).set_delay(_t(0.06))
 	tw.chain().tween_callback(ghost.queue_free)
 
 
@@ -109,12 +117,12 @@ func pop_text(text: String, at_global: Vector2, color: Color, font_size := 28,
 	var delay := _pop_delay()
 	if delay > 0.0:
 		tw.tween_interval(delay)
-	tw.tween_property(label, "modulate:a", 1.0, 0.08)
-	tw.parallel().tween_property(label, "scale", Vector2.ONE, 0.16) \
+	tw.tween_property(label, "modulate:a", 1.0, _t(0.08))
+	tw.parallel().tween_property(label, "scale", Vector2.ONE, _t(0.16)) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(label, "position", start + Vector2(0, rise), dur) \
+	tw.parallel().tween_property(label, "position", start + Vector2(0, rise), _t(dur)) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(label, "modulate:a", 0.0, 0.24)
+	tw.tween_property(label, "modulate:a", 0.0, _t(0.24))
 	tw.tween_callback(label.queue_free)
 
 
@@ -141,7 +149,7 @@ func catch_up_bar(bar: ProgressBar, to: float, delay := 0.14, dur := 0.22) -> vo
 	_bar_tweens[key] = tw
 	if delay > 0.0:
 		tw.tween_interval(delay)
-	tw.tween_property(bar, "value", to, dur) \
+	tw.tween_property(bar, "value", to, _t(dur)) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
@@ -160,7 +168,7 @@ func settle(widgets: Array, dur := 0.14) -> void:
 			continue
 		c.modulate.a = 0.6
 		var tw := create_tween()
-		tw.tween_property(c, "modulate:a", 1.0, dur)
+		tw.tween_property(c, "modulate:a", 1.0, _t(dur))
 
 
 ## 数值变大时轻轻顶一下（不改字号，避免 HBoxContainer 重排）
@@ -171,9 +179,9 @@ func kick(c: Control, amount := 1.09, dur := 0.16) -> void:
 		c.pivot_offset = c.size * 0.5
 	c.scale = Vector2.ONE
 	var tw := create_tween()
-	tw.tween_property(c, "scale", Vector2(amount, amount), dur * 0.35) \
+	tw.tween_property(c, "scale", Vector2(amount, amount), _t(dur) * 0.35) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(c, "scale", Vector2.ONE, dur * 0.65) \
+	tw.tween_property(c, "scale", Vector2.ONE, _t(dur) * 0.65) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
@@ -203,7 +211,7 @@ func cash_out(mult: float, dmg: int, center_global: Vector2, target_global: Vect
 	layer.add_child(label)
 
 	var tw := create_tween()
-	# 倍率出现
+	# 倍率出现（这一段属于收手结算，一次性演出，不吃演出速度）
 	tw.tween_property(label, "modulate:a", 1.0, 0.10)
 	tw.parallel().tween_property(label, "scale", Vector2.ONE, 0.16) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

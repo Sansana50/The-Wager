@@ -13,6 +13,7 @@ var main = null
 
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 
 func check(cond: bool, msg: String) -> void:
@@ -82,6 +83,8 @@ func _init() -> void:
 	check(main.overlay_box.get_child_count() > 0, "结算画面有内容")
 
 	print("== 情形④：新手场输了不丢牌组，普通场会丢 ==")
+	# 预先对齐 settings.default_mode，免得这几行去写玩家真实的 settings.cfg
+	Settings.default_mode = "rookie"
 	var deck := GameData.normalize_deck(GameData.PLAYER_STARTING_DECK)
 
 	Profile.collection = deck.duplicate()
@@ -94,6 +97,7 @@ func _init() -> void:
 
 	Profile.collection = deck.duplicate()
 	Profile.active_deck = deck.duplicate()
+	Settings.default_mode = "normal"
 	main._on_mode_picked("normal")
 	main._on_combat_lost()
 	check(Profile.active_deck.is_empty(), "普通场破产后牌组没了（这就是赌注）")
@@ -111,6 +115,7 @@ func _init() -> void:
 	Profile.collection = deck.duplicate()
 	Profile.active_deck = deck.duplicate()
 	var pawn_before: int = Profile.pawn.size()
+	Settings.default_mode = "normal"
 	main._on_mode_picked("normal")
 	main._on_combat_lost()
 	check(Profile.active_deck.size() == 9,

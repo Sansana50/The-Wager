@@ -8,6 +8,7 @@ const CardView = preload("res://scripts/card_view.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Overlays = preload("res://scripts/overlays.gd")
 const Juice = preload("res://scripts/juice.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -99,6 +100,7 @@ var overlay_box: VBoxContainer
 
 
 func _ready() -> void:
+	Settings.ensure_loaded()
 	cards = CardView.new(self)
 	overlays = Overlays.new(self)
 	juice = Juice.new()
@@ -564,6 +566,10 @@ func _start_run() -> void:
 
 func _on_mode_picked(id: String) -> void:
 	Profile.mode = id
+	# 记住这张桌子，下次开局默认还站这儿
+	if Settings.default_mode != id:
+		Settings.default_mode = id
+		Settings.save_to_disk()
 	entry_stake = _pay_entry_fee()
 	stage_fights = GameData.pick_stage(0, Profile.mode)
 
@@ -696,6 +702,8 @@ func _on_combat_lost() -> void:
 # 日志可以和演出错开：骰子还在翻滚时先把话憋住，
 # 否则「你押 3 → 爆了」会先于骰子落定出现在日志里，等于剧透。
 func _on_combat_message(text: String) -> void:
+	if not Settings.log_allows(text):
+		return
 	if _log_hold:
 		_log_buffer.append(text)
 		return
@@ -1066,6 +1074,11 @@ func _cancel_pulse() -> void:
 func _process(_delta: float) -> void:
 	if _preview_forced or combat == null or hand_row == null:
 		return
+	# 设置里可以关掉悬停预览（有人不适应整排数字一直闪）
+	if not Settings.hover_preview:
+		if _preview_index >= 0:
+			_end_preview()
+		return
 
 	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
 	if not combat.player_turn_active or combat.finished or input_locked:
@@ -1184,6 +1197,17 @@ func _rate_color(rate: float) -> Color:
 	return Color("#D2685A")
 
 
+# 色弱辅助：在百分比前加一个形状符号（设置里可关）
+func _rate_icon(rate: float) -> String:
+	if not Settings.rate_icons:
+		return ""
+	if rate >= 0.85:
+		return "✓ "
+	if rate >= 0.75:
+		return "! "
+	return "✗ "
+
+
 func _refresh_bet_cards() -> void:
 	if combat == null:
 		return
@@ -1196,7 +1220,7 @@ func _refresh_bet_cards() -> void:
 		var rate := clampf(1.0 - combat.player.next_bust_chance(bet), 0.0, 1.0)
 
 		info["gain"].text = "倍率 +%d" % gain
-		info["rate"].text = "%d%%" % int(round(rate * 100.0))
+		info["rate"].text = "%s%d%%" % [_rate_icon(rate), int(round(rate * 100.0))]
 		info["rate"].add_theme_color_override("font_color", _rate_color(rate))
 		# 「连打」= 把这一回合剩下的手牌都按这个押注打出去，全部成功的概率
 		if hand_n >= 2:
@@ -1278,7 +1302,7 @@ func _play_card_at(index: int) -> void:
 		input_locked = false
 		_log_hold = false
 		return
-	await _dice_check()
+	await _dice_check(bet)
 	# 骰子落定之后再放日志 —— 顺序反了就是剧透
 	_log_hold = false
 	_flush_log()
@@ -1290,8 +1314,11 @@ func _play_card_at(index: int) -> void:
 
 
 # 两个十位骰：十位 + 个位 = 0..99。掷出值 ≤ 成功率就是成功。
-func _dice_check() -> void:
+func _dice_check(bet: int = 1) -> void:
 	if dice_tray == null or combat == null:
+		return
+	if not Settings.dice_enabled(bet):
+		# 关掉动画时判定照常发生，只是不演（战斗在 play_card 里已经结算完了）
 		return
 	var chance: float = combat.last_bet_chance
 	var roll: float = combat.last_bet_roll
@@ -1304,12 +1331,13 @@ func _dice_check() -> void:
 	dice_tray.visible = true
 	dice_tray.modulate = Color(1, 1, 1, 0)
 	var fade := create_tween()
-	fade.tween_property(dice_tray, "modulate:a", 1.0, 0.06)
+	fade.tween_property(dice_tray, "modulate:a", 1.0, Settings.t(0.06))
 	dice_result.text = ""
-	for i in 6:
+	var frames := maxi(2, int(round(6.0 / maxf(0.4, Settings.speed_mult()))))
+	for i in frames:
 		dice_tens.text = str(randi() % 10)
 		dice_units.text = str(randi() % 10)
-		await get_tree().create_timer(0.03).timeout
+		await get_tree().create_timer(Settings.t(0.03)).timeout
 	dice_tens.text = str(value / 10)
 	dice_units.text = str(value % 10)
 	juice.kick(dice_tens, 1.18)
@@ -1317,9 +1345,9 @@ func _dice_check() -> void:
 	var color := Color("#D2685A") if busted else Color("#7ED8A0")
 	dice_result.text = "掷出 %d ／ 需要 ≤ %d　%s" % [value, target, "爆 了" if busted else "成 功"]
 	dice_result.add_theme_color_override("font_color", color)
-	await get_tree().create_timer(0.22).timeout
+	await get_tree().create_timer(Settings.t(0.22)).timeout
 	var out := create_tween()
-	out.tween_property(dice_tray, "modulate:a", 0.0, 0.10)
+	out.tween_property(dice_tray, "modulate:a", 0.0, Settings.t(0.10))
 	await out.finished
 	dice_tray.visible = false
 
@@ -1329,7 +1357,7 @@ func _play_bust_fx() -> void:
 	_flash(Color("#C0392B"))
 	_shake()
 	_big_text("爆 了")
-	await get_tree().create_timer(0.75).timeout
+	await get_tree().create_timer(Settings.t(Settings.bust_pause)).timeout
 	if combat != null and not combat.finished:
 		combat.continue_after_bust()
 
