@@ -188,7 +188,7 @@
 ```
 godot-m0/
 ├── project.godot
-├── menu.tscn / codex.tscn / main.tscn / deck.tscn / shop.tscn / fuse.tscn / pawn.tscn
+├── menu.tscn / codex.tscn / main.tscn / deck.tscn / shop.tscn / fuse.tscn / pawn.tscn / settings.tscn
 ├── scripts/
 │   ├── game_data.gd        # ★ 卡牌、海克斯、起始牌组、敌人、难度档位、阶段与奖励
 │   ├── gambler.gd          # ★ 一个赌徒 + 押注涨幅/成功率表
@@ -204,6 +204,8 @@ godot-m0/
 │   ├── shop_screen.gd      # 卡店
 │   ├── fuse_screen.gd      # 合成（3 同名同级 → 1 高一级）
 │   ├── pawn_screen.gd      # 当铺（赎回破产丢掉的牌组）
+│   ├── settings.gd         # ★ 设置：目前唯一写进磁盘的东西（user://settings.cfg）
+│   ├── settings_screen.gd  # 设置页
 │   └── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
 ├── tests/
 │   ├── test_combat.gd
@@ -220,6 +222,7 @@ godot-m0/
 │   ├── test_modes.gd       # 三档难度：入场费/强度/收益递增
 │   ├── test_rewards.gd     # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 │   ├── test_scenes.gd      # 7 个场景全部加载 + 实例化（防「启动灰屏」）
+│   ├── test_settings.gd    # 设置：默认值 / 落盘 / 读回 / 非法值兜底
 │   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 赌场搜打撤_v1.md
@@ -273,7 +276,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 十六个测试
+## 十七个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -291,7 +294,8 @@ godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数�
 godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里
 godot --headless --path . --script res://tests/test_modes.gd        # 三档：入场费/强度/收益递增，只有新手不丢牌组
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
-godot --headless --path . --script res://tests/test_scenes.gd       # 7 个场景全部实例化一遍（防「灰屏启动」）
+godot --headless --path . --script res://tests/test_scenes.gd       # 8 个场景全部实例化一遍（防「灰屏启动」）
+godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
 ```
 
 ---
@@ -310,6 +314,7 @@ godot --path . res://deck.tscn     -- shotdetail  # 卡牌详情（含升星台�
 godot --path . res://shop.tscn     -- shot        # 卡店
 godot --path . res://pawn.tscn     -- shotpawn    # 当铺（可赎回）
 godot --path . res://pawn.tscn     -- shotlocked  # 当铺（刚押上，锁着）
+godot --path . res://settings.tscn -- shot        # 设置页
 godot --path . res://fuse.tscn     -- shotfuse    # 合成列表
 godot --path . res://fuse.tscn     -- shotconfirm # 词条会被吃掉时的确认
 godot --path . res://main.tscn     -- shot          # 难度档位（开局第一屏）
