@@ -237,11 +237,29 @@ godot-m0/
 │   ├── test_ui.gd          # 界面契约：卡片上的数字必须等于战斗层的数字
 │   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
+│   ├── 下注-设计与系统说明书.pdf  # ★ 32 页图文说明书（卡牌全表 / 海克斯 / 敌人 / 平衡数据）
+│   ├── 下注-设计与系统说明书.docx # 同一份的 docx 源
+│   ├── content.json        # 游戏内容导出（说明书的数据源，由 tools/dump_content.gd 生成）
+│   ├── img/                # 卡面阵列图（由 card_sheet.gd 渲染）
 │   ├── 赌场搜打撤_v1.md
 │   ├── 赌博流派设计_v1.md
 │   ├── 肉鸽卡牌设计文档_v1.md
 │   └── 界面美化指南.md
+├── tools/                  # 文档生成流水线（不参与游戏运行）
+│   ├── dump_content.gd     # Godot：把 GameData 导成 docs/content.json
+│   └── build_doc.py        # Python：content.json + 截图 → docx（再转 pdf）
+├── sheet.tscn / scripts/card_sheet.gd  # 渲染卡面阵列图用
 └── README.md
+```
+
+### 重新生成说明书
+
+文档里的卡名、数值、价格、敌人数值全部读自游戏代码，改完卡不会和文档脱节：
+
+```
+godot --headless --path godot-m0 --script res://tools/dump_content.gd
+godot --path godot-m0 sheet.tscn -- tier1 tier1     # 卡面阵列图（tier1/2/3、affix、levels、archetype）
+python tools/build_doc.py                          # → docs/下注-设计与系统说明书.docx
 ```
 
 ---
