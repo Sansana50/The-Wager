@@ -7,8 +7,9 @@ const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 
-# 卡组页的卡面尺寸（和战斗里同一套版式，只是整体缩小）
-const CARD_SC := 0.62
+# 卡组页的卡面尺寸。图鉴用 0.72，但卡组行要一行放下 9 张：
+# 9×144 + 间距 = 1360 > 可用 1236。所以取能放下的最大值 0.65（130 宽）。
+const CARD_SC := 0.65
 
 var cards = null
 var grid: GridContainer
@@ -17,11 +18,6 @@ var deck_label: Label
 var hint_label: Label
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
-
-# 缩略图尺寸：卡组最多 9 张，要能一行排下
-const THUMB_W := 128
-const THUMB_H := 54
-
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
@@ -102,6 +98,7 @@ func _rebuild() -> void:
 
 	deck_row = HBoxContainer.new()
 	deck_row.add_theme_constant_override("separation", 6)
+	deck_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(deck_row)
 
 	hint_label = Label.new()
@@ -247,7 +244,7 @@ func _refresh() -> void:
 
 	for i in Profile.active_deck.size():
 		var card = Profile.active_deck[i]
-		deck_row.add_child(_thumb(card, _open_detail.bind(card, i, true)))
+		deck_row.add_child(cards.make_card(card, _open_detail.bind(card, i, true), Callable(), CARD_SC))
 
 	var n := Profile.active_deck.size()
 	deck_label.text = "当前卡组　%d / %d" % [n, Profile.MAX_DECK]
@@ -264,7 +261,7 @@ func _refresh() -> void:
 	var full := Profile.active_deck.size() >= Profile.MAX_DECK
 	for i in Profile.collection.size():
 		var card = Profile.collection[i]
-		var chip: Control = _thumb(card, _open_detail.bind(card, i, false))
+		var chip: Control = cards.make_card(card, _open_detail.bind(card, i, false), Callable(), CARD_SC)
 		var used := Profile.in_active_deck(card)
 		var capped := Profile.same_name_count(GameData.card_id(card)) >= Profile.MAX_SAME_CARD
 		if used:
@@ -274,71 +271,6 @@ func _refresh() -> void:
 		elif full:
 			chip.modulate = Color(1, 1, 1, 0.45)           # 牌组满了
 		grid.add_child(chip)
-
-
-# ------------------------------------------------------------
-#  缩略图：只给等级和名字，点开看完整卡面
-# ------------------------------------------------------------
-func _thumb(card, on_open: Callable) -> Control:
-	var tint := UiTheme.archetype_color(GameData.card_tags(card))
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(THUMB_W, THUMB_H)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#16211D")
-	style.border_color = tint.darkened(0.1)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(6)
-	panel.add_theme_stylebox_override("panel", style)
-
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(hb)
-
-	var lv := Label.new()
-	lv.text = GameData.roman_level(GameData.card_lv(card))
-	lv.add_theme_font_size_override("font_size", 18)
-	lv.add_theme_color_override("font_color", UiTheme.C_GOLD)
-	lv.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(lv)
-
-	var name_label := Label.new()
-	name_label.text = GameData.card_name(card)
-	name_label.add_theme_font_size_override("font_size", 16)
-	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
-	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(name_label)
-
-	# 有词条就给个记号，配牌组的时候一眼能看出哪几张是带词条的
-	if GameData.card_affix(card) != "":
-		var dot := Label.new()
-		dot.text = "◆"
-		dot.add_theme_font_size_override("font_size", 11)
-		dot.add_theme_color_override("font_color", UiTheme.C_GOLD_DIM)
-		dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(dot)
-
-	panel.mouse_entered.connect(_on_thumb_hover.bind(style, tint, true))
-	panel.mouse_exited.connect(_on_thumb_hover.bind(style, tint, false))
-	panel.gui_input.connect(_on_thumb_input.bind(on_open))
-	return panel
-
-
-func _on_thumb_hover(style: StyleBoxFlat, tint: Color, hovered: bool) -> void:
-	style.border_color = UiTheme.C_GOLD if hovered else tint.darkened(0.1)
-
-
-func _on_thumb_input(event: InputEvent, on_open: Callable) -> void:
-	var mb := event as InputEventMouseButton
-	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		on_open.call_deferred()
 
 
 func _add_card(index: int) -> void:

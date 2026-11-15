@@ -31,6 +31,9 @@ func _init() -> void:
 	var c := Combat.new()
 	c.busted.connect(c.continue_after_bust)
 	c.setup(deck, GameData.PLAYER_START_BANKROLL, GameData.OPPONENTS[0], [])
+	# 关掉爆牌：这里只想校验「显示值 == 真实伤害」，
+	# 爆牌会让每次跑抽到的状态点数忽多忽少，带来假失败。
+	c.player.can_bust = false
 
 	var checked := 0
 	var guard := 0
