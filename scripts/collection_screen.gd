@@ -225,6 +225,28 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 		)
 	up_row.add_child(up)
 
+	# ---- 卖卡：收藏减肥（卡组里的牌不能卖）----
+	var sell_row := HBoxContainer.new()
+	sell_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	overlay_box.add_child(sell_row)
+
+	var sell_uid := GameData.card_uid(card)
+	var sell := Button.new()
+	sell.custom_minimum_size = Vector2(200, 38)
+	sell.tooltip_text = "按身价的 30% 卖回给庄家。卡组里的牌不能卖。"
+	var sell_gain := Profile.sell_price(card)
+	if Profile.in_active_deck(card) or from_deck:
+		sell.text = "卡组里的牌不能卖"
+		sell.disabled = true
+	else:
+		sell.text = "卖掉（+%d 金币）" % sell_gain
+		sell.pressed.connect(func() -> void:
+			if Profile.sell_card(sell_uid):
+				_close_detail()
+				_refresh()
+		)
+	sell_row.add_child(sell)
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER

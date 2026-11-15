@@ -25,6 +25,7 @@ func _init() -> void:
 	_test_upgrade()
 	_test_weighted_loot()
 	_test_deep_ladder()
+	_test_sell()
 	_test_pawn()
 
 	if fails == 0:
@@ -169,6 +170,26 @@ func _test_deep_ladder() -> void:
 	print("== 困难场更深 ==")
 	var ph := GameData.loot_profile(HARD, 0)
 	check(is_equal_approx(float(ph["lv2"]), 0.60), "困难场阶段 1 就是 Lv2 60%")
+
+
+# ------------------------------------------------------------
+#  卖卡：收藏减肥
+# ------------------------------------------------------------
+func _test_sell() -> void:
+	print("== 卖卡：收藏减肥 ==")
+	Profile.reset()
+	var keep := GameData.make_card("press", 1, "")
+	var dump := GameData.make_card("double", 1, "")
+	Profile.collection = [keep, dump]
+	Profile.active_deck = [GameData.normalize(keep)]
+	var bank_before: int = Profile.bank
+	check(Profile.sell_price(dump) == 42, "重注卖 42（140 的 30%）")
+	check(not Profile.can_sell(GameData.card_uid(keep)), "卡组里的牌不能卖")
+	check(Profile.can_sell(GameData.card_uid(dump)), "收藏里的牌可以卖")
+	check(Profile.sell_card(GameData.card_uid(dump)), "卖掉了")
+	check(Profile.collection.size() == 1, "收藏少了一张")
+	check(Profile.bank == bank_before + 42, "钱进账 42（%d → %d）" % [bank_before, Profile.bank])
+	check(not Profile.sell_card(GameData.card_uid(keep)), "卡组里的牌卖不掉")
 
 
 # ------------------------------------------------------------

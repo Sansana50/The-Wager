@@ -171,6 +171,37 @@ static func upgrade_card(uid: int) -> bool:
 	return true
 
 
+# ---------------- 卖卡（收藏减肥） ----------------
+#
+#  收藏会一直变大，但牌组只有 9 格。用不上的卡可以按身价的 30% 卖回。
+#  卡组里的牌不能卖 —— 那会把配好的牌组卖穿。
+const SELL_RATIO := 0.3
+
+
+static func sell_price(card) -> int:
+	return maxi(1, int(round(float(GameData.card_price(card)) * SELL_RATIO)))
+
+
+static func can_sell(uid: int) -> bool:
+	for c in collection:
+		if GameData.card_uid(c) == uid:
+			return not in_active_deck(c)
+	return false
+
+
+static func sell_card(uid: int) -> bool:
+	for i in collection.size():
+		var c: Dictionary = collection[i]
+		if GameData.card_uid(c) != uid:
+			continue
+		if in_active_deck(c):
+			return false
+		bank += sell_price(c)
+		collection.remove_at(i)
+		return true
+	return false
+
+
 # ---------------- 当铺 ----------------
 #
 #  破产时带进来的牌组进当铺，不是删除。赎回价 = 卡价的 60%
