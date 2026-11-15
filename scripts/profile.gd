@@ -292,6 +292,10 @@ static func disable_persistence() -> void:
 static func enable_persistence() -> void:
 	if _persist_locked:
 		return
+	# 截图 / 开发用：带上任何一个 shot* 参数就不读写盘，免得污染真实存档
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("shot"):
+			return
 	persist = true
 	ensure_loaded()
 
