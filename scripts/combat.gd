@@ -1,0 +1,657 @@
+extends RefCounted
+
+const GameData = preload("res://scripts/game_data.gd")
+const Gambler = preload("res://scripts/gambler.gd")
+
+# ============================================================
+#  牌桌对决：你和庄家规则相同，庄家保守、你本金少。
+#
+#  基准值放在 BASE_* 里，海克斯会在此基础上做修改。
+# ============================================================
+
+signal state_changed
+signal message(text: String)
+signal busted
+signal won
+signal lost
+
+const BASE_CASH := 0.4
+const BASE_DEALER_CASH := 0.8
+const BASE_BUST_HP_COST := 3
+const BASE_HAND_SIZE := 3
+const BASE_CHIPS_PER_TURN := 3
+const BASE_CHIP_CAP := 9
+const BASE_BET_BUST := [0.10, 0.20, 0.35]
+
+var player: Gambler
+var dealer: Gambler
+
+# 会被海克斯修改的运行期数值
+var player_cash := BASE_CASH
+var dealer_cash := BASE_DEALER_CASH
+var bust_hp_cost := BASE_BUST_HP_COST
+
+var rng := RandomNumberGenerator.new()
+var finished := false
+var player_won := false
+var player_turn_active := true
+var round_index := 1
+var dealer_bet := 1
+var dealer_rule := ""
+var dealer_bonus_damage := 0
+var bust_ends_turn := true
+var bust_saves_card := false
+var first_round_double := false
+
+
+func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary, augments: Array = []) -> void:
+	finished = false
+	player_won = false
+	round_index = 1
+	rng.randomize()   # 每场战斗独立随机，别让所有战斗共用一条爆率序列
+	player_turn_active = false
+	player_cash = BASE_CASH
+	dealer_cash = float(opponent.get("cash", BASE_DEALER_CASH))
+	bust_hp_cost = BASE_BUST_HP_COST
+	dealer_bonus_damage = 0
+	bust_ends_turn = true
+	bust_saves_card = false
+	first_round_double = false
+
+	player = Gambler.new()
+	player.display_name = "你"
+	_setup_gambler(player, player_deck, player_bankroll)
+
+	dealer_bet = int(opponent.get("bet", 1))
+	dealer_rule = str(opponent.get("rule", ""))
+
+	dealer = Gambler.new()
+	dealer.display_name = opponent["name"]
+	dealer.can_bust = bool(opponent.get("can_bust", false))
+	_setup_gambler(dealer, opponent.get("deck", GameData.STANDARD_DECK), opponent["bankroll"])
+
+	if dealer_rule == "rich":
+		dealer.chips_per_turn += 1
+	if opponent.has("extra_chips"):
+		dealer.chips_per_turn += int(opponent["extra_chips"])
+
+	_apply_augments(augments)
+
+	message.emit("对手：%s（本金 %d）" % [dealer.display_name, dealer.bankroll])
+	_begin_round()
+
+
+func _setup_gambler(g: Gambler, deck_cards: Array, hp: int) -> void:
+	g.hand_size = BASE_HAND_SIZE
+	g.chips_per_turn = BASE_CHIPS_PER_TURN
+	g.chip_cap = BASE_CHIP_CAP
+	g.bet_bust = BASE_BET_BUST.duplicate()
+	g.bet_gain_table = Gambler.BASE_BET_GAIN.duplicate()
+	g.start_multiplier = 1.0
+	g.keep_insurance_always = false
+	g.backwater = false
+	g.chip_gain_mult = 1
+	g.setup(deck_cards, hp)
+
+
+# 只处理"打在战斗数值上"的海克斯；改牌组的由 main 负责
+func _apply_augments(ids: Array) -> void:
+	for id in ids:
+		if not GameData.AUGMENTS.has(id):
+			continue
+		match id:
+			"iron_grip":
+				bust_hp_cost = 1
+			"extra_chip":
+				player.chips_per_turn += 1
+			"vault":
+				player.chip_cap += 3
+				player.chip_gain_mult = 2
+			"cold_blood":
+				player.bet_bust[2] = maxf(float(player.bet_bust[2]) - 0.10, 0.05)
+			"double_down":
+				player.bet_gain_table = [2, 5, 9]
+				for i in 3:
+					player.bet_bust[i] = minf(float(player.bet_bust[i]) + 0.10, 0.95)
+			"slow_play":
+				player.bet_gain_table = [1, 2, 3]
+				player.chips_per_turn += 2
+				for i in 3:
+					player.bet_bust[i] = maxf(float(player.bet_bust[i]) - 0.10, 0.0)
+			"blood_sport":
+				bust_saves_card = true
+			"stubborn":
+				player.keep_insurance_always = true
+			"backwater":
+				player.backwater = true
+			"blitz":
+				first_round_double = true
+			"tax_free":
+				player.chips_per_turn += 1
+				player.chip_cap += 2
+			"high_odds":
+				player_cash += 0.12
+				dealer_bonus_damage += 2
+			"loan":
+				player_cash += 0.15
+				player.max_bankroll = maxi(player.max_bankroll - 10, 10)
+				player.bankroll = mini(player.bankroll, player.max_bankroll)
+			"ante":
+				player.start_multiplier = 1.5
+			"pump":
+				player.hand_size += 1
+
+
+func _begin_round() -> void:
+	player.start_turn()
+	dealer.start_turn()
+
+	# 收税人：每两回合从你桌上拿走 1 个筹码
+	if dealer_rule == "tax" and round_index % 2 == 0 and player.chips > 0:
+		player.chips -= 1
+		message.emit("%s 收走了你 1 个筹码。" % dealer.display_name)
+
+	player_turn_active = true
+	message.emit("—— 第 %d 回合 ——" % round_index)
+	state_changed.emit()
+
+
+# ---------- 玩家操作 ----------
+
+func play_card(index: int, bet: int = 1) -> bool:
+	if finished or not player_turn_active:
+		return false
+	if index < 0 or index >= player.hand.size():
+		return false
+	bet = clampi(bet, 1, GameData.MAX_BET)
+	if bet > player.chips and not player.next_free:
+		message.emit("筹码不够，押不了 %d 个。" % bet)
+		return false
+
+	var card: Dictionary = player.hand[index]
+	if player.next_free:
+		player.free_charges = maxi(player.free_charges - 1, 0)
+		player.next_free = player.free_charges > 0
+		message.emit("「点数」生效，这张牌不花筹码。")
+	else:
+		player.chips -= bet
+	player.hand.remove_at(index)
+	player.discard_pile.append(card)
+
+	var did_bust := _resolve_bet(player, card, bet)
+	state_changed.emit()
+
+	if player.bankroll <= 0:
+		_finish(false)
+		return true
+	if did_bust:
+		bust_ends_turn = not bust_saves_card
+		if bust_saves_card and player.hand.size() > 0:
+			var lost_idx := randi() % player.hand.size()
+			player.discard_pile.append(player.hand[lost_idx])
+			player.hand.remove_at(lost_idx)
+			message.emit("「见血」生效：弃掉一张手牌，回合继续。")
+		# 交给 UI 播动画，播完再调 continue_after_bust()
+		busted.emit()
+	return true
+
+
+# UI 播完爆牌动画后调用
+func continue_after_bust() -> void:
+	if finished:
+		return
+	if not bust_ends_turn:
+		return
+	_finish_player_turn(true)
+
+
+func end_player_turn() -> void:
+	if finished or not player_turn_active:
+		return
+	_finish_player_turn(false)
+
+
+func _finish_player_turn(skip_cash: bool) -> void:
+	player_turn_active = false
+
+	if skip_cash:
+		message.emit("你爆掉了，本回合没有输出。")
+	else:
+		var dmg := player.expected_cash(player_cash)
+		message.emit("你收手：倍率 ×%.1f → %d 点伤害。" % [player.multiplier, dmg])
+		_deal_damage(dealer, dmg)
+		state_changed.emit()
+		if dealer.bankroll <= 0:
+			_finish(true)
+			return
+
+	player.discard_hand()
+	_dealer_act()
+
+
+# ---------- 庄家 ----------
+
+func _dealer_act() -> void:
+	message.emit("—— %s 行动 ——" % dealer.display_name)
+	var dealer_busted := false
+
+	while dealer.hand.size() > 0 and dealer.chips >= 1 and not finished:
+		var card: Dictionary = dealer.hand[0]
+		var bet := mini(dealer_bet, dealer.chips)
+		dealer.chips -= bet
+		dealer.hand.remove_at(0)
+		dealer.discard_pile.append(card)
+		if _resolve_bet(dealer, card, bet):
+			dealer_busted = true
+			state_changed.emit()
+			if dealer.bankroll <= 0:
+				_finish(true)
+				return
+			break
+
+	if finished:
+		return
+
+	if dealer_busted:
+		message.emit("%s 爆了，本回合没有输出。" % dealer.display_name)
+	else:
+		var dmg := dealer.expected_cash(dealer_cash) + dealer_bonus_damage
+		message.emit("%s 收手：倍率 ×%.1f → %d 点伤害。"
+			% [dealer.display_name, dealer.multiplier, dmg])
+		_deal_damage(player, dmg)
+		if player.bankroll <= 0:
+			_finish(false)
+			return
+
+	dealer.discard_hand()
+	round_index += 1
+	_begin_round()
+
+
+# ---------- 共用结算 ----------
+
+# 返回 true 表示爆掉了
+func _resolve_bet(side: Gambler, card: Dictionary, bet: int) -> bool:
+	var card_id := GameData.card_id(card)
+	var chance := _bust_chance_for(side, card, bet)
+	side.next_bust_reduction = 0.0  # 铺路是一次性的，用掉就清
+	side.bets_this_turn += 1
+
+	var would_bust := side.can_bust and rng.randf() < chance
+	if would_bust and side.bust_immune > 0:
+		side.bust_immune -= 1
+		message.emit("%s「绝境」生效，这次没有爆。" % side.display_name)
+		would_bust = false
+
+	if would_bust:
+		side.multiplier = 1.0
+		side.bankroll -= bust_hp_cost
+		if side.bankroll < 0:
+			side.bankroll = 0
+		message.emit("%s 押 %d → 爆了（%.0f%%）！倍率归 1，损失 %d 本金。"
+			% [side.display_name, bet, chance * 100.0, bust_hp_cost])
+		return true
+
+	_apply_card_effects(side, card, bet)
+
+	side.played_this_turn.append(card_id)
+
+	message.emit("%s 押 %d「%s」→ 倍率 ×%.1f。"
+		% [side.display_name, bet, GameData.card_name(card), side.multiplier])
+	return false
+
+
+# 这一次押注的爆率（不含随机判定）
+func _bust_chance_for(side: Gambler, card: Dictionary, bet: int) -> float:
+	var card_id := GameData.card_id(card)
+	var affix := _affix_of(side, card)
+	var chance := side.next_bust_chance(bet)
+	if card_id == "double":
+		chance = minf(chance + 0.15, 0.95)
+	if card_id == "insight":
+		# 爆率削减随等级走：Lv1 -20% / Lv2 -30% / Lv3 -45%
+		chance = maxf(chance - GameData.lv_val(card, "cut", 0.20), 0.0)
+	if affix == "risky":
+		chance = minf(chance + 0.10, 0.95)
+	return chance
+
+
+# 这一方的基础兑现系数（庄家 0.8、玩家 0.4）。
+# 兑现系数的加成必须按「谁的牌」算，不能写死玩家那一边。
+func _base_cash(side: Gambler) -> float:
+	return player_cash if side == player else dealer_cash
+
+
+# 没爆的情况下，这张牌对 side 做的全部改动
+#
+# 所有数值都从 GameData.lv_val(card, ...) 取，所以 Lv1/Lv2/Lv3 走同一段代码。
+# 代价（爆率、掉血、掉本金）写死在这里，不随等级变化 —— 升级只放大收益。
+func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
+	var card_id := GameData.card_id(card)
+	var affix := _affix_of(side, card)
+
+	var gain := side.bet_gain(bet)
+	match card_id:
+		"double", "bloodpact", "allin":
+			gain = int(round(float(gain) * GameData.lv_val(card, "gain_mul", 2.0)))
+		"burn":
+			gain = int(round(float(gain) * GameData.lv_val(card, "gain_mul", 4.0)))
+		"laststand":
+			if side.bankroll <= GameData.lv_int(card, "line", 30):
+				gain = int(round(float(gain) * GameData.lv_val(card, "mul", 3.0)))
+		"probe":
+			gain = GameData.lv_int(card, "probe", 2)
+		"buffer":
+			gain = 1 + GameData.lv_int(card, "gain", 0)   # 卡面写「倍率 +1」，跟押注无关
+		"grit":
+			gain = gain + GameData.lv_int(card, "gain", 1)
+		"thin":
+			gain = gain + GameData.lv_int(card, "gain", 2)
+		"chain":
+			# bets_this_turn 已经在调用方 +1 了，所以第一张 ×1、第二张 ×2……
+			gain = gain * side.bets_this_turn + GameData.lv_int(card, "add", 0)
+		"squeeze":
+			gain = gain + side.hand.size() * GameData.lv_int(card, "hand_mul", 1)
+		"press", "point", "bluff":
+			gain = gain + GameData.lv_int(card, "gain", 0)
+	if side == player and first_round_double and round_index == 1:
+		gain = gain * 2
+	if affix != "":
+		gain = _apply_affix_gain(side, card, affix, gain)
+	side.multiplier += float(gain)
+
+	match card_id:
+		"guard":
+			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 3))
+		"bulwark":
+			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 6))
+		"moat":
+			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 5))
+			side.insurance_keep = true
+		"buffer":
+			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 4))
+		"ledger":
+			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 4))
+			side.cash_bonus += float(bet) * GameData.lv_val(card, "cash_per_bet", 0.04)
+		"hedge":
+			side.cash_bonus += GameData.lv_val(card, "cash", 0.12)
+		"riposte":
+			var lost := maxi(side.max_bankroll - side.bankroll, 0)
+			side.cash_bonus += GameData.lv_val(card, "cash_per_lost", 0.05) * float(lost / 10)
+		"deathbed":
+			var base_cash := _base_cash(side)
+			var full := GameData.lv_val(card, "dmg", 0.75)
+			side.cash_bonus += full * base_cash
+			if side.bankroll <= GameData.lv_int(card, "line", 20):
+				side.cash_bonus += (GameData.lv_val(card, "dmg_low", 1.25) - full) * base_cash
+		"skim":
+			side.draw(bet + GameData.lv_int(card, "draw_bonus", 0))
+		"greedy":
+			_give_chips(side, GameData.lv_int(card, "chips", 2))
+		"mint":
+			_give_chips(side, side.hand.size() * GameData.lv_int(card, "hand_mul", 1))
+		"interest":
+			_give_chips(side, side.bets_this_turn * GameData.lv_int(card, "bet_mul", 2))
+		"point":
+			side.free_charges += GameData.lv_int(card, "free", 1)
+			side.next_free = true
+		"lastgasp":
+			side.bust_immune += GameData.lv_int(card, "immune", 1)
+		"burn":
+			side.bankroll = maxi(int(float(side.bankroll) * GameData.lv_val(card, "keep", 0.5)), 1)
+		"reshuffle":
+			var n := side.hand.size() + GameData.lv_int(card, "draw_bonus", 0)
+			side.discard_hand()
+			side.draw(n)
+			side.multiplier += float(GameData.lv_int(card, "gain", 0))
+		"bloodpact":
+			side.bankroll = maxi(side.bankroll - 5, 0)
+		"allin":
+			side.bankroll = maxi(side.bankroll - bet, 0)
+		"bluff":
+			if side.bets_this_turn == 1:
+				_give_chips(side, GameData.lv_int(card, "chips", 1))
+		"brace":
+			_give_chips(side, GameData.lv_int(card, "chips", 1))
+		"watch":
+			side.draw(GameData.lv_int(card, "draw", 1))
+			side.multiplier += float(GameData.lv_int(card, "gain", 0))
+		"scrape":
+			if side.bankroll <= GameData.lv_int(card, "line", 50):
+				_give_chips(side, GameData.lv_int(card, "chips", 1))
+		"thin":
+			side.bankroll = maxi(side.bankroll - 3, 0)
+		"tally":
+			side.draw(GameData.lv_int(card, "draw", 1))
+			_give_chips(side, GameData.lv_int(card, "chips", 1))
+		"coin":
+			if side.chips >= GameData.lv_int(card, "line", 5):
+				side.multiplier += float(GameData.lv_int(card, "gain", 2))
+		"convert":
+			# 每 10 点保险 → 兑现系数 +lv。Lv3 保留一半保险，所以不再裸奔。
+			var per := GameData.lv_val(card, "convert", 0.15)
+			var converted := float(side.insurance) / 10.0 * per * _base_cash(side)
+			var keep := GameData.lv_val(card, "keep", 0.0)
+			side.insurance = int(round(float(side.insurance) * keep))
+			side.cash_bonus += converted
+		"jackpot":
+			var before := side.hand.size()
+			side.draw(GameData.lv_int(card, "draw", 3))
+			var drawn := side.hand.size() - before
+			side.multiplier += float(drawn * GameData.lv_int(card, "per_draw", 1))
+		"overdraft":
+			side.chips += GameData.lv_int(card, "chips", 5)
+
+	if affix != "":
+		_apply_affix_after(side, card, affix)
+
+
+# ------------------------------------------------------------
+#  词条
+# ------------------------------------------------------------
+func _affix_of(side: Gambler, card: Dictionary) -> String:
+	if side != player:
+		return ""
+	return str(card.get("affix", ""))
+
+
+# 影响倍率涨幅的部分
+func _apply_affix_gain(side: Gambler, card: Dictionary, affix: String, gain: int) -> int:
+	match affix:
+		"harden":
+			side.cash_bonus += 0.10
+			return 0
+		"recover":
+			side.bankroll = mini(side.bankroll + 5, side.max_bankroll)
+			return 0
+		"share":
+			_give_chips(side, side.bets_this_turn * 2)
+			return 0
+		"convert_chip":
+			_give_chips(side, 3)
+			return int(float(gain) * 0.5)
+		"risky":
+			return int(round(float(gain) * 1.5))
+		"lone":
+			if _deck_count(side, GameData.card_id(card)) <= 1:
+				return int(round(float(gain) * 1.5))
+		"resonance":
+			if _played_same_tag(side, card):
+				return gain + 2
+		"last_hand":
+			if side.hand.size() == 0:
+				return gain * 2
+		"poor":
+			if side.bankroll <= 30:
+				return gain * 2
+	return gain
+
+
+# 打完这张之后才生效的部分
+func _apply_affix_after(side: Gambler, card: Dictionary, affix: String) -> void:
+	match affix:
+		"relay":
+			side.free_charges += 1
+			side.next_free = true
+		"pave":
+			side.next_bust_reduction = 0.15
+		"firesale":
+			side.bankroll = maxi(side.bankroll - 2, 0)
+			_give_chips(side, 2)
+
+
+func _deck_count(side: Gambler, id: String) -> int:
+	var n := 0
+	for c in side.draw_pile:
+		if GameData.card_id(c) == id:
+			n += 1
+	for c in side.hand:
+		if GameData.card_id(c) == id:
+			n += 1
+	for c in side.discard_pile:
+		if GameData.card_id(c) == id:
+			n += 1
+	return n
+
+
+func _played_same_tag(side: Gambler, card: Dictionary) -> bool:
+	var tags: Array = GameData.card_tags(card)
+	for id in side.played_this_turn:
+		var t: Array = GameData.card_tags(id)
+		for x in tags:
+			if t.has(x):
+				return true
+	return false
+
+
+func _give_chips(side: Gambler, amount: int) -> void:
+	side.chips = mini(side.chips + amount * side.chip_gain_mult, side.chip_cap)
+
+
+func _insurance_gain(side: Gambler, amount: int) -> int:
+	# 老千：玩家的保险效果减半
+	if side == player and dealer_rule == "half_insurance":
+		return int(amount * 0.5)
+	return amount
+
+
+func _deal_damage(target: Gambler, amount: int) -> void:
+	var blocked := mini(target.insurance, amount)
+	target.insurance -= blocked
+	target.bankroll -= (amount - blocked)
+	if target.bankroll < 0:
+		target.bankroll = 0
+	message.emit("%s 受到 %d 点伤害。" % [target.display_name, amount - blocked])
+
+
+func _finish(won_by_player: bool) -> void:
+	if finished:
+		return
+	finished = true
+	player_won = won_by_player
+	if won_by_player:
+		message.emit("你赢下了这一桌！")
+		won.emit()
+	else:
+		message.emit("你破产了……")
+		lost.emit()
+	state_changed.emit()
+
+
+# ------------------------------------------------------------
+#  预览：悬停在手牌上时，算出「打出去会变成什么样」
+#
+#  做法是照真实出牌的顺序临时改一下玩家状态、跑一遍 _apply_card_effects，
+#  记下结果再还原。这样预览和实际结算永远是同一份代码，不会各说各话。
+#  （爆率不模拟 —— 它是随机的，单独返回让 UI 显示。）
+# ------------------------------------------------------------
+func preview_play(index: int, bet: int) -> Dictionary:
+	if finished or not player_turn_active:
+		return {}
+	if index < 0 or index >= player.hand.size():
+		return {}
+	bet = clampi(bet, 1, GameData.MAX_BET)
+	if bet > player.chips and not player.next_free:
+		return {}
+
+	var card: Dictionary = player.hand[index]
+	var before := _snapshot_player()
+	var damage_before := player.expected_cash(player_cash)
+
+	# 按 play_card 的顺序模拟：拿走手牌 → 处理免费 / 扣筹码 → 结算
+	player.hand.remove_at(index)
+	player.discard_pile.append(card)   # play_card 也是先丢进弃牌堆，孤张要数它
+	if player.next_free:
+		player.free_charges = maxi(player.free_charges - 1, 0)
+		player.next_free = player.free_charges > 0
+	else:
+		player.chips -= bet
+	player.bets_this_turn += 1
+	_apply_card_effects(player, card, bet)
+
+	var after := _snapshot_player()
+	var damage_after := player.expected_cash(player_cash)
+	var chance := _bust_chance_for(player, card, bet)
+	_restore_player(before)
+
+	return {
+		"bet": bet,
+		"bust_chance": chance,
+		"before": before,
+		"after": after,
+		"damage_before": damage_before,
+		"damage_after": damage_after,
+	}
+
+
+func _snapshot_player() -> Dictionary:
+	return {
+		"multiplier": player.multiplier,
+		"insurance": player.insurance,
+		"chips": player.chips,
+		"cash_bonus": player.cash_bonus,
+		"bankroll": player.bankroll,
+		"bets_this_turn": player.bets_this_turn,
+		"next_free": player.next_free,
+		"free_charges": player.free_charges,
+		"bust_immune": player.bust_immune,
+		"insurance_keep": player.insurance_keep,
+		"next_bust_reduction": player.next_bust_reduction,
+		"hand": player.hand.duplicate(),
+		"draw_pile": player.draw_pile.duplicate(),
+		"discard_pile": player.discard_pile.duplicate(),
+	}
+
+
+func _restore_player(s: Dictionary) -> void:
+	player.multiplier = s["multiplier"]
+	player.insurance = s["insurance"]
+	player.chips = s["chips"]
+	player.cash_bonus = s["cash_bonus"]
+	player.bankroll = s["bankroll"]
+	player.bets_this_turn = s["bets_this_turn"]
+	player.next_free = s["next_free"]
+	player.free_charges = int(s["free_charges"])
+	player.bust_immune = s["bust_immune"]
+	player.insurance_keep = s["insurance_keep"]
+	player.next_bust_reduction = s["next_bust_reduction"]
+	player.hand = s["hand"]
+	player.draw_pile = s["draw_pile"]
+	player.discard_pile = s["discard_pile"]
+
+
+# ---------- 给 UI 的查询 ----------
+
+func player_expected_cash() -> int:
+	return player.expected_cash(player_cash)
+
+
+func player_cash_factor() -> float:
+	return player_cash + player.effective_cash_bonus()
+
+
+# 庄家预计能打出多少（他永远押 1，所以倍率 = 1 + 张数 × 押 1 的涨幅）
+func dealer_expected_cash() -> int:
+	var plays := mini(dealer.hand.size(), dealer.chips)
+	var m := 1.0 + float(plays) * float(dealer.bet_gain(1))
+	return int(round(dealer_cash * m * m))

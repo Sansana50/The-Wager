@@ -1,0 +1,407 @@
+extends RefCounted
+
+# ============================================================
+#  卡牌 / 海克斯 / 小牌 的控件工厂 + 自定义 tooltip
+#
+#  从 main.gd 抽出来的纯展示层：不知道 run 状态，只画东西。
+#  main 传进来一个 host（用来挂 tooltip），再把点击回调交进来。
+# ============================================================
+
+const GameData = preload("res://scripts/game_data.gd")
+const UiTheme = preload("res://scripts/ui_theme.gd")
+
+var host: Control
+var tooltip: PanelContainer
+var tooltip_label: Label
+
+
+func _init(host_control: Control) -> void:
+	host = host_control
+
+
+# ------------------------------------------------------------
+#  tooltip（不用 Godot 内置的，因为内置的会缺中文字体）
+# ------------------------------------------------------------
+func build_tooltip() -> void:
+	tooltip = PanelContainer.new()
+	tooltip.visible = false
+	tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tooltip.z_index = 50
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.06, 0.05, 0.97)
+	style.border_color = UiTheme.C_GOLD_DIM
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(10)
+	tooltip.add_theme_stylebox_override("panel", style)
+	host.add_child(tooltip)
+
+	tooltip_label = Label.new()
+	tooltip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tooltip_label.custom_minimum_size = Vector2(210, 0)
+	tooltip_label.add_theme_font_size_override("font_size", 14)
+	tooltip_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	tooltip.add_child(tooltip_label)
+
+
+func show_tooltip(text: String) -> void:
+	if tooltip == null:
+		return
+	tooltip_label.text = text
+	tooltip.visible = true
+	tooltip.reset_size()
+	var pos := host.get_global_mouse_position() + Vector2(18, 14)
+	var sz := tooltip.size
+	pos.x = clampf(pos.x, 8.0, host.size.x - sz.x - 8.0)
+	pos.y = clampf(pos.y, 8.0, host.size.y - sz.y - 8.0)
+	tooltip.global_position = pos
+
+
+func hide_tooltip() -> void:
+	if tooltip != null:
+		tooltip.visible = false
+
+
+# ------------------------------------------------------------
+#  大卡（手牌 / 卡店 / 战利品 / 卡组 都用这一个）
+#
+#  卡图铺满整张卡，文字叠在上面 —— 和宝可梦那类 TCG 一个思路：
+#  下面这层东西只是「内容」，卡图可以是任意画面，不受框的限制。
+#
+#    左上角   罗马数字等级          右上角  档位（小注/中注/重注）
+#         （整张卡面 = 卡图，文字压在卡图上）
+#    中下偏左 卡名
+#    换行     效果描述
+#    最下面   词条 · 名字 + 一行效果
+#
+#  名字/描述/词条三条给固定高度，所以一整排手牌的名字排在同一条线上。
+# ------------------------------------------------------------
+const CARD_W := 200                      # 基准宽度，其余尺寸都由它推出来
+const CARD_RATIO := 734.0 / 1024.0       # TCG 标准竖版比例
+const CARD_H := 279                      # = round(200 / 0.7168)
+const CARD_PAD := 10
+const DESC_H := 58                       # 13px × 3 行
+const AFFIX_H := 54                      # 标题 1 行 + 效果 2 行
+
+# 每个流派的卡图占位渐变按需生成一次就够了（手牌会频繁重建）
+var _art_cache := {}
+
+
+# 卡图占位：圆角矩形 + 上下渐变，整张卡就是一张「图」。
+#
+# 为什么是逐像素生成而不是用 GradientTexture2D：
+# 渐变纹理是方的，贴上去四个角会露在圆角边框外面 —— 就是「边框是圆的、卡是方的」。
+# 这里把圆角的 alpha 直接烘进图片，卡面本身就是圆的。
+func _art_texture(tint: Color, w: int, h: int, radius: int) -> ImageTexture:
+	var key := "%s|%d|%d|%d" % [tint.to_html(), w, h, radius]
+	if _art_cache.has(key):
+		return _art_cache[key]
+
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	g.colors = PackedColorArray([
+		Color(tint.r * 0.50 + 0.04, tint.g * 0.50 + 0.06, tint.b * 0.50 + 0.05, 1.0),
+		Color(tint.r * 0.26 + 0.03, tint.g * 0.26 + 0.04, tint.b * 0.26 + 0.03, 1.0),
+		Color(tint.r * 0.13 + 0.02, tint.g * 0.13 + 0.025, tint.b * 0.13 + 0.02, 1.0),
+	])
+
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		var row := g.sample(float(y) / float(maxi(1, h - 1)))
+		img.fill_rect(Rect2i(0, y, w, 1), row)
+
+	# 只处理四个角，其余像素不动
+	var r := mini(radius, mini(w, h) / 2)
+	var corners := [
+		Vector2i(0, 0), Vector2i(w - r, 0),
+		Vector2i(0, h - r), Vector2i(w - r, h - r),
+	]
+	var centers := [
+		Vector2(r - 0.5, r - 0.5), Vector2(w - r - 0.5, r - 0.5),
+		Vector2(r - 0.5, h - r - 0.5), Vector2(w - r - 0.5, h - r - 0.5),
+	]
+	for ci in corners.size():
+		var origin: Vector2i = corners[ci]
+		var center: Vector2 = centers[ci]
+		for dy in r:
+			for dx in r:
+				var px := Vector2(origin.x + dx + 0.5, origin.y + dy + 0.5)
+				var d := center.distance_to(px) - float(r)
+				if d <= -1.0:
+					continue
+				var a := clampf(0.5 - d, 0.0, 1.0)   # 1px 抗锯齿
+				var c := img.get_pixel(origin.x + dx, origin.y + dy)
+				c.a = a
+				img.set_pixel(origin.x + dx, origin.y + dy, c)
+
+	var tex := ImageTexture.create_from_image(img)
+	_art_cache[key] = tex
+	return tex
+
+
+# 压在卡图上的字：加一圈黑影，否则遇到亮色卡图就看不清了
+func _stack_label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	label.add_theme_constant_override("shadow_offset_x", 1)
+	label.add_theme_constant_override("shadow_offset_y", 1)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+
+## sc: 缩放（1.0 = 手牌大小）。卡组页、卡店会用不同尺寸，但版式完全一致。
+func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 1.0) -> Control:
+	var tint := UiTheme.archetype_color(GameData.card_tags(card))
+	var tier := GameData.card_tier(card)
+	var lv := GameData.card_lv(card)
+	var affix_id := GameData.card_affix(card)
+
+	var w := int(round(CARD_W * sc))
+	var h := int(round(float(w) / CARD_RATIO))
+	var pad := maxi(4, int(round(CARD_PAD * sc)))
+	var inner_w := w - pad * 2
+	var f_lv := maxi(11, int(round(22 * sc)))
+	var f_tier := maxi(8, int(round(12 * sc)))
+	var f_name := maxi(10, int(round(20 * sc)))
+	var f_desc := maxi(7, int(round(13 * sc)))
+	var f_affix := maxi(7, int(round(12 * sc)))
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(w, h)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#0B1411")
+	style.border_color = tint.darkened(0.1)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(int(round(12 * sc)))
+	style.set_content_margin_all(0)      # 内容铺满整张卡，不留在边框里
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = int(round(6 * sc))
+	style.shadow_offset = Vector2(0, 3)
+	panel.add_theme_stylebox_override("panel", style)
+
+	# 唯一子节点：PanelContainer 会把它撑成整张卡的大小
+	var body := Control.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(body)
+
+	# ---- 层 1：卡图（铺满整张卡，四角已经烘成圆的）----
+	var art := TextureRect.new()
+	art.texture = _art_texture(tint, w, h, int(round(12 * sc)))
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_SCALE
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# PanelContainer 会把子节点内缩一个边框宽度，这里扩回去让卡图贴到卡片边缘
+	art.offset_left = -2.0
+	art.offset_top = -2.0
+	art.offset_right = 2.0
+	art.offset_bottom = 2.0
+
+	# ---- 层 2：文字 ----
+	var layer := MarginContainer.new()
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		layer.add_theme_constant_override("margin_" + side, pad)
+	body.add_child(layer)
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", maxi(1, int(round(4 * sc))))
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(vb)
+
+	# 顶部：左罗马等级，右档位
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 4)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top)
+
+	var lv_label := _stack_label(GameData.roman_level(lv), f_lv, UiTheme.C_GOLD)
+	top.add_child(lv_label)
+
+	var top_spacer := Control.new()
+	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(top_spacer)
+
+	var tier_label := _stack_label(GameData.TIER_NAMES[tier], f_tier, GameData.TIER_COLORS[tier])
+	tier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top.add_child(tier_label)
+
+	# 中间留空 —— 卡图在这一段是露出来的
+	var art_gap := Control.new()
+	art_gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	art_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(art_gap)
+
+	# 卡名（中下偏左）
+	var name_label := _stack_label(GameData.card_name(card), f_name, UiTheme.C_TEXT)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_label.custom_minimum_size = Vector2(inner_w, int(round(26 * sc)))
+	vb.add_child(name_label)
+
+	# 效果描述
+	var desc_label := _stack_label(GameData.card_desc(card), f_desc, Color(0.86, 0.85, 0.80))
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	desc_label.custom_minimum_size = Vector2(inner_w, int(round(DESC_H * sc)))
+	vb.add_child(desc_label)
+
+	# 最下面：词条
+	var affix_box := VBoxContainer.new()
+	affix_box.add_theme_constant_override("separation", 1)
+	affix_box.custom_minimum_size = Vector2(inner_w, int(round(AFFIX_H * sc)))
+	affix_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(affix_box)
+
+	if affix_id != "":
+		var affix_title := _stack_label("词条 · " + GameData.affix_name(affix_id), f_affix, UiTheme.C_GOLD)
+		affix_box.add_child(affix_title)
+
+		var affix_desc := _stack_label(GameData.affix_short(affix_id), f_affix, Color(0.72, 0.68, 0.54))
+		affix_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		affix_desc.custom_minimum_size = Vector2(inner_w, 0)
+		affix_box.add_child(affix_desc)
+
+	# ---- 层 3：边框（最上面）----
+	# PanelContainer 会把子节点内缩一个边框宽度，卡图正好盖住底边那一条，
+	# 所以下边框会消失。这里单独铺一层只画边框，并把四边各外扩 2px 贴回卡边。
+	var border := StyleBoxFlat.new()
+	border.bg_color = Color(0, 0, 0, 0)
+	border.border_color = tint.darkened(0.1)
+	border.set_border_width_all(2)
+	border.set_corner_radius_all(int(round(12 * sc)))
+	border.draw_center = false
+
+	var frame := PanelContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_theme_stylebox_override("panel", border)
+	body.add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.offset_left = -2.0
+	frame.offset_top = -2.0
+	frame.offset_right = 2.0
+	frame.offset_bottom = 2.0
+
+	panel.mouse_entered.connect(_on_card_hover.bind(border, tint, true))
+	panel.mouse_exited.connect(_on_card_hover.bind(border, tint, false))
+	panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
+	if on_hover.is_valid():
+		panel.mouse_entered.connect(on_hover.bind(true))
+		panel.mouse_exited.connect(on_hover.bind(false))
+	return panel
+
+
+func make_mini(card) -> Control:
+	var tint := UiTheme.archetype_color(GameData.card_tags(card))
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(104, 50)
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#1B1512")
+	style.border_color = tint.darkened(0.35)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(4)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var label := Label.new()
+	# 小牌也带上罗马等级，否则卡组里看不出哪张是升级过的
+	var lv := GameData.card_lv(card)
+	label.text = "%s %s" % [GameData.roman_level(lv), GameData.card_name(card)] if lv > 1 \
+		else GameData.card_name(card)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color("#F0D9C8"))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(label)
+
+	var tip := "%s\n%s" % [GameData.card_name(card), GameData.card_desc(card)]
+	var badge := GameData.card_badge(card)
+	if badge != "":
+		tip = "%s（%s）\n%s" % [GameData.card_name(card), badge, GameData.card_desc(card)]
+	panel.mouse_entered.connect(show_tooltip.bind(tip))
+	panel.mouse_exited.connect(hide_tooltip)
+	return panel
+
+
+# ------------------------------------------------------------
+#  海克斯卡
+# ------------------------------------------------------------
+func make_augment(aug_id: String, on_click: Callable) -> Control:
+	var aug: Dictionary = GameData.AUGMENTS[aug_id]
+	var tint := UiTheme.kind_color(str(aug["kind"]))
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(262, 150)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#141B24")
+	style.border_color = tint
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(16)
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 10
+	style.shadow_offset = Vector2(0, 4)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vb)
+
+	var kind_label := Label.new()
+	kind_label.text = str(UiTheme.KIND_NAMES.get(aug["kind"], ""))
+	kind_label.add_theme_font_size_override("font_size", 13)
+	kind_label.add_theme_color_override("font_color", tint)
+	kind_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(kind_label)
+
+	var name_label := Label.new()
+	name_label.text = str(aug["name"])
+	name_label.add_theme_font_size_override("font_size", 23)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(name_label)
+
+	var desc_label := Label.new()
+	desc_label.text = str(aug["desc"])
+	desc_label.add_theme_font_size_override("font_size", 14)
+	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.custom_minimum_size = Vector2(238, 0)
+	desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(desc_label)
+
+	panel.mouse_entered.connect(_on_aug_hover.bind(style, tint, true))
+	panel.mouse_exited.connect(_on_aug_hover.bind(style, tint, false))
+	panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
+	return panel
+
+
+# ------------------------------------------------------------
+#  内部回调
+# ------------------------------------------------------------
+func _on_card_hover(style: StyleBoxFlat, tint: Color, hovered: bool) -> void:
+	style.border_color = UiTheme.C_GOLD if hovered else tint.darkened(0.1)
+
+
+func _on_aug_hover(style: StyleBoxFlat, tint: Color, hovered: bool) -> void:
+	style.border_color = Color("#FFE59A") if hovered else tint
+
+
+func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
+	var mb := event as InputEventMouseButton
+	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+		on_click.call_deferred()

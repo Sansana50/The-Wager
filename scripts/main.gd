@@ -1,0 +1,1116 @@
+extends Control
+
+const GameData = preload("res://scripts/game_data.gd")
+const Combat = preload("res://scripts/combat.gd")
+const Gambler = preload("res://scripts/gambler.gd")
+const Profile = preload("res://scripts/profile.gd")
+const CardView = preload("res://scripts/card_view.gd")
+const UiTheme = preload("res://scripts/ui_theme.gd")
+const Overlays = preload("res://scripts/overlays.gd")
+const Juice = preload("res://scripts/juice.gd")
+
+# ---------------- 配色 ----------------
+const C_BG_TOP := Color("#12362A")
+const C_BG_BOTTOM := Color("#060E0B")
+const C_PANEL := Color("#0E1A15")
+const C_PANEL_EDGE := Color("#2C4438")
+const C_GOLD := Color("#E0B453")
+const C_GOLD_DIM := Color("#8C6A2A")
+const C_TEXT := Color("#EDE4CF")
+const C_TEXT_DIM := Color("#8F968C")
+const C_DEALER := Color("#D2685A")
+const C_DANGER := Color("#C0392B")
+
+# ============================================================
+#  v5：牌桌对决 + 海克斯
+#
+#  流程：开局选 1 个海克斯 → 打 3 桌 → 赢 2 场后再选 1 个
+#  术语：chips=筹码、bankroll=本金（归零即破产）、insurance=保险
+# ============================================================
+
+var run_deck: Array = []
+var entry_stake := 100       # 本次带入的本金 = 入场费（也是血量上限）
+var run_loot := 0            # 本局赢到的钱：离场才入袋，破产就没了
+var run_loot_cards: Array = []  # 本局拿到的战利品卡：撤离才进收藏
+var loot_choices: Array = []
+var stage_index := 0
+var stage_fights: Array = []
+var fight_index := 0
+var run_augments: Array = []
+var used_augments: Array = []
+var starter_choices: Array = []
+var combat: Combat = null
+var _loot_shown := 0
+
+var selected_bet := 1
+var input_locked := false
+var ui_margin: MarginContainer
+var cards: CardView = null
+var juice = null
+var _pulse_tweens: Array = []
+var _preview_index := -1
+var _preview_blocked := -1       # 打不了的牌：记住它，别每帧重试
+var _preview_forced := false   # 截图用：跳过轮询，手动锁住预览
+var overlays = null
+
+# ---------- 手感层用的「上一帧看得见的值」 ----------
+# 战斗层是同步算完的，界面靠对比这些值才知道"刚刚发生了什么"
+var _shown_mult := 1.0
+var _display_mult := 1.0
+var _mult_roll: Tween = null
+var _shown_dealer_bank := -1
+var _shown_dealer_max := -1
+var _shown_player_bank := -1
+var _shown_player_max := -1
+var _shown_hand_size := -1
+var _ui_base := Vector2.INF
+var _shake_tween: Tween = null
+var _shot_delay := 0.8
+
+# ---------- UI 引用 ----------
+var header_label: Label
+var loot_label: Label
+var augment_label: Label
+var dealer_name_label: Label
+var dealer_bar: ProgressBar
+var dealer_bankroll_label: Label
+var dealer_info_label: Label
+var dealer_hand_row: HBoxContainer
+var log_box: RichTextLabel
+var hand_row: HBoxContainer
+var bankroll_label: Label
+var bankroll_bar: ProgressBar
+var chips_label: Label
+var multiplier_label: Label
+var insurance_label: Label
+var bet_hint_label: Label
+var bet_buttons: Array = []
+var bet_group: ButtonGroup
+var end_turn_button: Button
+var overlay: PanelContainer
+var overlay_box: VBoxContainer
+
+
+func _ready() -> void:
+	cards = CardView.new(self)
+	overlays = Overlays.new(self)
+	juice = Juice.new()
+	juice.name = "Juice"
+	add_child(juice)
+	_apply_theme()
+	_build_ui()
+	_start_run()
+	var cli_args := OS.get_cmdline_user_args()
+	if "shot" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
+		_capture_and_quit()
+
+
+# 开发用：截一张图然后退出（godot --path . -- shot）
+func _capture_and_quit() -> void:
+	await get_tree().process_frame
+	var args := OS.get_cmdline_user_args()
+	# 动画类截图必须先让界面真的渲染出来，否则抓到的是空白帧
+	if "shotplay" in args or "shotcash" in args or "shotdmg" in args:
+		await get_tree().create_timer(0.4).timeout
+	if "shotaug" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+	elif "shotbattle" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+	elif "shotpreview" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		selected_bet = 3
+		_refresh_bar()
+		_preview_forced = true
+		_show_preview(0)
+	elif "shotloot" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		_show_loot_select(true)
+	elif "shotinst" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		# 手动塞几张带等级 / 词条的卡，看卡面上的 badge
+		combat.player.hand = [
+			GameData.make_card("double", 2, ""),
+			GameData.make_card("press", 1, "lone"),
+			GameData.make_card("moat", 3, "relay"),
+		]
+		_refresh_ui()
+	elif "shotover" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		run_loot = 88
+		overlays.show_game_over()
+	elif "shotextract" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		run_loot = 145
+		Profile.bank = 180
+		fight_index = 3
+		overlays.show_extract()
+	elif "shotcontinue" in args:
+		# 撤离点按「继续 → 下一场」之后应该看到战斗，而不是还停在撤离点
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		run_loot = 73
+		fight_index = 3
+		overlays.show_extract()
+		_continue_run()
+		_shot_delay = 0.35
+	elif "shotplay" in args:
+		# 出牌飞行：抓到卡片飞在半路的画面
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		selected_bet = 3
+		_refresh_bar()
+		_play_card_at(0)
+		_shot_delay = 0.13
+	elif "shotcash" in args:
+		# 收手结算：倍率已经换算成伤害的那一下
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		_force_big_hand()
+		selected_bet = 3
+		_play_card_at(0)
+		await get_tree().create_timer(0.5).timeout
+		_on_end_turn_pressed()
+		_shot_delay = 0.30
+	elif "shotdmg" in args:
+		# 伤害落地：飘字 + 血条追赶
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		_force_big_hand()
+		selected_bet = 3
+		_play_card_at(0)
+		await get_tree().create_timer(0.5).timeout
+		_on_end_turn_pressed()
+		_shot_delay = 0.80
+	await get_tree().create_timer(_shot_delay).timeout
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("user://shot.png")
+	print("SHOT_SAVED:", ProjectSettings.globalize_path("user://shot.png"))
+	get_tree().quit()
+
+
+# 截图用：塞一手确定的牌，让收手演出的数字够大够好看
+func _force_big_hand() -> void:
+	if combat == null:
+		return
+	combat.player.hand = [
+		GameData.make_card("press"),
+		GameData.make_card("press"),
+		GameData.make_card("press"),
+	]
+	combat.player.chips = 3
+	# 截图要的是确定性：押 3 有 35% 概率爆，抓十次有三次抓不到想看的画面
+	combat.player.can_bust = false
+	_refresh_ui()
+
+
+func _apply_theme() -> void:
+	theme = UiTheme.build_theme()
+
+
+# 这两个留在 main 里是因为它们带 main 的颜色语义；实现都转发给 ui_theme
+func _make_box(bg: Color, border: Color, radius: int, border_w: int) -> StyleBoxFlat:
+	return UiTheme.make_box(bg, border, radius, border_w)
+
+
+func _style_bar(bar: ProgressBar, fill_color: Color) -> void:
+	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill_color, Color(0, 0, 0, 0), 8, 0))
+
+
+# ------------------------------------------------------------
+#  搭建界面
+# ------------------------------------------------------------
+func _build_ui() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UiTheme.add_background(self)
+
+	var margin := MarginContainer.new()
+	add_child(margin)
+	ui_margin = margin
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	margin.add_child(root)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 18)
+	root.add_child(top_row)
+
+	header_label = Label.new()
+	header_label.add_theme_font_size_override("font_size", 22)
+	header_label.add_theme_color_override("font_color", C_GOLD)
+	top_row.add_child(header_label)
+
+	var top_spacer := Control.new()
+	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(top_spacer)
+
+	loot_label = Label.new()
+	loot_label.add_theme_font_size_override("font_size", 20)
+	loot_label.add_theme_color_override("font_color", Color("#8FE3B0"))
+	loot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	top_row.add_child(loot_label)
+
+	augment_label = Label.new()
+	augment_label.add_theme_font_size_override("font_size", 14)
+	augment_label.add_theme_color_override("font_color", Color(0.74, 0.64, 0.96))
+	root.add_child(augment_label)
+
+	# ---- 庄家区 ----
+	var dealer_panel := PanelContainer.new()
+	var dealer_style := StyleBoxFlat.new()
+	dealer_style.bg_color = Color("#131A16")
+	dealer_style.border_color = Color("#5A3630")
+	dealer_style.set_border_width_all(2)
+	dealer_style.set_corner_radius_all(14)
+	dealer_style.set_content_margin_all(14)
+	dealer_style.shadow_color = Color(0, 0, 0, 0.4)
+	dealer_style.shadow_size = 8
+	dealer_panel.add_theme_stylebox_override("panel", dealer_style)
+	root.add_child(dealer_panel)
+
+	var dealer_vb := VBoxContainer.new()
+	dealer_vb.add_theme_constant_override("separation", 6)
+	dealer_panel.add_child(dealer_vb)
+
+	var dealer_top := HBoxContainer.new()
+	dealer_top.add_theme_constant_override("separation", 12)
+	dealer_vb.add_child(dealer_top)
+
+	dealer_name_label = Label.new()
+	dealer_name_label.add_theme_font_size_override("font_size", 20)
+	dealer_name_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.62))
+	dealer_top.add_child(dealer_name_label)
+
+	dealer_bar = ProgressBar.new()
+	dealer_bar.custom_minimum_size = Vector2(0, 22)
+	dealer_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dealer_bar.show_percentage = false
+	_style_bar(dealer_bar, C_DEALER)
+	dealer_top.add_child(dealer_bar)
+
+	dealer_bankroll_label = Label.new()
+	dealer_top.add_child(dealer_bankroll_label)
+
+	dealer_info_label = Label.new()
+	dealer_info_label.add_theme_font_size_override("font_size", 15)
+	dealer_info_label.add_theme_color_override("font_color", Color(0.92, 0.78, 0.70))
+	dealer_vb.add_child(dealer_info_label)
+
+	var dealer_hand_title := Label.new()
+	dealer_hand_title.text = "手牌（明牌）"
+	dealer_hand_title.add_theme_font_size_override("font_size", 13)
+	dealer_hand_title.add_theme_color_override("font_color", Color(0.65, 0.62, 0.62))
+	dealer_vb.add_child(dealer_hand_title)
+
+	dealer_hand_row = HBoxContainer.new()
+	dealer_hand_row.add_theme_constant_override("separation", 8)
+	dealer_vb.add_child(dealer_hand_row)
+
+	# ---- 日志 ----
+	var log_panel := PanelContainer.new()
+	var log_style := StyleBoxFlat.new()
+	log_style.bg_color = Color(0.03, 0.06, 0.05, 0.7)
+	log_style.border_color = Color("#22332B")
+	log_style.set_border_width_all(1)
+	log_style.set_corner_radius_all(10)
+	log_style.set_content_margin_all(10)
+	log_panel.add_theme_stylebox_override("panel", log_style)
+	root.add_child(log_panel)
+
+	log_box = RichTextLabel.new()
+	log_box.custom_minimum_size = Vector2(0, 44)
+	log_box.scroll_following = true
+	log_box.bbcode_enabled = false
+	log_box.add_theme_font_size_override("normal_font_size", 15)
+	log_panel.add_child(log_box)
+
+	# ---- 手牌 ----
+	hand_row = HBoxContainer.new()
+	hand_row.add_theme_constant_override("separation", 16)
+	hand_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hand_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	root.add_child(hand_row)
+
+	# ---- 底部区 ----
+	var bottom := PanelContainer.new()
+	var bottom_style := StyleBoxFlat.new()
+	bottom_style.bg_color = Color(0.04, 0.07, 0.06, 0.85)
+	bottom_style.border_color = Color("#2A3D33")
+	bottom_style.set_border_width_all(1)
+	bottom_style.set_corner_radius_all(12)
+	bottom_style.set_content_margin_all(10)
+	bottom.add_theme_stylebox_override("panel", bottom_style)
+	root.add_child(bottom)
+
+	var bottom_vb := VBoxContainer.new()
+	bottom_vb.add_theme_constant_override("separation", 8)
+	bottom.add_child(bottom_vb)
+
+	# ---- 信息区 ----
+	var info_row := HBoxContainer.new()
+	info_row.add_theme_constant_override("separation", 16)
+	bottom_vb.add_child(info_row)
+
+	bankroll_label = Label.new()
+	bankroll_label.add_theme_color_override("font_color", C_TEXT)
+	info_row.add_child(bankroll_label)
+
+	bankroll_bar = ProgressBar.new()
+	bankroll_bar.custom_minimum_size = Vector2(160, 22)
+	bankroll_bar.show_percentage = false
+	_style_bar(bankroll_bar, C_GOLD)
+	info_row.add_child(bankroll_bar)
+
+	chips_label = Label.new()
+	chips_label.add_theme_color_override("font_color", Color("#8FE0B0"))
+	chips_label.add_theme_font_size_override("font_size", 19)
+	info_row.add_child(chips_label)
+
+	insurance_label = Label.new()
+	insurance_label.add_theme_color_override("font_color", Color("#88B4E8"))
+	insurance_label.add_theme_font_size_override("font_size", 16)
+	info_row.add_child(insurance_label)
+
+	multiplier_label = Label.new()
+	multiplier_label.add_theme_color_override("font_color", C_GOLD)
+	multiplier_label.add_theme_font_size_override("font_size", 19)
+	info_row.add_child(multiplier_label)
+
+	# ---- 操作区 ----
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 10)
+	bottom_vb.add_child(action_row)
+
+	var bet_title := Label.new()
+	bet_title.text = "押注"
+	bet_title.add_theme_font_size_override("font_size", 17)
+	action_row.add_child(bet_title)
+
+	bet_group = ButtonGroup.new()
+	for i in range(1, GameData.MAX_BET + 1):
+		var b := Button.new()
+		b.text = "%d  +%d" % [i, int(Gambler.BASE_BET_GAIN[i - 1])]
+		b.toggle_mode = true
+		b.button_group = bet_group
+		b.custom_minimum_size = Vector2(86, 38)
+		b.add_theme_font_size_override("font_size", 17)
+		b.tooltip_text = ""
+		b.toggled.connect(_on_bet_toggled.bind(i))
+		action_row.add_child(b)
+		bet_buttons.append(b)
+
+	bet_hint_label = Label.new()
+	bet_hint_label.add_theme_font_size_override("font_size", 16)
+	bet_hint_label.add_theme_color_override("font_color", Color(0.88, 0.82, 0.70))
+	action_row.add_child(bet_hint_label)
+
+	var action_spacer := Control.new()
+	action_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action_row.add_child(action_spacer)
+
+	end_turn_button = Button.new()
+	end_turn_button.text = "收手"
+	end_turn_button.custom_minimum_size = Vector2(200, 44)
+	end_turn_button.add_theme_font_size_override("font_size", 19)
+	end_turn_button.add_theme_stylebox_override("normal", _make_box(Color("#3A2F14"), C_GOLD_DIM, 10, 2))
+	end_turn_button.add_theme_stylebox_override("hover", _make_box(Color("#54431A"), C_GOLD, 10, 2))
+	end_turn_button.add_theme_stylebox_override("pressed", _make_box(Color("#6B5520"), C_GOLD, 10, 2))
+	end_turn_button.add_theme_color_override("font_color", Color("#FFE9AE"))
+	end_turn_button.add_theme_color_override("font_hover_color", Color("#FFF6D8"))
+	end_turn_button.pressed.connect(_on_end_turn_pressed)
+	action_row.add_child(end_turn_button)
+
+	# ---- 特效层（在手牌之上、遮罩层之下）----
+	juice.setup(self)
+
+	# ---- 覆盖层 ----
+	overlay = PanelContainer.new()
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var ov_style := StyleBoxFlat.new()
+	ov_style.bg_color = Color(0.02, 0.05, 0.04, 0.975)
+	overlay.add_theme_stylebox_override("panel", ov_style)
+	overlay.visible = false
+
+	var center := CenterContainer.new()
+	overlay.add_child(center)
+
+	overlay_box = VBoxContainer.new()
+	overlay_box.add_theme_constant_override("separation", 16)
+	overlay_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(overlay_box)
+
+	bet_buttons[0].button_pressed = true
+	cards.build_tooltip()
+
+
+# ------------------------------------------------------------
+#  一局流程
+# ------------------------------------------------------------
+func _start_run() -> void:
+	Profile.ensure_ready()
+	run_loot = 0
+	run_loot_cards = []
+	_loot_shown = 0
+	stage_index = 0
+	fight_index = 0
+	entry_stake = _pay_entry_fee()
+	stage_fights = GameData.pick_stage(0)
+	run_augments = []
+	used_augments = []
+	starter_choices = []
+
+	# 还没配过卡组 → 让新手先三选一；配过就直接用
+	if Profile.ensure_deck_ready():
+		run_deck = GameData.normalize_deck(Profile.active_deck)
+		overlays.show_augment_select()
+	else:
+		overlays.show_deck_select()
+
+
+# 入场费固定 100，这 100 就是你的本金（= 血量上限）。
+# 银行不够 100 时把剩下的花光也算你入场了 —— 欠的不追，你永远能再开一局。
+func _pay_entry_fee() -> int:
+	Profile.bank = maxi(0, Profile.bank - GameData.ENTRY_FEE)
+	return GameData.ENTRY_FEE
+
+
+func _start_battle() -> void:
+	# 开打之前一定没有遮罩 —— 撤离点/海克斯/破产那一层必须收掉。
+	# 之前漏了这一步：同一阶段里按「继续 → 下一场」时，战斗其实已经开始了，
+	# 但撤离点还盖在上面，看起来就像按钮点了没反应。
+	overlay.visible = false
+	overlays.clear()
+
+	# 打完大 Boss 选"继续" → 自动进入下一阶段
+	while fight_index >= stage_fights.size():
+		stage_index += 1
+		stage_fights = GameData.pick_stage(stage_index)
+		fight_index = 0
+
+	combat = Combat.new()
+	combat.state_changed.connect(_refresh_ui)
+	combat.message.connect(_on_combat_message)
+	combat.busted.connect(_on_player_busted)
+	combat.won.connect(_on_combat_won)
+	combat.lost.connect(_on_combat_lost)
+
+	# 新的一场：手感层的「上一帧值」全部作废，否则会把满血当成本回合的加血
+	_shown_mult = 1.0
+	_display_mult = 1.0
+	_shown_dealer_bank = -1
+	_shown_dealer_max = -1
+	_shown_player_bank = -1
+	_shown_player_max = -1
+	_shown_hand_size = -1
+
+	log_box.clear()
+	combat.setup(run_deck, entry_stake, stage_fights[fight_index], run_augments)
+	_refresh_ui()
+
+
+func _on_combat_won() -> void:
+	run_loot += GameData.loot_for_enemy(stage_fights[fight_index], fight_index)
+	var was_boss := GameData.is_boss_slot(fight_index)
+	var kind := GameData.slot_kind(fight_index)
+	fight_index += 1
+	if was_boss:
+		# 只有 Boss 掉卡：先挑战利品，再去撤离点
+		_show_loot_select(kind == "bigboss")
+	else:
+		_start_battle()
+
+
+# ------------------------------------------------------------
+#  战利品：Boss 战后三选一
+# ------------------------------------------------------------
+func _show_loot_select(big_boss: bool) -> void:
+	loot_choices = []
+	for i in GameData.LOOT_CHOICES:
+		# 大 Boss 保底至少一张带词条
+		loot_choices.append(GameData.roll_loot_card(big_boss and i == 0))
+	overlays.show_loot_select(loot_choices)
+
+
+func _on_loot_picked(index: int) -> void:
+	if index < 0 or index >= loot_choices.size():
+		return
+	var card: Dictionary = loot_choices[index]
+	run_loot_cards.append(card)
+	run_deck.append(card)  # 这一局立刻能用
+	overlays.show_extract()
+
+
+func _skip_loot() -> void:
+	overlays.show_extract()
+
+
+func _on_combat_lost() -> void:
+	run_loot_cards = []
+	# 撤离失败：带进赌场的这副牌组直接没了
+	Profile.lose_active_deck()
+	overlays.show_game_over()
+
+
+func _on_combat_message(text: String) -> void:
+	log_box.append_text(text + "\n")
+
+
+# ------------------------------------------------------------
+#  爆牌反馈：让玩家看见发生了什么
+# ------------------------------------------------------------
+func _on_player_busted() -> void:
+	input_locked = true
+	_flash(Color("#C0392B"))
+	_shake()
+	_big_text("爆 了")
+	await get_tree().create_timer(0.95).timeout
+	input_locked = false
+	if combat != null and not combat.finished:
+		combat.continue_after_bust()
+
+
+func _flash(color: Color) -> void:
+	var rect := ColorRect.new()
+	rect.color = Color(color.r, color.g, color.b, 0.0)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(rect)
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var tw := create_tween()
+	tw.tween_property(rect, "color:a", 0.45, 0.06)
+	tw.tween_property(rect, "color:a", 0.0, 0.5)
+	tw.tween_callback(rect.queue_free)
+
+
+func _big_text(text: String) -> void:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 76)
+	label.add_theme_color_override("font_color", Color("#FF6B5A"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	label.pivot_offset = Vector2(120, 50)
+	label.modulate.a = 0.0
+	label.scale = Vector2(0.6, 0.6)
+
+	var tw := create_tween()
+	tw.tween_property(label, "modulate:a", 1.0, 0.1)
+	tw.parallel().tween_property(label, "scale", Vector2.ONE, 0.28)
+	tw.tween_interval(0.3)
+	tw.tween_property(label, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(label.queue_free)
+
+
+# 金币增加时闪一下，让玩家注意到右上角的数字在涨
+func _pop_loot() -> void:
+	if loot_label == null:
+		return
+	loot_label.modulate = Color(1.8, 1.8, 1.8)
+	var tw := create_tween()
+	tw.tween_property(loot_label, "modulate", Color.WHITE, 0.45)
+
+
+func _shake(amount := 10.0) -> void:
+	if ui_margin == null:
+		return
+	# 只记一次基准位置：连续震两次时如果各自捕获当前偏移，界面会越震越歪
+	if _ui_base == Vector2.INF:
+		_ui_base = ui_margin.position
+	if _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.kill()
+	ui_margin.position = _ui_base
+
+	var a := amount
+	var base := _ui_base
+	var tw := create_tween()
+	tw.tween_property(ui_margin, "position", base + Vector2(a, 0), 0.04)
+	tw.tween_property(ui_margin, "position", base + Vector2(-a * 0.9, a * 0.3), 0.04)
+	tw.tween_property(ui_margin, "position", base + Vector2(a * 0.7, -a * 0.3), 0.04)
+	tw.tween_property(ui_margin, "position", base + Vector2(-a * 0.5, a * 0.2), 0.04)
+	tw.tween_property(ui_margin, "position", base, 0.05)
+	_shake_tween = tw
+
+
+# ------------------------------------------------------------
+#  刷新界面
+# ------------------------------------------------------------
+func _refresh_ui() -> void:
+	_refresh_bar()
+	if combat == null:
+		return
+	_refresh_hand()
+
+
+# 只刷数值条，不碰手牌 —— 悬停预览用它，否则拆手牌会让鼠标底下的卡被销毁
+func _refresh_bar() -> void:
+	if combat == null:
+		return
+	_cancel_pulse()
+
+	var kind := GameData.slot_kind(fight_index)
+	var kind_name := "普通局"
+	if kind == "miniboss":
+		kind_name = "小 Boss"
+	elif kind == "bigboss":
+		kind_name = "大 Boss"
+	header_label.text = "阶段 %d　｜　第 %d/%d 场（%s）　｜　回合 %d" % [
+		stage_index + 1, fight_index + 1, stage_fights.size(), kind_name, combat.round_index,
+	]
+
+	var names: Array[String] = []
+	for id in run_augments:
+		names.append(str(GameData.AUGMENTS[id]["name"]))
+	augment_label.text = "海克斯：" + ("　".join(names) if names.size() > 0 else "（无）")
+
+	loot_label.text = "本局已获 +%d　｜　银行 %d" % [run_loot, Profile.bank]
+	if run_loot != _loot_shown:
+		_loot_shown = run_loot
+		_pop_loot()
+
+	dealer_name_label.text = combat.dealer.display_name
+	_refresh_dealer_hp()
+	dealer_bankroll_label.text = "本金 %d/%d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
+
+	var di := "筹码 %d　倍率 ×%.1f　兑现系数 %.2f　预计收手 %d 伤害" % [
+		combat.dealer.chips, combat.dealer.multiplier,
+		combat.dealer_cash, combat.dealer_expected_cash(),
+	]
+	di += "　｜　赢下可获 +%d 金币（他的本金 %d%%）" % [
+		GameData.loot_for_enemy(stage_fights[fight_index], fight_index),
+		int(round(GameData.loot_ratio(fight_index) * 100.0)),
+	]
+	if combat.dealer.insurance > 0:
+		di += "　保险 %d" % combat.dealer.insurance
+	dealer_info_label.text = di
+
+	for child in dealer_hand_row.get_children():
+		dealer_hand_row.remove_child(child)
+		child.queue_free()
+	cards.hide_tooltip()
+	for card in combat.dealer.hand:
+		dealer_hand_row.add_child(cards.make_mini(card))
+
+	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
+	_refresh_player_hp()
+	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
+	insurance_label.text = "" if combat.player.insurance <= 0 else "保险 %d" % combat.player.insurance
+	_refresh_multiplier_display()
+	var next_m: float = combat.player.multiplier + float(combat.player.bet_gain(selected_bet))
+	bet_hint_label.text = "押 %d：倍率 +%d（×%.1f → ×%.1f），爆率 %.0f%%" % [
+		selected_bet,
+		combat.player.bet_gain(selected_bet),
+		combat.player.multiplier,
+		next_m,
+		combat.player.next_bust_chance(selected_bet) * 100.0,
+	]
+
+	end_turn_button.disabled = combat.finished or not combat.player_turn_active or input_locked
+	end_turn_button.text = "收手（%d 伤害）" % combat.player_expected_cash()
+
+	for i in bet_buttons.size():
+		var b: Button = bet_buttons[i]
+		# 海克斯可能改写过押注表，所以每帧按实际值刷新
+		b.text = "%d  +%d" % [i + 1, combat.player.bet_gain(i + 1)]
+		b.disabled = combat.finished or (combat.player.chips < (i + 1) and not combat.player.next_free)
+
+
+# ------------------------------------------------------------
+#  手感：战斗层是同步算完的，靠对比「上一帧看得见的值」才知道刚发生了什么
+# ------------------------------------------------------------
+func _bar_center(c: Control) -> Vector2:
+	if c == null or not is_instance_valid(c):
+		return Vector2.ZERO
+	return c.global_position + c.size * 0.5
+
+
+# 庄家掉血：先弹数字，血条延迟 0.14 秒再追上来 —— 有延迟才疼
+func _refresh_dealer_hp() -> void:
+	var hp: int = combat.dealer.bankroll
+	var maxhp: int = combat.dealer.max_bankroll
+	dealer_bar.max_value = maxhp
+	# 换了敌人 / 回满 / 第一帧：直接对齐，不做动画
+	if maxhp != _shown_dealer_max or _shown_dealer_bank < 0 or hp > _shown_dealer_bank:
+		dealer_bar.value = hp
+		_shown_dealer_bank = hp
+		_shown_dealer_max = maxhp
+		return
+	if hp < _shown_dealer_bank:
+		var lost: int = _shown_dealer_bank - hp
+		dealer_bar.value = _shown_dealer_bank
+		juice.pop_text("-%d" % lost, _bar_center(dealer_bar), juice.C_DMG, 30)
+		juice.catch_up_bar(dealer_bar, float(hp))
+		_shake(6.0)
+	_shown_dealer_bank = hp
+	_shown_dealer_max = maxhp
+
+
+func _refresh_player_hp() -> void:
+	var hp: int = combat.player.bankroll
+	var maxhp: int = combat.player.max_bankroll
+	bankroll_bar.max_value = maxhp
+	if maxhp != _shown_player_max or _shown_player_bank < 0 or hp > _shown_player_bank:
+		bankroll_bar.value = hp
+		_shown_player_bank = hp
+		_shown_player_max = maxhp
+		return
+	if hp < _shown_player_bank:
+		var lost: int = _shown_player_bank - hp
+		bankroll_bar.value = _shown_player_bank
+		juice.pop_text("-%d" % lost, _bar_center(bankroll_bar), juice.C_DMG, 30)
+		juice.catch_up_bar(bankroll_bar, float(hp))
+	_shown_player_bank = hp
+	_shown_player_max = maxhp
+
+
+# 把倍率换算成伤害写进标签。
+# 注意这里是从「传进来的倍率」现算伤害，而不是读 combat 的结果 ——
+# 这样滚动过程中三个数字始终是自洽的，不会出现「×2.1 却说收手 42 伤害」。
+func _apply_mult_text(m: float) -> void:
+	if combat == null:
+		return
+	var f: float = combat.player_cash_factor()
+	var dmg := int(round(f * m * m))
+	multiplier_label.text = "倍率 ×%.1f　兑现系数 %.2f → 收手 %d 伤害" % [m, f, dmg]
+	multiplier_label.add_theme_color_override("font_color", juice.mult_color(m))
+
+
+func _kill_mult_roll() -> void:
+	if _mult_roll != null and _mult_roll.is_valid():
+		_mult_roll.kill()
+	_mult_roll = null
+
+
+func _refresh_multiplier_display() -> void:
+	var m: float = combat.player.multiplier
+
+	# 模型值没变：补写文本。但如果滚动还在跑就别打断它，否则会闪一下
+	if absf(m - _shown_mult) < 0.001:
+		if _mult_roll != null and _mult_roll.is_valid() and _mult_roll.is_running():
+			return
+		_display_mult = m
+		_apply_mult_text(m)
+		return
+
+	var gained := m > _shown_mult
+	_shown_mult = m
+	_kill_mult_roll()
+
+	# 倍率回落（爆牌归 1）：爆牌有自己的演出，这里直接对齐，别抢戏
+	if not gained:
+		_display_mult = m
+		_apply_mult_text(m)
+		return
+
+	# 倍率上涨：数字滚上去 + 飘一个 +X + 颜色变热，让玩家看见压力在涨
+	var from := _display_mult
+	# 从标签上方起飘，别压在「筹码」那一行上
+	var anchor := _bar_center(multiplier_label) - Vector2(0, 30)
+	juice.pop_text("+%.1f" % (m - from), anchor, juice.C_GAIN, 24, -30.0)
+	juice.kick(multiplier_label, 1.08)
+
+	var tw := create_tween()
+	_mult_roll = tw
+	tw.tween_method(func(v: float) -> void:
+		_display_mult = v
+		_apply_mult_text(v)
+	, from, m, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		_display_mult = m
+		_apply_mult_text(m)
+		_mult_roll = null
+	)
+
+
+func _refresh_hand() -> void:
+	_preview_index = -1
+	_preview_blocked = -1
+	for child in hand_row.get_children():
+		hand_row.remove_child(child)
+		child.queue_free()
+
+	var can_act: bool = combat.player_turn_active and not combat.finished and not input_locked
+	for i in combat.player.hand.size():
+		var card: Dictionary = combat.player.hand[i]
+		# 预览不靠鼠标信号驱动（enter/exit 的到达顺序不可靠），改成每帧轮询，见 _process
+		var widget := cards.make_card(card, _play_card_at.bind(i))
+		if not can_act or (combat.player.chips < 1 and not combat.player.next_free):
+			widget.modulate = Color(1, 1, 1, 0.45)
+		hand_row.add_child(widget)
+
+	# 手牌张数变了才做落位淡入：否则每次刷新整排手牌都在闪
+	if combat.player.hand.size() != _shown_hand_size:
+		_shown_hand_size = combat.player.hand.size()
+		juice.settle(hand_row.get_children())
+
+
+# ------------------------------------------------------------
+#  悬停预览：把「打出去之后会变成什么」直接写在对应位置上
+#
+#  只由 _process 每帧轮询驱动，不接 mouse_entered / mouse_exited。
+#  原因：这两个信号的到达顺序不可靠 —— 上一张卡的 mouse_exited 迟到时，
+#  会把下一张卡刚亮起来的预览清掉，表现为「悬停某张牌完全没反应」。
+#  轮询只有一个数据源：鼠标现在在哪张卡上，就显示哪张。
+# ------------------------------------------------------------
+func _show_preview(index: int) -> void:
+	if combat == null:
+		return
+	var p := combat.preview_play(index, selected_bet)
+	if p.is_empty():
+		# 这张牌现在打不了（筹码不够 / 回合结束 / 索引已失效）—— 把数值条还原
+		_preview_index = -1
+		_preview_blocked = index
+		_refresh_bar()
+		return
+
+	_preview_blocked = -1
+	var b: Dictionary = p["before"]
+	var a: Dictionary = p["after"]
+
+	multiplier_label.text = "倍率 ×%.1f → ×%.1f　收手 %d → %d 伤害" % [
+		b["multiplier"], a["multiplier"], p["damage_before"], p["damage_after"],
+	]
+	_pulse(multiplier_label)
+
+	if int(a["chips"]) != int(b["chips"]):
+		chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
+		_pulse(chips_label)
+
+	if int(a["insurance"]) != int(b["insurance"]):
+		insurance_label.text = "保险 %d → %d" % [b["insurance"], a["insurance"]]
+		_pulse(insurance_label)
+
+	if int(a["bankroll"]) != int(b["bankroll"]):
+		bankroll_label.text = "本金 %d → %d" % [b["bankroll"], a["bankroll"]]
+		_pulse(bankroll_label)
+
+	if not is_equal_approx(float(a["cash_bonus"]), float(b["cash_bonus"])):
+		bet_hint_label.text = "这一手：兑现系数 %.2f → %.2f" % [
+			combat.player_cash, combat.player_cash + float(a["cash_bonus"]),
+		]
+		_pulse(bet_hint_label)
+
+
+func _end_preview() -> void:
+	_preview_index = -1
+	_preview_blocked = -1
+	_refresh_bar()
+
+
+func _pulse(label: Label) -> void:
+	if label == null:
+		return
+	var tw := create_tween()
+	tw.set_loops()   # 一直闪到鼠标移开
+	tw.tween_property(label, "modulate", Color(2.0, 1.85, 1.15), 0.28)
+	tw.tween_property(label, "modulate", Color.WHITE, 0.38)
+	_pulse_tweens.append(tw)
+
+
+func _cancel_pulse() -> void:
+	for tw in _pulse_tweens:
+		if tw != null and tw.is_valid():
+			tw.kill()
+	_pulse_tweens.clear()
+	for l in [multiplier_label, chips_label, insurance_label, bankroll_label, bet_hint_label]:
+		if l != null:
+			l.modulate = Color.WHITE
+
+
+# 悬停预览的唯一数据源：每帧看鼠标压在哪张手牌上。
+# 只有一个判断点，所以不存在「谁先把谁清掉」的问题。
+func _process(_delta: float) -> void:
+	if _preview_forced or combat == null or hand_row == null:
+		return
+
+	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
+	if not combat.player_turn_active or combat.finished or input_locked:
+		if _preview_index >= 0:
+			_end_preview()
+		return
+
+	_update_preview_at(get_global_mouse_position())
+
+
+# 命中检测 + 状态切换。抽出来是为了能脱离鼠标事件直接测。
+func _preview_hit(mouse: Vector2) -> int:
+	if hand_row == null:
+		return -1
+	for i in hand_row.get_child_count():
+		var c := hand_row.get_child(i) as Control
+		if c == null:
+			continue
+		# 左右各放 8px，盖住卡片之间的缝，免得横着划过去时预览一闪一灭
+		if c.get_global_rect().grow_individual(8.0, 0.0, 8.0, 0.0).has_point(mouse):
+			return i
+	return -1
+
+
+func _update_preview_at(mouse: Vector2) -> void:
+	if combat == null or hand_row == null:
+		return
+	var hit := _preview_hit(mouse)
+	if hit == _preview_index:
+		return
+	if hit < 0:
+		_end_preview()
+		return
+	# 这张牌打不了 —— 已经试过了，鼠标不动就别每帧重试（否则会每帧刷一遍数值条）
+	if hit == _preview_blocked:
+		return
+	_preview_index = hit
+	_show_preview(hit)
+
+
+# ------------------------------------------------------------
+#  输入
+# ------------------------------------------------------------
+func _play_card_at(index: int) -> void:
+	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
+		return
+	# 「点数」让下一张不花筹码 —— 这时候不该被筹码数卡住，想押多大就押多大
+	var bet := selected_bet
+	if not combat.player.next_free:
+		bet = mini(bet, combat.player.chips)
+	if bet < 1:
+		return
+	# 出牌：先把这张卡「抄」出来飞出去，再让战斗结算。
+	# 反过来的话手牌已经被重建了，那张卡早就不在了，飞不出来。
+	_spawn_play_fx(index)
+	combat.play_card(index, bet)
+
+
+# 卡片从手牌位置飞向牌桌
+func _spawn_play_fx(index: int) -> void:
+	if juice == null or hand_row == null or combat == null:
+		return
+	if index < 0 or index >= hand_row.get_child_count():
+		return
+	if index >= combat.player.hand.size():
+		return
+	var widget := hand_row.get_child(index) as Control
+	if widget == null:
+		return
+	var from := widget.global_position + widget.size * 0.5
+	# 几乎不位移：手牌上下都是别的界面，往上抬就会压住日志或庄家。
+	# 改成就地朝观众放大一下再化掉 —— 一样是「打出去了」，但不挡任何东西。
+	var to := from + Vector2(0, -16)
+	juice.fly_card(combat.player.hand[index], cards, from, to)
+
+
+func _on_bet_toggled(pressed: bool, bet: int) -> void:
+	if pressed:
+		selected_bet = bet
+		_refresh_ui()
+
+
+func _on_end_turn_pressed() -> void:
+	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
+		return
+	# 核心公式的演出：先让玩家看见「倍率 ×4.5」变成「42 伤害」，再真正结算。
+	# 顺序很重要 —— 先演后算，玩家才会觉得那个伤害是自己攒出来的。
+	input_locked = true
+	_refresh_ui()
+	await _cash_out_fx()
+	input_locked = false
+	if combat != null and not combat.finished and combat.player_turn_active:
+		combat.end_player_turn()
+
+
+# 把这回合攒的倍率演成一次打击
+func _cash_out_fx() -> void:
+	if combat == null or juice == null:
+		return
+	var mult: float = combat.player.multiplier
+	var dmg: int = combat.player_expected_cash()
+	# 抬到牌桌位置：正中会压在手牌上
+	var center := get_viewport_rect().size * 0.5 - Vector2(0, 70)
+	var target := _bar_center(dealer_bar)
+	await juice.cash_out(mult, dmg, center, target)
+	_shake(5.0)
+
+
+
+
+
+
+func _on_deck_selected(index: int) -> void:
+	if index < 0 or index >= starter_choices.size():
+		return
+	run_deck = GameData.normalize_deck(starter_choices[index]["cards"])
+	Profile.active_deck = run_deck.duplicate()
+	# 选中的这套就是你的起始资产（走到这里说明你的收藏不够 9 张）
+	Profile.add_to_collection(run_deck)
+	overlay.visible = false
+	overlays.clear()
+	overlays.show_augment_select()
+
+
+
+
+func _on_augment_clicked(id: String) -> void:
+	run_augments.append(id)
+	used_augments.append(id)
+	run_deck = GameData.transform_deck(run_deck, id)
+	overlay.visible = false
+	overlays.clear()
+	_start_battle()
+
+
+
+
+
+
+func _continue_run() -> void:
+	# 海克斯只在「新阶段开始」时给，且整局最多 3 个
+	var starts_new_stage := fight_index >= stage_fights.size()
+	if starts_new_stage and used_augments.size() < GameData.MAX_AUGMENTS_PER_RUN:
+		overlays.show_augment_select()
+	else:
+		_start_battle()
+
+
+func _do_extract() -> void:
+	Profile.bank += run_loot
+	# 撤离成功：战利品才真正进收藏
+	Profile.add_to_collection(run_loot_cards)
+	var carried := run_loot
+	var cards_carried := run_loot_cards.size()
+	run_loot = 0
+	run_loot_cards = []
+	overlays.show_extract_summary(carried, cards_carried)
+
+
+
+
+func _go_home() -> void:
+	get_tree().change_scene_to_file("res://menu.tscn")
+
+
+func _restart() -> void:
+	overlay.visible = false
+	overlays.clear()
+	_start_run()

@@ -1,0 +1,114 @@
+extends SceneTree
+
+# 悬停预览回归测试。
+#
+# 曾经的 bug：预览同时被 mouse_entered / mouse_exited 和每帧兜底两条路径驱动，
+# 上一张卡的 mouse_exited 迟到时会把下一张刚亮起来的预览清掉 ——
+# 表现就是「悬停某张牌完全没反应」。现在只有一个数据源：_update_preview_at(mouse)。
+#
+#   godot --headless --path . --script res://tests/test_preview.gd
+
+var fails := 0
+var main = null
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  ok    ", msg)
+	else:
+		print("  FAIL  ", msg)
+		fails += 1
+
+
+# 预览态和静止态的区别：「×1.0 → ×2.0」里箭头后面跟的是倍率。
+# 静止文案「0.40 → 收手」箭头后面是「收手」，所以用 "→ ×" 判断。
+func has_preview() -> bool:
+	return "→ ×" in str(main.multiplier_label.text)
+
+
+func hover(pos: Vector2) -> void:
+	main._update_preview_at(pos)
+
+
+func card_center(i: int) -> Vector2:
+	var c := main.hand_row.get_child(i) as Control
+	return c.get_global_rect().get_center()
+
+
+func _init() -> void:
+	var scene: PackedScene = load("res://main.tscn")
+	main = scene.instantiate()
+	root.add_child(main)
+	await self.process_frame
+	await self.process_frame
+
+	if main.starter_choices.size() > 0:
+		main._on_deck_selected(0)
+	main._on_augment_clicked("iron_grip")
+	await self.process_frame
+	await self.process_frame
+
+	if main.combat == null or main.combat.player.hand.size() < 2:
+		print("FAIL 没能进入战斗")
+		quit(1)
+		return
+
+	main.selected_bet = 1
+	main._refresh_ui()
+	# 手牌是刚重建的，要等容器排完版，否则三张卡的矩形完全重合，测不出东西
+	await self.process_frame
+	await self.process_frame
+	main._preview_forced = false
+	var n: int = main.combat.player.hand.size()
+	print("== 手牌 %d 张 ==" % n)
+	check(not has_preview(), "静止状态下没有预览")
+
+	print("== 每一张都要有预览（这是原来坏掉的地方）==")
+	for i in n:
+		hover(card_center(i))
+		check(has_preview() and main._preview_index == i,
+			"#%d 有预览：%s" % [i, str(main.multiplier_label.text)])
+
+	print("== 停在原地要一直保持 ==")
+	hover(card_center(n - 1))
+	var held: String = str(main.multiplier_label.text)
+	for k in 5:
+		hover(card_center(n - 1))
+	check(str(main.multiplier_label.text) == held, "重复 5 次还是同一份预览")
+
+	print("== 来回横跳不会互相清掉 ==")
+	hover(card_center(0))
+	var t0: String = str(main.multiplier_label.text)
+	hover(card_center(n - 1))
+	hover(card_center(0))
+	check(has_preview() and str(main.multiplier_label.text) == t0,
+		"#0 → #%d → #0 之后仍然有预览" % (n - 1))
+
+	print("== 移出卡片要收回 ==")
+	hover(Vector2(640.0, 120.0))
+	check(not has_preview(), "移到空白处预览消失：%s" % str(main.multiplier_label.text))
+	check(main._preview_index == -1, "_preview_index 归 -1")
+
+	print("== 卡片之间的缝不算离开 ==")
+	if n >= 2:
+		var r0: Rect2 = (main.hand_row.get_child(0) as Control).get_global_rect()
+		var r1: Rect2 = (main.hand_row.get_child(1) as Control).get_global_rect()
+		hover(Vector2((r0.end.x + r1.position.x) * 0.5, r0.get_center().y))
+		check(has_preview(), "缝隙里仍然保持预览（左右各放宽 8px）")
+
+	print("== 打不了的牌不该硬塞预览 ==")
+	main.combat.player.chips = 0
+	main.combat.player.next_free = false
+	main.selected_bet = 3
+	main._refresh_bar()
+	hover(card_center(0))
+	check(not has_preview(), "筹码不够时不显示预览")
+	check(main._preview_blocked == 0, "打不了的牌被记下，不会每帧重试")
+	main.combat.player.chips = 3
+
+	print("")
+	if fails == 0:
+		print("ALL PASS")
+	else:
+		print("FAILED: ", fails)
+	quit(1 if fails > 0 else 0)

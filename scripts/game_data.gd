@@ -1,0 +1,875 @@
+extends RefCounted
+
+# ============================================================
+#  所有数值都在这里改。
+#
+#  v7：
+#   - 6 个敌人，按 tier 分三档，每局每档随机抽一个
+#   - 20 张卡，4 个流派 + 混搭
+# ============================================================
+
+# ---------------- 卡的分级：小注 / 中注 / 重注 ----------------
+# 分级 = 下注的大小，不是"好卡/废卡"。
+#   小注：无副作用、上限低，负责稳定铺路
+#   中注：标准强度
+#   重注：上限高，但带明确代价（爆率、本金、保险）
+const TIER_NAMES := ["小注", "中注", "重注"]
+const TIER_COLORS := [
+	Color("#7FA08C"),
+	Color("#5B9BD5"),
+	Color("#E08A3C"),
+]
+
+const CARDS := {
+	# ================= 压：一回合爆量 =================
+	"press": {"name": "压注", "tier": 0, "tags": ["压"],
+		"desc": "倍率 +1 / +3 / +6（按押注）。"},
+	"point": {"name": "点数", "tier": 0, "tags": ["压"],
+		"desc": "倍率按押注涨；下一张牌不花筹码。"},
+	"probe": {"name": "试探", "tier": 0, "tags": ["压"],
+		"desc": "倍率 +2，跟押注无关。"},
+	"bluff": {"name": "虚张", "tier": 0, "tags": ["压"],
+		"desc": "倍率按押注涨；首押额外 +1 筹码。"},
+	"insight": {"name": "看牌", "tier": 1, "tags": ["压"],
+		"desc": "倍率按押注涨；本次爆率 -20%。"},
+	"chain": {"name": "连环", "tier": 1, "tags": ["压"],
+		"desc": "第 1 张 ×1、第 2 张 ×2、第 3 张 ×3。"},
+	"squeeze": {"name": "挤压", "tier": 1, "tags": ["压"],
+		"desc": "倍率按押注涨 + 剩余手牌数。"},
+	"double": {"name": "加倍", "tier": 2, "tags": ["压"],
+		"desc": "倍率涨幅 ×2，本次爆率 +15%。"},
+	"allin": {"name": "孤注", "tier": 2, "tags": ["压", "穷"],
+		"desc": "倍率涨幅 ×2，失去押注数本金。"},
+
+	# ================= 守：扛住再变现 =================
+	"guard": {"name": "护盘", "tier": 0, "tags": ["守"],
+		"desc": "倍率按押注涨；保险 +押注×3。"},
+	"buffer": {"name": "缓冲", "tier": 0, "tags": ["守"],
+		"desc": "倍率 +1；保险 +押注×4。"},
+	"brace": {"name": "撑住", "tier": 0, "tags": ["守"],
+		"desc": "倍率按押注涨；拿回 1 个筹码。"},
+	"watch": {"name": "观望", "tier": 0, "tags": ["守"],
+		"desc": "倍率按押注涨；抽 1 张牌。"},
+	"bulwark": {"name": "铁壁", "tier": 1, "tags": ["守"],
+		"desc": "倍率按押注涨；保险 +押注×6。"},
+	"hedge": {"name": "对冲", "tier": 1, "tags": ["守"],
+		"desc": "倍率按押注涨；伤害 +30%。"},
+	"ledger": {"name": "铁账", "tier": 1, "tags": ["守"],
+		"desc": "倍率按押注涨；同时给保险和伤害。"},
+	"moat": {"name": "护城河", "tier": 2, "tags": ["守"],
+		"desc": "倍率按押注涨；保险 +押注×5，留到下回合。"},
+	"convert": {"name": "变现", "tier": 2, "tags": ["守"],
+		"desc": "保险全换成伤害：每 10 点 +15%。"},
+
+	# ================= 穷：本金越低越狠 =================
+	"scrape": {"name": "刮底", "tier": 0, "tags": ["穷"],
+		"desc": "倍率按押注涨；本金 ≤50 再 +1 筹码。"},
+	"grit": {"name": "咬牙", "tier": 0, "tags": ["穷"],
+		"desc": "倍率按押注涨，再 +1。"},
+	"thin": {"name": "削薄", "tier": 0, "tags": ["穷"],
+		"desc": "失去 3 本金；倍率按押注涨 +2。"},
+	"riposte": {"name": "反扑", "tier": 0, "tags": ["穷"],
+		"desc": "倍率按押注涨；每少 10 点本金，伤害 +12%。"},
+	"laststand": {"name": "末路", "tier": 1, "tags": ["穷"],
+		"desc": "本金 ≤30 时，倍率涨幅 ×3。"},
+	"bloodpact": {"name": "血契", "tier": 1, "tags": ["穷"],
+		"desc": "失去 5 本金；倍率涨幅 ×2。"},
+	"lastgasp": {"name": "绝境", "tier": 1, "tags": ["穷"],
+		"desc": "倍率按押注涨；本回合免一次爆。"},
+	"burn": {"name": "破釜", "tier": 2, "tags": ["穷"],
+		"desc": "失去一半本金；倍率涨幅 ×4。"},
+	"deathbed": {"name": "濒死", "tier": 2, "tags": ["穷"],
+		"desc": "伤害 +75%；本金 ≤20 时 +125%。"},
+
+	# ================= 快：筹码与抽牌 =================
+	"greedy": {"name": "贪手", "tier": 0, "tags": ["快"],
+		"desc": "倍率按押注涨；+2 筹码。"},
+	"tally": {"name": "记账", "tier": 0, "tags": ["快"],
+		"desc": "抽 1 张牌，并 +1 筹码。"},
+	"coin": {"name": "零钱", "tier": 0, "tags": ["快"],
+		"desc": "倍率按押注涨；剩余筹码 ≥5 再 +2。"},
+	"skim": {"name": "抽水", "tier": 0, "tags": ["快"],
+		"desc": "倍率按押注涨；抽等于押注的牌。"},
+	"mint": {"name": "印钞", "tier": 1, "tags": ["快"],
+		"desc": "倍率按押注涨；筹码 += 剩余手牌数。"},
+	"interest": {"name": "利息", "tier": 1, "tags": ["快"],
+		"desc": "倍率按押注涨；筹码 += 已押次数×2。"},
+	"reshuffle": {"name": "洗牌", "tier": 1, "tags": ["快"],
+		"desc": "弃手重抽等量；倍率按押注涨。"},
+	"jackpot": {"name": "头奖", "tier": 2, "tags": ["快"],
+		"desc": "抽 3 张；每抽到 1 张，倍率 +1。"},
+	"overdraft": {"name": "透支", "tier": 2, "tags": ["快"],
+		"desc": "立即 +5 筹码（可超上限）。"},
+}
+
+
+# ============================================================
+#  卡实例：{id, lv, affix, uid}
+#
+#  同一张「压注」可以有多份实例（不同等级 / 不同词条 / 不同 uid）。
+#  uid 才是身份：卡组按 uid 认牌，所以合成、买卖产物都要拿新 uid。
+# ============================================================
+const MAX_LV := 3
+
+static var _uid_seq := 0
+
+
+static func next_uid() -> int:
+	_uid_seq += 1
+	return _uid_seq
+
+
+static func make_card(id: String, lv: int = 1, affix: String = "") -> Dictionary:
+	return {
+		"id": id,
+		"lv": clampi(lv, 1, MAX_LV),
+		"affix": affix,
+		"uid": next_uid(),
+	}
+
+
+# 字符串 / 半成品字典 → 完整实例。已经有 uid 的保留原来的。
+static func normalize(card) -> Dictionary:
+	if card is String or card is StringName:
+		return make_card(str(card))
+	var uid := int(card.get("uid", 0))
+	if uid <= 0:
+		uid = next_uid()
+	return {
+		"id": str(card.get("id", "")),
+		"lv": clampi(int(card.get("lv", 1)), 1, MAX_LV),
+		"affix": str(card.get("affix", "")),
+		"uid": uid,
+	}
+
+
+static func normalize_deck(cards) -> Array:
+	var out: Array = []
+	for c in cards:
+		out.append(normalize(c))
+	return out
+
+
+static func card_uid(card) -> int:
+	if card is String or card is StringName:
+		return 0
+	return int(card.get("uid", 0))
+
+
+static func card_id(card) -> String:
+	if card is String or card is StringName:
+		return str(card)
+	return str(card.get("id", ""))
+
+
+static func card_def(card) -> Dictionary:
+	return CARDS.get(card_id(card), {})
+
+
+static func card_name(card) -> String:
+	return str(card_def(card).get("name", "?"))
+
+
+static func card_desc(card) -> String:
+	var id := card_id(card)
+	if CARD_DESC.has(id):
+		var arr: Array = CARD_DESC[id]
+		return str(arr[clampi(card_lv(card), 1, arr.size()) - 1])
+	return str(card_def(card).get("desc", ""))
+
+
+static func card_tier(card) -> int:
+	return clampi(int(card_def(card).get("tier", 0)), 0, TIER_NAMES.size() - 1)
+
+
+static func card_tags(card) -> Array:
+	return card_def(card).get("tags", [])
+
+
+static func card_lv(card) -> int:
+	if card is String or card is StringName:
+		return 1
+	return maxi(1, int(card.get("lv", 1)))
+
+
+static func card_affix(card) -> String:
+	if card is String or card is StringName:
+		return ""
+	return str(card.get("affix", ""))
+
+
+# 卡面上要额外显示的东西（等级 / 词条），没有就返回空串
+static func card_badge(card) -> String:
+	if card is String or card is StringName:
+		return ""
+	var parts: Array[String] = []
+	var lv := int(card.get("lv", 1))
+	if lv > 1:
+		parts.append("Lv%d" % lv)
+	var affix := str(card.get("affix", ""))
+	if affix != "":
+		parts.append(affix_name(affix))
+	return "　".join(parts)
+
+
+# 罗马数字等级：卡面左上角用
+const ROMAN := ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+
+
+static func roman_level(lv: int) -> String:
+	if lv >= 1 and lv < ROMAN.size():
+		return ROMAN[lv]
+	return str(lv)
+
+
+# 词条的一行版说明（卡面写不下完整 desc，图鉴里才有全文）
+static func affix_short(id: String) -> String:
+	return str(AFFIXES.get(id, {}).get("short", ""))
+
+
+# ============================================================
+#  卡牌等级（Lv1 / Lv2 / Lv3）
+#
+#  规则只有一条：**等级管数值，词条管机制**。
+#  合成产物没有词条，所以这条界线是机制自带的，不靠玩家自觉。
+#
+#  CARD_LV 只写「会随等级变化的那一项」，三项依次是 Lv1/Lv2/Lv3。
+#  没写进来的项，所有等级都一样 —— 尤其是「代价」：
+#  加倍永远 +15% 爆率，血契永远掉 5 血，削薄永远掉 3 血。
+#  升级只放大收益，绝不放大风险。
+# ============================================================
+const CARD_LV := {
+	# ---- 压 ----
+	"press":       {"gain": [0, 1, 2]},
+	"point":       {"free": [1, 2, 2], "gain": [0, 0, 2]},
+	"probe":       {"probe": [2, 3, 4]},
+	"bluff":       {"chips": [1, 2, 3]},
+	"insight":     {"cut": [0.20, 0.30, 0.45]},
+	"chain":       {"add": [0, 3, 6]},
+	"squeeze":     {"hand_mul": [1, 2, 3]},
+	"double":      {"gain_mul": [2.0, 2.25, 2.5]},
+	"allin":       {"gain_mul": [2.0, 2.25, 2.5]},
+	# ---- 守 ----
+	"guard":       {"ins": [3, 4, 6]},
+	"buffer":      {"ins": [4, 6, 8], "gain": [0, 0, 1]},
+	"brace":       {"chips": [1, 2, 3]},
+	"watch":       {"draw": [1, 2, 2], "gain": [0, 0, 1]},
+	"bulwark":     {"ins": [6, 8, 11]},
+	"hedge":       {"cash": [0.12, 0.18, 0.26]},
+	"ledger":      {"ins": [4, 5, 7], "cash_per_bet": [0.04, 0.06, 0.08]},
+	"moat":        {"ins": [5, 7, 9]},
+	"convert":     {"convert": [0.15, 0.22, 0.30], "keep": [0.0, 0.0, 0.5]},
+	# ---- 穷 ----
+	"scrape":      {"chips": [1, 2, 2], "line": [50, 50, 70]},
+	"grit":        {"gain": [1, 2, 3]},
+	"thin":        {"gain": [2, 3, 5]},
+	"riposte":     {"cash_per_lost": [0.05, 0.064, 0.088]},
+	"laststand":   {"line": [30, 40, 50], "mul": [3.0, 3.0, 3.5]},
+	"bloodpact":   {"gain_mul": [2.0, 2.25, 2.5]},
+	"lastgasp":    {"immune": [1, 2, 3]},
+	"burn":        {"gain_mul": [4.0, 4.25, 4.5], "keep": [0.5, 0.5, 0.6667]},
+	"deathbed":    {"dmg": [0.75, 1.0, 1.3], "line": [20, 30, 40], "dmg_low": [1.25, 1.6, 2.0]},
+	# ---- 快 ----
+	"greedy":      {"chips": [2, 3, 4]},
+	"tally":       {"chips": [1, 2, 2], "draw": [1, 1, 2]},
+	"coin":        {"line": [5, 4, 3], "gain": [2, 2, 3]},
+	"skim":        {"draw_bonus": [0, 1, 2]},
+	"mint":        {"hand_mul": [1, 2, 3]},
+	"interest":    {"bet_mul": [2, 3, 4]},
+	"reshuffle":   {"draw_bonus": [0, 1, 2], "gain": [0, 0, 1]},
+	"jackpot":     {"draw": [3, 3, 4], "per_draw": [1, 2, 2]},
+	"overdraft":   {"chips": [5, 7, 10]},
+}
+
+
+# 卡面描述：三个等级各一份。写死了才不会出现「卡面写着 Lv1 的数字」。
+const CARD_DESC := {
+	"press": ["倍率 +1 / +3 / +6（按押注）。", "倍率 +2 / +4 / +7（按押注）。", "倍率 +3 / +5 / +8（按押注）。"],
+	"point": ["倍率按押注涨；下一张牌不花筹码。", "倍率按押注涨；下两张牌不花筹码。", "倍率按押注涨；下两张不花筹码，再 +2。"],
+	"probe": ["倍率 +2，跟押注无关。", "倍率 +3，跟押注无关。", "倍率 +4，跟押注无关。"],
+	"bluff": ["倍率按押注涨；首押回 1 筹码。", "倍率按押注涨；首押回 2 筹码。", "倍率按押注涨；首押回 3 筹码。"],
+	"insight": ["倍率按押注涨；本次爆率 -20%。", "倍率按押注涨；本次爆率 -30%。", "倍率按押注涨；本次爆率 -45%。"],
+	"chain": ["第 1 张 ×1、第 2 张 ×2、第 3 张 ×3。", "倍率 ×押注次数，再 +3。", "倍率 ×押注次数，再 +6。"],
+	"squeeze": ["倍率按押注涨 + 剩余手牌数。", "倍率按押注涨 + 手牌数 ×2。", "倍率按押注涨 + 手牌数 ×3。"],
+	"double": ["倍率涨幅 ×2，本次爆率 +15%。", "倍率涨幅 ×2.25，本次爆率 +15%。", "倍率涨幅 ×2.5，本次爆率 +15%。"],
+	"allin": ["倍率涨幅 ×2，失去押注数本金。", "倍率涨幅 ×2.25，失去押注数本金。", "倍率涨幅 ×2.5，失去押注数本金。"],
+	"guard": ["倍率按押注涨；保险 +押注×3。", "倍率按押注涨；保险 +押注×4。", "倍率按押注涨；保险 +押注×6。"],
+	"buffer": ["倍率 +1；保险 +押注×4。", "倍率 +1；保险 +押注×6。", "倍率 +2；保险 +押注×8。"],
+	"brace": ["倍率按押注涨；拿回 1 个筹码。", "倍率按押注涨；拿回 2 个筹码。", "倍率按押注涨；拿回 3 个筹码。"],
+	"watch": ["倍率按押注涨；抽 1 张牌。", "倍率按押注涨；抽 2 张牌。", "倍率按押注涨；抽 2 张，再 +1 倍率。"],
+	"bulwark": ["倍率按押注涨；保险 +押注×6。", "倍率按押注涨；保险 +押注×8。", "倍率按押注涨；保险 +押注×11。"],
+	"hedge": ["倍率按押注涨；本回合伤害 +30%。", "倍率按押注涨；本回合伤害 +45%。", "倍率按押注涨；本回合伤害 +65%。"],
+	"ledger": ["倍率按押注涨；保险 ×4、伤害 ×10%。", "倍率按押注涨；保险 ×5、伤害 ×15%。", "倍率按押注涨；保险 ×7、伤害 ×20%。"],
+	"moat": ["倍率按押注涨；保险 ×5，留到下回合。", "倍率按押注涨；保险 ×7，留到下回合。", "倍率按押注涨；保险 ×9，留到下回合。"],
+	"convert": ["保险全换成伤害：每 10 点 +15%。", "保险全换成伤害：每 10 点 +22%。", "每 10 点 +30%，并保留一半保险。"],
+	"scrape": ["倍率按押注涨；本金 ≤50 再 +1 筹码。", "倍率按押注涨；本金 ≤50 再 +2 筹码。", "倍率按押注涨；本金 ≤70 再 +2 筹码。"],
+	"grit": ["倍率按押注涨，再 +1。", "倍率按押注涨，再 +2。", "倍率按押注涨，再 +3。"],
+	"thin": ["失去 3 本金；倍率按押注涨 +2。", "失去 3 本金；倍率按押注涨 +3。", "失去 3 本金；倍率按押注涨 +5。"],
+	"riposte": ["倍率按押注涨；每少 10 本金 +12% 伤害。", "倍率按押注涨；每少 10 本金 +16% 伤害。", "倍率按押注涨；每少 10 本金 +22% 伤害。"],
+	"laststand": ["本金 ≤30 时，倍率涨幅 ×3。", "本金 ≤40 时，倍率涨幅 ×3。", "本金 ≤50 时，倍率涨幅 ×3.5。"],
+	"bloodpact": ["失去 5 本金；倍率涨幅 ×2。", "失去 5 本金；倍率涨幅 ×2.25。", "失去 5 本金；倍率涨幅 ×2.5。"],
+	"lastgasp": ["倍率按押注涨；本回合免一次爆。", "倍率按押注涨；本回合免两次爆。", "倍率按押注涨；本回合免三次爆。"],
+	"burn": ["失去一半本金；倍率涨幅 ×4。", "失去一半本金；倍率涨幅 ×4.25。", "失去三分之一本金；倍率涨幅 ×4.5。"],
+	"deathbed": ["伤害 +75%；本金 ≤20 时 +125%。", "伤害 +100%；本金 ≤30 时 +160%。", "伤害 +130%；本金 ≤40 时 +200%。"],
+	"greedy": ["倍率按押注涨；+2 筹码。", "倍率按押注涨；+3 筹码。", "倍率按押注涨；+4 筹码。"],
+	"tally": ["抽 1 张牌，并 +1 筹码。", "抽 1 张牌，并 +2 筹码。", "抽 2 张牌，并 +2 筹码。"],
+	"coin": ["倍率按押注涨；剩余筹码 ≥5 再 +2。", "倍率按押注涨；剩余筹码 ≥4 再 +2。", "倍率按押注涨；剩余筹码 ≥3 再 +3。"],
+	"skim": ["倍率按押注涨；抽等于押注的牌。", "倍率按押注涨；抽 押注+1 张。", "倍率按押注涨；抽 押注+2 张。"],
+	"mint": ["倍率按押注涨；筹码 += 剩余手牌数。", "倍率按押注涨；筹码 += 手牌数 ×2。", "倍率按押注涨；筹码 += 手牌数 ×3。"],
+	"interest": ["倍率按押注涨；筹码 += 已押×2。", "倍率按押注涨；筹码 += 已押×3。", "倍率按押注涨；筹码 += 已押×4。"],
+	"reshuffle": ["弃手重抽等量；倍率按押注涨。", "弃手重抽多 1 张；倍率按押注涨。", "弃手重抽多 2 张，再 +1 倍率。"],
+	"jackpot": ["抽 3 张；每抽到 1 张，倍率 +1。", "抽 3 张；每抽到 1 张，倍率 +2。", "抽 4 张；每抽到 1 张，倍率 +2。"],
+	"overdraft": ["立即 +5 筹码（可超上限）。", "立即 +7 筹码（可超上限）。", "立即 +10 筹码（可超上限）。"],
+}
+
+
+# 读某张卡在当前等级的某个数值。没写的项返回 fallback。
+static func lv_val(card, key: String, fallback = 0) -> float:
+	var row: Dictionary = CARD_LV.get(card_id(card), {})
+	if not row.has(key):
+		return float(fallback)
+	var arr: Array = row[key]
+	var idx := clampi(card_lv(card), 1, arr.size()) - 1
+	return float(arr[idx])
+
+
+static func lv_int(card, key: String, fallback := 0) -> int:
+	return int(round(lv_val(card, key, fallback)))
+
+# 图鉴里的玩法说明：**不写具体数字**。
+#
+# 数字只有一个来源（CARD_LV / CARD_DESC），图鉴里的三级对比是代码生成的。
+# 如果把数字也抄进这段文字里，同一个数就存在三份，改平衡时必然对不上。
+# 所以这里只回答一个问题：这张牌什么时候该用。
+const CARD_STRATEGY := {
+	"press": "所有流派的起手牌。押得越大倍率涨得越多，爆率也越高。\n它不提供任何附赠，所以它老实、可靠、也最容易被替换。",
+	"point": "先打点数，再接一张贵的牌 —— 等于白嫖一次押注。\n适合在筹码见底时强行续一口气。",
+	"probe": "不管押几个筹码，它给的都是同一个数。\n押 1 时它比压注强，押 3 时它更弱 —— 用小注刷倍率，把筹码省给后面的大牌。",
+	"bluff": "开局第一张打它，涨倍率又回本，这一手几乎不要钱。\n回合越早用越值。",
+	"insight": "最便宜的「安全押大注」手段。\n爆率削减和押注档位无关，所以押得越大越划算。",
+	"chain": "奖励一回合内连续押注，越到后面越爆炸。\n它乘在涨幅上，所以押得越大收益越高。",
+	"squeeze": "牌越多越猛，和抽水、头奖是绝配。\n注意它数的是「打完这张之后」还剩的手牌。",
+	"double": "重注里的核心输出，只在你能接受风险时用。\n代价是固定的爆率惩罚，和押注档位无关。",
+	"allin": "和加倍一样强，但代价是掉血而不是赌概率。\n本金多、又不想赌的时候用它。",
+	"guard": "保险只在本回合有效，用来挡庄家这一轮的伤害。",
+	"buffer": "这一回合你不打算打输出、只想活着的时候用。",
+	"brace": "这一手实际只花「押注 - 1」个筹码，押 1 时几乎是免费的。",
+	"watch": "手牌不够用时的补牌，而且不亏倍率。",
+	"bulwark": "保险流主力。攒够之后足够挡下庄家一回合的大部分伤害。",
+	"hedge": "不用堆倍率就能提输出，和加倍、末路这类叠倍率的牌各有分工。适合打持久战。",
+	"ledger": "攻守一体的中坚牌：既能扛，又能打。",
+	"moat": "和其他护盾牌不同：没用完的保险会保留到下一回合。\n作用：滚雪球，攒得越久越难被打穿。",
+	"convert": "把攒下来的保险一次性兑现成输出。代价：保险清零，这一回合你没有护盾。\n先用铁壁攒，再打变现 —— 这就是守流的爆发点。",
+	"scrape": "穷途流的起手 —— 越穷越顺。",
+	"grit": "小注时性价比最高，适合省筹码。",
+	"thin": "主动把自己打薄，好让末路、反扑生效。\n它不是输出牌，它是给自己放血的开关。",
+	"riposte": "越挨打越猛，穷途流的续航牌。",
+	"laststand": "平时它只是一张普通的压注。\n血量低不是坏事，是弹药 —— 穷途流的总攻牌。",
+	"bloodpact": "用血换倍率，而且掉的血同时喂饱末路和反扑。",
+	"lastgasp": "一张「押大注也不会死」的免死金牌。\n那一次爆掉会被吃掉：倍率不归 1、不掉本金。",
+	"burn": "真正的拼命牌，血量剩一半时打它。\n它和末路、濒死是同一套逻辑：把自己逼到绝境，再一次性还清。",
+	"deathbed": "不碰倍率，直接放大最终伤害，和堆倍率的牌叠加。",
+	"greedy": "净赚筹码，押 1 时等于白赚。",
+	"tally": "手牌或筹码见底时的急救牌。押 1 打它，净消耗 0 筹码。",
+	"coin": "奖励「攒着不花」，适合先囤筹码再一口气打的玩法。",
+	"skim": "一次把手牌补满，适合接挤压、头奖。",
+	"mint": "先抽牌再印钞，能把筹码一口气拉满。",
+	"interest": "越到回合后段越强，适合长回合。",
+	"reshuffle": "手牌全是不想打的牌时的重来键。",
+	"jackpot": "手牌瞬间变多，配合挤压能一次打出巨量。",
+	"overdraft": "救火加爆发。筹码快见底时打它，等于续了一条命。\n它给的筹码可以超过上限，所以能让这回合打出远超平时的牌数。",
+}
+
+
+static func card_strategy(id: String) -> String:
+	return str(CARD_STRATEGY.get(id, ""))
+
+
+# 图鉴用：一张卡的三级数值对比 + 玩法说明
+static func codex_body(id: String) -> String:
+	var lines: Array[String] = []
+	for lv in [1, 2, 3]:
+		lines.append("Lv%d　%s" % [lv, card_desc(make_card(id, lv, ""))])
+	var body := "\n".join(lines)
+	var strat := card_strategy(id)
+	if strat != "":
+		body += "\n\n" + strat
+	return body
+
+# ============================================================
+#  词条（Affix）
+#
+#  词条长在「卡实例」上，每张卡最多 1 个。
+#  它改的是这张牌「怎么用」，不是「有多强」——等级管数值，词条管机制。
+# ============================================================
+const AFFIXES := {
+	# ---- 条件型：奖励特定构筑 ----
+	"lone": {"name": "孤张", "desc": "牌组里同名卡只有 1 张时，这张牌效果 +50%。",
+		"short": "同名仅 1 张时 +50%"},
+	"resonance": {"name": "共鸣", "desc": "本回合已打出过同流派标签的牌时，倍率 +2。",
+		"short": "出过同流派时 倍率 +2"},
+	"last_hand": {"name": "末手", "desc": "这是本回合最后一张手牌时，效果翻倍。",
+		"short": "本回合最后一张时翻倍"},
+	# ---- 转化型：改变这张牌的产出 ----
+	"harden": {"name": "硬提", "desc": "这张牌不给倍率，改为伤害 +25%。",
+		"short": "不给倍率，伤害 +25%"},
+	"recover": {"name": "回本", "desc": "这张牌不给倍率，改为恢复 5 点本金。",
+		"short": "不给倍率，回 5 本金"},
+	"share": {"name": "折算", "desc": "这张牌不给倍率，改为获得 已押次数×2 个筹码。",
+		"short": "不给倍率，得 已押×2 筹码"},
+	# ---- 连锁型：奖励操作顺序 ----
+	"relay": {"name": "接力", "desc": "打出后，本回合下一张牌不花筹码。",
+		"short": "下一张牌不花筹码"},
+	"pave": {"name": "铺路", "desc": "打出后，本回合下一次押注的爆率 -15%。",
+		"short": "下次押注爆率 -15%"},
+	# ---- 风险型 ----
+	"risky": {"name": "险注", "desc": "倍率涨幅 ×1.5，但这一次的爆率 +10%。",
+		"short": "涨幅 ×1.5，爆率 +10%"},
+	"poor": {"name": "赤贫", "desc": "本金 ≤ 30 时，这张牌效果 ×2。",
+		"short": "本金 ≤30 时效果 ×2"},
+	"firesale": {"name": "贱卖", "desc": "失去 2 点本金，获得 2 个筹码。",
+		"short": "-2 本金，+2 筹码"},
+	"convert_chip": {"name": "变币", "desc": "倍率涨幅减半，但获得 3 个筹码。",
+		"short": "涨幅减半，+3 筹码"},
+}
+
+# 词条偏向哪个流派：空的表示通用，一直会出现在抽奖池里
+const AFFIX_TAGS := {
+	"lone": [], "resonance": [], "last_hand": ["压"], "risky": ["压"],
+	"harden": ["守"], "recover": ["守"], "pave": ["守"],
+	"poor": ["穷"], "firesale": ["穷"],
+	"relay": ["快"], "convert_chip": ["快"], "share": ["快"],
+}
+
+# 词条分类（图鉴里显示）
+const AFFIX_KIND := {
+	"lone": "条件", "resonance": "条件", "last_hand": "条件",
+	"harden": "转化", "recover": "转化", "share": "转化",
+	"relay": "连锁", "pave": "连锁",
+	"risky": "风险", "poor": "风险", "firesale": "风险", "convert_chip": "风险",
+}
+
+# 战利品：Boss 战后三选一
+const LOOT_CHOICES := 3
+const LOOT_AFFIX_CHANCE := 0.30
+const LOOT_LV2_CHANCE := 0.35
+
+
+static func affix_name(affix: String) -> String:
+	if not AFFIXES.has(affix):
+		return ""
+	return str(AFFIXES[affix]["name"])
+
+
+static func affix_desc(affix: String) -> String:
+	if not AFFIXES.has(affix):
+		return ""
+	return str(AFFIXES[affix]["desc"])
+
+
+# 按这张卡的流派加权抽一个词条
+static func roll_affix(card_id: String) -> String:
+	var tags: Array = card_tags(card_id)
+	var pool: Array = []
+	for k in AFFIXES:
+		var want: Array = AFFIX_TAGS.get(k, [])
+		if want.is_empty():
+			pool.append(k)
+			continue
+		for t in want:
+			if tags.has(t):
+				pool.append(k)
+				break
+	if pool.is_empty():
+		return ""
+	return str(pool[randi() % pool.size()])
+
+
+# 抽一张战利品卡。force_affix = true 时一定带词条（大 Boss 用）
+static func roll_loot_card(force_affix: bool = false) -> Dictionary:
+	var ids: Array = CARDS.keys()
+	var id := str(ids[randi() % ids.size()])
+	var lv := 2 if randf() < LOOT_LV2_CHANCE else 1
+	var affix := ""
+	if force_affix or randf() < LOOT_AFFIX_CHANCE:
+		affix = roll_affix(id)
+	return make_card(id, lv, affix)
+
+
+# ---------------- 卡价（卡店用） ----------------
+const TIER_PRICE := [40, 100, 220]
+const PRICE_LV_MULT := [1.0, 1.5, 2.5]
+const PRICE_AFFIX_BONUS := 80
+const SHOP_SLOTS := 3
+const SHOP_REFRESH_COST := 30
+
+
+static func card_price(card) -> int:
+	var base := float(TIER_PRICE[card_tier(card)])
+	var lv := 1
+	var has_affix := false
+	if card is Dictionary:
+		lv = int(card.get("lv", 1))
+		has_affix = str(card.get("affix", "")) != ""
+	base *= float(PRICE_LV_MULT[clampi(lv - 1, 0, 2)])
+	if has_affix:
+		base += float(PRICE_AFFIX_BONUS)
+	return int(round(base))
+
+
+static func roll_shop_stock(count: int = SHOP_SLOTS) -> Array:
+	var out: Array = []
+	for i in count:
+		out.append(roll_loot_card(randf() < 0.5))
+	return out
+
+
+# ---------------- 海克斯 ----------------
+const AUGMENTS := {
+	# ---- 规则 ----
+	"iron_grip": {"name": "铁腕", "kind": "rule", "desc": "爆掉只损失 1 点本金。"},
+	"extra_chip": {"name": "加额", "kind": "rule", "desc": "每回合多拿 1 个筹码。"},
+	"cold_blood": {"name": "冷血", "kind": "rule", "desc": "押 3 的爆率 -10%。"},
+	"vault": {"name": "金库", "kind": "rule", "desc": "筹码上限 +3；所有给筹码的卡效果翻倍。"},
+	"double_down": {"name": "加倍下注", "kind": "rule", "desc": "押注涨幅变为 +2 / +5 / +9，但每档爆率 +10%。"},
+	"slow_play": {"name": "细水长流", "kind": "rule", "desc": "押注涨幅变为 +1 / +2 / +3，但每回合多拿 2 个筹码、每档爆率 -10%。"},
+	"blood_sport": {"name": "见血", "kind": "rule", "desc": "爆掉不再结束回合，改为弃掉 1 张随机手牌。"},
+	"stubborn": {"name": "硬抗", "kind": "rule", "desc": "你的保险在回合结束时不清零。"},
+	"backwater": {"name": "背水", "kind": "rule", "desc": "本金 ≤ 30 时，伤害 +50%。"},
+	"blitz": {"name": "速攻", "kind": "rule", "desc": "每场战斗的第 1 回合，倍率涨幅 ×2。"},
+	"tax_free": {"name": "免税", "kind": "rule", "desc": "每回合多拿 1 个筹码，且筹码上限 +2。"},
+	# ---- 牌组 ----
+	"swap_strike": {"name": "血洗", "kind": "deck", "desc": "牌组里所有「压注」换成「加倍」。"},
+	"swap_guard": {"name": "重甲", "kind": "deck", "desc": "牌组里所有「护盘」换成「铁壁」。"},
+	"add_allin": {"name": "赌徒", "kind": "deck", "desc": "随机弃掉 2 张牌，获得 2 张「孤注」。"},
+	"to_poor": {"name": "转行·穷途", "kind": "deck", "desc": "牌组变为 4 血契 + 3 末路 + 2 反扑。"},
+	"to_tempo": {"name": "转行·节奏", "kind": "deck", "desc": "牌组变为 4 贪手 + 3 抽水 + 2 洗牌。"},
+	# ---- 数值 ----
+	"loan": {"name": "高利贷", "kind": "num", "desc": "伤害 +38%，但最大本金 -10。"},
+	"ante": {"name": "底注", "kind": "num", "desc": "每个回合都从 ×1.5 起步，而不是 ×1。"},
+	"pump": {"name": "抽水机", "kind": "num", "desc": "每回合多抽 1 张牌。"},
+	"high_odds": {"name": "高赔率", "kind": "num", "desc": "伤害 +30%，但庄家每回合伤害 +2。"},
+}
+
+# ---------------- 起始牌组（新手三选一） ----------------
+# 入门卡组的原则：一套只教一个概念、基础牌重复、每套只放 1 张重注。
+const STARTER_DECKS := [
+	{
+		"name": "加注",
+		"desc": "一路加注。倍率涨得最快，但每一手都在刀尖上。",
+		"lesson": "倍率就是伤害",
+		"cards": [
+			"press", "press", "press",
+			"point", "point",
+			"probe",
+			"insight",
+			"guard",
+			"double",
+		],
+	},
+	{
+		"name": "跟注",
+		"desc": "先跟住庄家的节奏，把保险堆起来再反打。",
+		"lesson": "保险只保这一回合",
+		"cards": [
+			"guard", "guard",
+			"buffer", "buffer",
+			"press", "press", "press",
+			"hedge",
+			"moat",
+		],
+	},
+	{
+		"name": "洗码",
+		"desc": "筹码反复周转，手牌越洗越多，最后一把押大的。",
+		"lesson": "筹码是资源，不用花光",
+		"cards": [
+			"greedy", "greedy", "greedy",
+			"skim", "skim",
+			"press", "press",
+			"mint",
+			"overdraft",
+		],
+	},
+]
+
+const PLAYER_STARTING_DECK := [
+	"press", "press", "press", "press",
+	"guard", "guard", "guard",
+	"skim", "skim",
+]
+
+# ---------------- 敌人 ----------------
+const STANDARD_DECK := [
+	"press", "press", "press", "press", "press", "press",
+	"guard", "guard", "guard",
+]
+
+const OPPONENTS := [
+	{
+		"name": "庄家·小鬼",
+		"tier": 1,
+		"bankroll": 50,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"rule": "",
+		"desc": "标准庄家。稳定、保守、从不出错。用来认识规则。",
+	},
+	{
+		"name": "老千",
+		"tier": 1,
+		"bankroll": 58,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"rule": "half_insurance",
+		"desc": "你的保险效果减半。靠堆护甲拖时间的那套会很难受。",
+	},
+	{
+		"name": "收税人",
+		"tier": 2,
+		"bankroll": 52,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"rule": "tax",
+		"desc": "每两回合从你桌上拿走 1 个筹码。逼你少下注、或者攒够了再押。",
+	},
+	{
+		"name": "抽水机",
+		"tier": 2,
+		"bankroll": 68,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 1,
+		"rule": "rich",
+		"desc": "每回合多拿 1 个筹码，所以他每回合能打 4 张牌。越拖越疼。",
+	},
+	{
+		"name": "疯子",
+		"tier": 3,
+		"bankroll": 52,
+		"deck": [
+			"press", "press", "press", "press", "press",
+			"double", "double", "guard", "guard",
+		],
+		"can_bust": true,
+		"bet": 2,
+		"rule": "",
+		"desc": "每张押 2，而且真的会爆。输出最高，但也可能整回合白给。",
+	},
+	{
+		"name": "荷官",
+		"tier": 3,
+		"bankroll": 44,
+		"deck": STANDARD_DECK,
+		"can_bust": false,
+		"bet": 2,
+		"rule": "",
+		"cash": 0.9,
+		"desc": "本金薄，但兑现系数比你高得多，而且每张押 2。两回合就能打残你。",
+	},
+]
+
+const PLAYER_START_BANKROLL := 70
+const BATTLE_HEAL := 70
+const MAX_BET := 3
+# 海克斯不再按"赢了几场"发，而是每次从撤离点选择"继续"时发一个
+const AUGMENT_AFTER_WINS := []
+
+# ---------------- 搜打撤：一次赌局 ----------------
+const ENTRY_FEE := 100      # 每次进赌场的入场费 —— 这 100 就是你的本金（= 血量上限）
+const STAGE_LENGTH := 6     # 一个阶段几场
+const BOSS_SLOTS := [2, 5]  # 0 基：第 3 场小 Boss、第 6 场大 Boss
+# ---------------- 掉落 = 敌人本金的百分之几 ----------------
+# 打败谁，就拿走他本金的一部分。大 Boss 是 100% —— 你赢走了他的全部。
+# 因为敌人本金随阶段线性变厚，掉落也自动跟着变厚，不需要另外调。
+const LOOT_RATIO_NORMAL := 0.30
+const LOOT_RATIO_MINIBOSS := 0.60
+const LOOT_RATIO_BIGBOSS := 1.00
+
+# ---------------- 无尽阶段 ----------------
+# 每个阶段开始时选一个海克斯，一局最多 3 个。
+const MAX_AUGMENTS_PER_RUN := 3
+# 阶段越深，庄家本金越高：阶段 1 不变，往后每阶段 +28%
+const STAGE_BANKROLL_GROWTH := 0.28
+# 每过几个阶段，庄家每回合多拿 1 个筹码
+const STAGE_CHIP_EVERY := 3
+
+# ---------------- 名词解释（图鉴用） ----------------
+const GLOSSARY := [
+	{
+		"term": "本金",
+		"desc": "你的血量。被庄家打到 0 就破产出局，整局清零。",
+	},
+	{
+		"term": "筹码",
+		"desc": "下注用的资源。每回合开始发 3 个，没花完的会留在桌上（上限 9）。所以你可以攒两回合，赌一把大的。",
+	},
+	{
+		"term": "押注 1 / 2 / 3",
+		"desc": "打出一张牌之前，先选押几个筹码。押得越大，倍率涨得越多，但爆率也越高。押 3 的爆率是 35%。",
+	},
+	{
+		"term": "押注涨幅",
+		"desc": "押 1 涨 +1 倍率，押 2 涨 +3，押 3 涨 +6。注意这不是线性的——押 3 的倍率效率是押 1 的三倍，代价是爆率从 10% 涨到 35%。按钮上的「+1 / +3 / +6」就是它。",
+	},
+	{
+		"term": "倍率",
+		"desc": "伤害的放大器。每押一次注，倍率就往上走。回合结束时重置为 ×1。",
+	},
+	{
+		"term": "收手",
+		"desc": "结束你的回合。系统会立刻把当前倍率换成伤害，打在庄家身上，然后庄家行动。",
+	},
+	{
+		"term": "爆掉",
+		"desc": "押注失败：倍率归 1、损失 3 本金，而且这个回合立刻结束——剩下的牌都不能打了。",
+	},
+	{
+		"term": "兑现系数 ★",
+		"desc": "倍率换伤害的「汇率」。结算公式是：【伤害 =（兑现系数 + 加成）× 倍率²】。你的基础是 0.4，庄家是 0.8。所以同样的倍率，他打出的伤害是你的两倍——这就是庄家优势。有些卡（对冲、铁账、反扑）会提高它。卡面上写「伤害 +30%」，意思就是兑现系数从 0.40 涨到 0.52。",
+	},
+	{
+		"term": "兑现系数 举例",
+		"desc": "倍率 ×4 时：你（0.4）× 16 = 6 点伤害；庄家（0.8）× 16 = 13 点伤害。差一倍。",
+	},
+	{
+		"term": "保险",
+		"desc": "抵挡本回合受到的本金损失。每回合开始时清零（除非有「护城河」）。",
+	},
+	{
+		"term": "下注次数",
+		"desc": "本回合你已经押了几次注。像「利息」这种卡按它给筹码。",
+	},
+	{
+		"term": "海克斯",
+		"desc": "局间三选一的强化。改的是规则，不是简单加数值。",
+	},
+	{
+		"term": "流派标签",
+		"desc": "压 = 倍率、守 = 保险、穷 = 低本金、快 = 筹码与抽牌。只是分类，不影响规则。",
+	},
+]
+
+
+# ---------------- 阶段结构 ----------------
+# 一个阶段 = 普通 · 普通 · 小Boss · 普通 · 普通 · 大Boss
+static func slot_kind(i: int) -> String:
+	if i == 5:
+		return "bigboss"
+	if i == 2:
+		return "miniboss"
+	return "normal"
+
+
+static func is_boss_slot(i: int) -> bool:
+	return BOSS_SLOTS.has(i)
+
+
+static func loot_ratio(i: int) -> float:
+	match slot_kind(i):
+		"bigboss":
+			return LOOT_RATIO_BIGBOSS
+		"miniboss":
+			return LOOT_RATIO_MINIBOSS
+	return LOOT_RATIO_NORMAL
+
+
+# 打赢这个敌人能拿走多少金币
+static func loot_for_enemy(opp: Dictionary, slot: int) -> int:
+	return maxi(1, int(round(float(opp["bankroll"]) * loot_ratio(slot))))
+
+
+# 给测试和"典型值"用：按槽位算基准掉落（敌人本金取该 tier 的平均）
+static func loot_for_slot(i: int) -> int:
+	return maxi(1, int(round(55.0 * loot_ratio(i))))
+
+
+# 无尽阶段：同一个敌人，阶段越深越强
+static func scale_opponent(opp: Dictionary, stage_index: int) -> Dictionary:
+	var out := opp.duplicate(true)
+	if stage_index <= 0:
+		return out
+	out["bankroll"] = int(round(float(opp["bankroll"]) * (1.0 + STAGE_BANKROLL_GROWTH * float(stage_index))))
+	var extra := stage_index / STAGE_CHIP_EVERY
+	if extra > 0:
+		out["extra_chips"] = extra
+	return out
+
+
+# 一个阶段 = 普通, 普通, 小Boss, 普通, 普通, 大Boss
+# tier 永远固定；难度靠 scale_opponent 按阶段叠，无尽也不会有天花板。
+static func pick_stage(stage_index: int = 0) -> Array:
+	var pools := {1: [], 2: [], 3: []}
+	for opp in OPPONENTS:
+		var t := int(opp["tier"])
+		if pools.has(t):
+			pools[t].append(opp)
+	for t in pools:
+		pools[t].shuffle()
+
+	var cursor := {1: 0, 2: 0, 3: 0}
+	var out: Array = []
+	for i in STAGE_LENGTH:
+		var tier := 1
+		var kind := slot_kind(i)
+		if kind == "bigboss":
+			tier = 3
+		elif kind == "miniboss" or i >= 3:
+			tier = 2
+		var pool: Array = pools[tier]
+		if cursor[tier] >= pool.size():
+			pool.shuffle()
+			cursor[tier] = 0
+		out.append(scale_opponent(pool[cursor[tier]], stage_index))
+		cursor[tier] += 1
+	return out
+
+
+# 每局从三个 tier 各随机抽一个对手
+static func pick_run_opponents() -> Array:
+	var out: Array = []
+	for tier in [1, 2, 3]:
+		var pool: Array = []
+		for opp in OPPONENTS:
+			if int(opp["tier"]) == tier:
+				pool.append(opp)
+		pool.shuffle()
+		if pool.size() > 0:
+			out.append(pool[0])
+	return out
+
+
+# 处理"改牌组"的海克斯。main 和测试都走这里。
+# 输入输出都是「卡实例」数组（字符串会被自动包成实例）。
+static func transform_deck(deck: Array, aug_id: String) -> Array:
+	var out := normalize_deck(deck)
+	match aug_id:
+		"swap_strike":
+			for i in out.size():
+				if card_id(out[i]) == "press":
+					out[i] = make_card("double", int(out[i]["lv"]), str(out[i]["affix"]))
+		"swap_guard":
+			for i in out.size():
+				if card_id(out[i]) == "guard":
+					out[i] = make_card("bulwark", int(out[i]["lv"]), str(out[i]["affix"]))
+		"add_allin":
+			for n in 2:
+				if out.size() > 0:
+					out.remove_at(randi() % out.size())
+					out.append(make_card("allin"))
+		"to_poor":
+			out = normalize_deck([
+				"bloodpact", "bloodpact", "bloodpact", "bloodpact",
+				"laststand", "laststand", "laststand",
+				"riposte", "riposte",
+			])
+		"to_tempo":
+			out = normalize_deck([
+				"greedy", "greedy", "greedy", "greedy",
+				"skim", "skim", "skim",
+				"reshuffle", "reshuffle",
+			])
+	return out

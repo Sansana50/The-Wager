@@ -1,0 +1,166 @@
+extends Control
+
+# 卡店：用银行的钱买卡，买到的直接进收藏。
+# 货架每次进店时生成一次；花 30 金币可以刷新。
+
+const UiTheme = preload("res://scripts/ui_theme.gd")
+const Profile = preload("res://scripts/profile.gd")
+const GameData = preload("res://scripts/game_data.gd")
+const CardView = preload("res://scripts/card_view.gd")
+
+var cards = null
+var bank_label: Label
+var message_label: Label
+
+
+func _ready() -> void:
+	theme = UiTheme.build_theme()
+	UiTheme.add_background(self)
+	cards = CardView.new(self)
+	Profile.ensure_shop()
+	_rebuild()
+	if "shot" in OS.get_cmdline_user_args():
+		_capture()
+
+
+func _capture() -> void:
+	await get_tree().process_frame
+	await get_tree().create_timer(0.6).timeout
+	get_viewport().get_texture().get_image().save_png("user://shot.png")
+	print("SHOT_SAVED")
+	get_tree().quit()
+
+
+func _rebuild() -> void:
+	for child in get_children():
+		if child is MarginContainer:
+			child.queue_free()
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	add_child(margin)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	margin.add_child(vb)
+
+	# ---- 顶栏 ----
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 18)
+	vb.add_child(top)
+
+	var back := Button.new()
+	back.text = "← 返回"
+	back.custom_minimum_size = Vector2(110, 40)
+	back.pressed.connect(_go_back)
+	top.add_child(back)
+
+	var title := Label.new()
+	title.text = "卡 店"
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	top.add_child(title)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+
+	bank_label = Label.new()
+	bank_label.text = "银行 %d" % Profile.bank
+	bank_label.add_theme_font_size_override("font_size", 19)
+	bank_label.add_theme_color_override("font_color", Color("#8FE3B0"))
+	top.add_child(bank_label)
+
+	var sub := Label.new()
+	sub.text = "买到的卡直接进收藏。卖完的格子会空出来，刷新要 %d 金币。" % GameData.SHOP_REFRESH_COST
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	vb.add_child(sub)
+
+	# ---- 货架 ----
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+
+	if Profile.shop_stock.is_empty():
+		var empty := Label.new()
+		empty.text = "货架空了。刷新一下，或者明天再来。"
+		empty.add_theme_font_size_override("font_size", 17)
+		empty.add_theme_color_override("font_color", Color(0.5, 0.55, 0.5))
+		row.add_child(empty)
+	else:
+		for i in Profile.shop_stock.size():
+			row.add_child(_slot(Profile.shop_stock[i], i))
+
+	# ---- 刷新 ----
+	var refresh_row := HBoxContainer.new()
+	refresh_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(refresh_row)
+
+	var refresh := Button.new()
+	refresh.text = "刷新货架（%d 金币）" % GameData.SHOP_REFRESH_COST
+	refresh.custom_minimum_size = Vector2(240, 44)
+	refresh.disabled = Profile.bank < GameData.SHOP_REFRESH_COST
+	refresh.pressed.connect(_refresh_stock)
+	refresh_row.add_child(refresh)
+
+	message_label = Label.new()
+	message_label.add_theme_font_size_override("font_size", 15)
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.add_theme_color_override("font_color", Color(0.9, 0.75, 0.45))
+	vb.add_child(message_label)
+
+
+# ------------------------------------------------------------
+#  一张货 = 和手牌完全一样的卡面 + 价格 + 买下
+#  （以前这里自己画了一套居中的版式，和战斗里的卡长得不一样）
+# ------------------------------------------------------------
+func _slot(card, index: int) -> Control:
+	var price := GameData.card_price(card)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+
+	box.add_child(cards.make_card(card, func() -> void: pass))
+
+	var price_label := Label.new()
+	price_label.text = "%d 金币" % price
+	price_label.add_theme_font_size_override("font_size", 18)
+	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	price_label.add_theme_color_override("font_color",
+		Color("#8FE3B0") if Profile.bank >= price else Color("#C0392B"))
+	box.add_child(price_label)
+
+	var buy := Button.new()
+	buy.text = "买 下"
+	buy.custom_minimum_size = Vector2(0, 40)
+	buy.disabled = Profile.bank < price
+	buy.pressed.connect(_buy.bind(index))
+	box.add_child(buy)
+
+	return box
+
+
+func _buy(index: int) -> void:
+	if Profile.buy_from_shop(index):
+		_rebuild()
+		message_label.text = "买下了，已经进收藏。"
+	else:
+		message_label.text = "钱不够。"
+
+
+func _refresh_stock() -> void:
+	if Profile.bank < GameData.SHOP_REFRESH_COST:
+		message_label.text = "钱不够刷新。"
+		return
+	Profile.bank -= GameData.SHOP_REFRESH_COST
+	Profile.refresh_shop()
+	_rebuild()
+
+
+func _go_back() -> void:
+	get_tree().change_scene_to_file("res://menu.tscn")

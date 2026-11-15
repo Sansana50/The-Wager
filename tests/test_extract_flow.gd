@@ -1,0 +1,84 @@
+extends SceneTree
+
+# 撤离点「继续」回归测试。
+#
+# 曾经的 bug：同一阶段内点「继续 → 下一场」看起来没反应。
+# 实际上战斗已经开始了，但 _start_battle() 没有收掉遮罩层，
+# 撤离点那一层还盖在上面，玩家看到的还是老画面。
+#
+#   godot --headless --path . --script res://tests/test_extract_flow.gd
+
+var fails := 0
+var main = null
+
+const Profile = preload("res://scripts/profile.gd")
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  ok    ", msg)
+	else:
+		print("  FAIL  ", msg)
+		fails += 1
+
+
+func _init() -> void:
+	var scene: PackedScene = load("res://main.tscn")
+	main = scene.instantiate()
+	root.add_child(main)
+	await self.process_frame
+	await self.process_frame
+
+	if main.starter_choices.size() > 0:
+		main._on_deck_selected(0)
+	main._on_augment_clicked("iron_grip")
+	await self.process_frame
+	await self.process_frame
+
+	if main.combat == null:
+		print("FAIL 没能进入战斗")
+		quit(1)
+		return
+
+	print("== 情形①：同一阶段内「继续 → 下一场」==")
+	main.fight_index = 3
+	check(not main.overlay.visible, "开打时没有遮罩")
+	main.overlays.show_extract()
+	check(main.overlay.visible, "撤离点盖了上来")
+	check(main.run_loot == 0 or true, "（撤离点上显示的本局金币 %d）" % main.run_loot)
+	main._continue_run()
+	check(not main.overlay.visible, "点继续之后遮罩收掉了")
+	check(main.overlay_box.get_child_count() == 0, "遮罩内容清干净了")
+	check(main.combat != null and main.combat.round_index == 1, "新的一场真的开打了")
+	check(main.combat.player.bankroll > 0, "新战斗的本金是满的（%d）" % main.combat.player.bankroll)
+
+	print("== 情形②：进新阶段先选海克斯 ==")
+	main.fight_index = main.stage_fights.size()
+	main.used_augments = []
+	main.overlays.show_extract()
+	check(main.overlay.visible, "撤离点盖了上来")
+	main._continue_run()
+	check(main.overlay.visible, "这时遮罩应该还在 —— 要先选海克斯")
+	check(main.overlay_box.get_child_count() > 0, "海克斯界面有内容（%d 个控件）" % main.overlay_box.get_child_count())
+	main._on_augment_clicked("iron_grip")
+	check(not main.overlay.visible, "选完海克斯之后遮罩收掉")
+	check(main.stage_index == 1, "阶段推进到第 2 阶段（实际 %d）" % main.stage_index)
+	check(main.fight_index == 0, "新阶段从第 1 场开始（实际 %d）" % main.fight_index)
+	check(main.combat != null, "新战斗已建立")
+
+	print("== 情形③：撤离（离场）也要正常 ==")
+	main.run_loot = 123
+	var bank_before: int = Profile.bank
+	main.overlays.show_extract()
+	main._do_extract()
+	check(Profile.bank == bank_before + 123, "离场把钱存进银行（%d → %d）" % [bank_before, Profile.bank])
+	check(main.run_loot == 0, "桌上的钱清零")
+	check(main.overlay.visible, "离场后显示结算画面")
+	check(main.overlay_box.get_child_count() > 0, "结算画面有内容")
+
+	print("")
+	if fails == 0:
+		print("ALL PASS")
+	else:
+		print("FAILED: ", fails)
+	quit(1 if fails > 0 else 0)

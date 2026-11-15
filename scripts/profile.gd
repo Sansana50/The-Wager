@@ -1,0 +1,233 @@
+extends RefCounted
+
+# ============================================================
+#  局外数据：银行 / 收藏 / 当前卡组
+#
+#  现在只活在这个进程里 —— 关掉游戏就重置。
+#  存档做出来之后，只要改这里的读写，所有界面都不用动。
+# ============================================================
+
+const GameData = preload("res://scripts/game_data.gd")
+
+const STARTING_BANK := 500
+const MAX_DECK := 9
+const MAX_SAME_CARD := 3   # 一副牌组里，同名卡最多 3 张
+
+# ---------------- 合成 ----------------
+const FUSE_COST := 3            # 3 张同名同级 → 1 张高一级
+const MAX_CARD_LV := 3
+# 收藏少于这个数就不许合成：合成会掉牌，别把仅够一套卡组的牌烧掉
+const FUSE_MIN_COLLECTION := 11
+
+static var bank: int = STARTING_BANK
+static var collection: Array = []   # 拥有的卡实例（每张有唯一 uid）
+static var active_deck: Array = []  # 下一局要用的 9 张
+static var shop_stock: Array = []   # 卡店货架
+static var shop_ready := false      # 只在第一次进店时进货，买完不会自动补
+static var seen_tips: Dictionary = {}  # 新手提示，只弹一次
+
+
+# 第一次遇到某个提示时返回 true（并记为已看过）
+static func first_time(key: String) -> bool:
+	if seen_tips.has(key):
+		return false
+	seen_tips[key] = true
+	return true
+
+
+static func reset() -> void:
+	bank = STARTING_BANK
+	collection = []
+	active_deck = []
+	shop_stock = []
+	shop_ready = false
+	seen_tips = {}
+	ensure_ready()
+
+
+# 收藏一开始是空的 —— 你在开局选的那套起始牌组，才是你的第一笔资产。
+static func ensure_ready() -> void:
+	pass
+
+
+# 牌组够不够 9 张；不够就从收藏里凑（够 9 张时返回 true）
+static func ensure_deck_ready() -> bool:
+	if active_deck.size() == MAX_DECK:
+		return true
+	if collection.size() < MAX_DECK:
+		return false
+	active_deck = collection.slice(0, MAX_DECK).duplicate()
+	return true
+
+
+static func deck_ready() -> bool:
+	return active_deck.size() == MAX_DECK
+
+
+# 收藏里加一批卡（撤离成功后 / 选起始牌组时调用）
+static func add_to_collection(cards: Array) -> void:
+	for c in cards:
+		collection.append(GameData.normalize(c))
+
+
+static func in_active_deck(card) -> bool:
+	var uid := GameData.card_uid(card)
+	for c in active_deck:
+		if GameData.card_uid(c) == uid:
+			return true
+	return false
+
+
+# 牌组里已有一张同名卡
+static func same_name_count(card_id: String) -> int:
+	var n := 0
+	for c in active_deck:
+		if GameData.card_id(c) == card_id:
+			n += 1
+	return n
+
+
+# 破产：把带进去的 9 张从收藏里抹掉
+static func lose_active_deck() -> void:
+	var lost := {}
+	for c in active_deck:
+		lost[int(GameData.card_uid(c))] = true
+	var kept: Array = []
+	for c in collection:
+		if not lost.has(int(GameData.card_uid(c))):
+			kept.append(c)
+	collection = kept
+	active_deck = []
+	shop_stock = []
+	shop_ready = false
+
+
+# ---------------- 卡店 ----------------
+static func ensure_shop() -> void:
+	if shop_ready:
+		return
+	shop_ready = true
+	shop_stock = GameData.roll_shop_stock(GameData.SHOP_SLOTS)
+
+
+static func refresh_shop() -> void:
+	shop_stock = GameData.roll_shop_stock(GameData.SHOP_SLOTS)
+
+
+# 买下货架第 index 张；返回是否成功
+static func buy_from_shop(index: int) -> bool:
+	if index < 0 or index >= shop_stock.size():
+		return false
+	var card: Dictionary = shop_stock[index]
+	var price := GameData.card_price(card)
+	if bank < price:
+		return false
+	bank -= price
+	collection.append(card)
+	shop_stock.remove_at(index)
+	return true
+
+
+# ---------------- 合成 ----------------
+#
+#  规则：3 张「同名 + 同级」→ 1 张高一级，新卡没有词条。
+#  卡组里的牌不参与合成（避免悄悄改动玩家配好的 9 张），
+#  想合成就把它们先从卡组里移出来。
+
+# 收藏总数够不够开合成
+static func fusion_unlocked() -> bool:
+	return collection.size() >= FUSE_MIN_COLLECTION
+
+
+# 某张卡是否在卡组里（按 uid）
+static func _in_deck(card) -> bool:
+	return in_active_deck(card)
+
+
+# 可参与合成的素材：同名同级、且不在卡组里
+static func _fuse_materials(id: String, lv: int) -> Array:
+	var out: Array = []
+	for c in collection:
+		if GameData.card_id(c) != id:
+			continue
+		if GameData.card_lv(c) != lv:
+			continue
+		if _in_deck(c):
+			continue
+		out.append(c)
+	return out
+
+
+# 所有「凑得齐 3 张」的合成组，按卡名排序
+# 返回 [{id, lv, have, cards}]，lv 是素材等级，产物是 lv+1
+static func fuse_groups() -> Array:
+	if not fusion_unlocked():
+		return []
+	var buckets := {}
+	for c in collection:
+		if _in_deck(c):
+			continue
+		var id := GameData.card_id(c)
+		var lv := GameData.card_lv(c)
+		if lv >= MAX_CARD_LV:
+			continue
+		var key := "%s|%d" % [id, lv]
+		if not buckets.has(key):
+			buckets[key] = []
+		buckets[key].append(c)
+
+	var out: Array = []
+	for key in buckets:
+		var cards: Array = buckets[key]
+		if cards.size() < FUSE_COST:
+			continue
+		var parts := str(key).split("|")
+		out.append({
+			"id": parts[0],
+			"lv": int(parts[1]),
+			"have": cards.size(),
+			"cards": cards,
+		})
+	out.sort_custom(func(a, b) -> bool:
+		if a["lv"] != b["lv"]:
+			return a["lv"] < b["lv"]
+		return GameData.card_name(a["id"]) < GameData.card_name(b["id"])
+	)
+	return out
+
+
+# 这一组里有几张带词条（会被吃掉，UI 要二次确认）
+static func fuse_affix_count(id: String, lv: int) -> int:
+	var n := 0
+	for c in _fuse_materials(id, lv):
+		if GameData.card_affix(c) != "":
+			n += 1
+	return n
+
+
+# 真正合成。返回新卡；失败返回空字典。
+static func fuse(id: String, lv: int) -> Dictionary:
+	if not fusion_unlocked():
+		return {}
+	if lv < 1 or lv >= MAX_CARD_LV:
+		return {}
+	var mats := _fuse_materials(id, lv)
+	if mats.size() < FUSE_COST:
+		return {}
+
+	# 先固定下要消耗的三张（uid），再从收藏里删
+	var used := {}
+	for i in FUSE_COST:
+		used[int(GameData.card_uid(mats[i]))] = true
+
+	var kept: Array = []
+	for c in collection:
+		if not used.has(int(GameData.card_uid(c))):
+			kept.append(c)
+	collection = kept
+
+	# 产物：高一级，没有词条，全新 uid
+	var fused := GameData.make_card(id, lv + 1, "")
+	collection.append(fused)
+	return fused
+

@@ -1,0 +1,228 @@
+extends Node
+## 手感层（Juice）：只负责「看得见」。
+##
+## 这一层不读 combat、不改任何游戏状态 —— 所有数值都由 main.gd 传进来。
+## 好处是它可以整个删掉而不影响规则，也可以单独调慢调快。
+##
+## 风格约定：克制但有重量。短、快、带加速度；不弹跳回弹，不用彩虹色。
+
+const C_DMG := Color("#FF6B5A")      # 掉血
+const C_GAIN := Color("#FFD98A")     # 增益
+const C_GOLD := Color("#E0B453")     # 招牌金
+const C_ORANGE := Color("#FFA554")   # 倍率变热
+const C_HEAT := Color("#FF7A5F")     # 倍率烫手
+
+## 所有飘字都挂在这个全屏层上。它在游戏 UI 之上、遮罩层之下。
+var layer: Control = null
+
+## 让同一帧里爆发的多个飘字依次出现，而不是叠在一起。
+var _next_pop_ms := 0
+## 每个血条自己那条追赶动画，新事件来了要掐掉旧的，否则会跳。
+var _bar_tweens := {}
+
+
+func setup(host: Control) -> void:
+	layer = Control.new()
+	layer.name = "FxLayer"
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.add_child(layer)
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## 全局坐标 → 特效层坐标
+func _local(global_pos: Vector2) -> Vector2:
+	if layer == null:
+		return global_pos
+	return layer.get_global_transform().affine_inverse() * global_pos
+
+
+# ------------------------------------------------------------
+#  倍率温度：玩家不用读数字就知道自己玩多大了
+# ------------------------------------------------------------
+func mult_color(m: float) -> Color:
+	if m >= 5.0:
+		return C_HEAT
+	if m >= 3.5:
+		return C_ORANGE
+	if m >= 2.0:
+		return Color("#F0C060")
+	return C_GOLD
+
+
+# ------------------------------------------------------------
+#  ① 出牌：卡片从手牌飞上牌桌
+# ------------------------------------------------------------
+func fly_card(card: Dictionary, cards_ref, from_global: Vector2, to_global: Vector2) -> void:
+	if layer == null:
+		return
+	# 手牌马上会被重建，所以这里先抄一张「幽灵卡」出来飞
+	var ghost: Control = cards_ref.make_card(card, func() -> void: pass)
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(ghost)
+
+	var sz := ghost.get_combined_minimum_size()
+	if sz.x <= 1.0:
+		sz = ghost.custom_minimum_size
+	ghost.size = sz
+	ghost.pivot_offset = sz * 0.5
+	ghost.position = _local(from_global) - sz * 0.5
+	ghost.modulate = Color(1, 1, 1, 0.0)
+
+	var to := _local(to_global) - sz * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ghost, "modulate:a", 0.95, 0.05)
+	tw.tween_property(ghost, "position", to, 0.22) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ghost, "scale", Vector2(1.12, 1.12), 0.22) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# 抬起来的同时化掉，不要停在任何一个地方挡东西
+	tw.tween_property(ghost, "modulate:a", 0.0, 0.15).set_delay(0.06)
+	tw.chain().tween_callback(ghost.queue_free)
+
+
+# ------------------------------------------------------------
+#  ② 飘字：+0.8 / -12 之类
+# ------------------------------------------------------------
+func pop_text(text: String, at_global: Vector2, color: Color, font_size := 28,
+		rise := -46.0, dur := 0.7) -> void:
+	if layer == null:
+		return
+
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 用固定尺寸而不是 min size：Label 的最小尺寸是延迟更新的，飞行中不能等
+	label.size = Vector2(font_size * 7.0, font_size * 1.7)
+	label.pivot_offset = label.size * 0.5
+	var start := _local(at_global) - label.size * 0.5
+	label.position = start
+	label.modulate = Color(1, 1, 1, 0.0)
+	label.scale = Vector2(0.76, 0.76)
+	layer.add_child(label)
+
+	var tw := create_tween()
+	var delay := _pop_delay()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_property(label, "modulate:a", 1.0, 0.08)
+	tw.parallel().tween_property(label, "scale", Vector2.ONE, 0.16) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(label, "position", start + Vector2(0, rise), dur) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label, "modulate:a", 0.0, 0.24)
+	tw.tween_callback(label.queue_free)
+
+
+## 同一瞬间爆发的多个飘字依次出场；孤立事件不受影响（时间戳已过去就立即播）
+func _pop_delay() -> float:
+	var now := Time.get_ticks_msec()
+	var at := maxi(now, _next_pop_ms)
+	_next_pop_ms = at + 110
+	return float(at - now) / 1000.0
+
+
+# ------------------------------------------------------------
+#  ③ 血条延迟追赶：先看到数字，再看到血条掉下来
+# ------------------------------------------------------------
+func catch_up_bar(bar: ProgressBar, to: float, delay := 0.14, dur := 0.22) -> void:
+	if bar == null or not is_instance_valid(bar):
+		return
+	var key := bar.get_instance_id()
+	if _bar_tweens.has(key):
+		var prev = _bar_tweens[key]
+		if prev != null and prev.is_valid():
+			prev.kill()
+	var tw := create_tween()
+	_bar_tweens[key] = tw
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_property(bar, "value", to, dur) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+# ------------------------------------------------------------
+#  ④ 手牌落位：掩盖 HBoxContainer 的瞬间重排
+# ------------------------------------------------------------
+func settle(widgets: Array, dur := 0.14) -> void:
+	for w in widgets:
+		if not is_instance_valid(w):
+			continue
+		var c := w as Control
+		if c == null:
+			continue
+		# 灰掉的牌（不能出）保持原样，别把它点亮
+		if c.modulate.a < 0.99:
+			continue
+		c.modulate.a = 0.6
+		var tw := create_tween()
+		tw.tween_property(c, "modulate:a", 1.0, dur)
+
+
+## 数值变大时轻轻顶一下（不改字号，避免 HBoxContainer 重排）
+func kick(c: Control, amount := 1.09, dur := 0.16) -> void:
+	if c == null or not is_instance_valid(c):
+		return
+	if c.size.x > 1.0:
+		c.pivot_offset = c.size * 0.5
+	c.scale = Vector2.ONE
+	var tw := create_tween()
+	tw.tween_property(c, "scale", Vector2(amount, amount), dur * 0.35) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "scale", Vector2.ONE, dur * 0.65) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+# ------------------------------------------------------------
+#  ⑤ 收手结算：这个游戏的核心公式，唯一值得慢下来的地方
+#     把「倍率 ×4.5」演成「42 伤害」砸到庄家身上
+# ------------------------------------------------------------
+const CASH_OUT_SECONDS := 0.68
+
+
+func cash_out(mult: float, dmg: int, center_global: Vector2, target_global: Vector2) -> void:
+	if layer == null:
+		return
+
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.size = Vector2(460, 110)
+	label.pivot_offset = label.size * 0.5
+	label.position = _local(center_global) - label.size * 0.5
+	label.text = "×%.1f" % mult
+	label.add_theme_font_size_override("font_size", 60)
+	label.add_theme_color_override("font_color", C_GOLD)
+	label.modulate = Color(1, 1, 1, 0.0)
+	label.scale = Vector2(0.74, 0.74)
+	layer.add_child(label)
+
+	var tw := create_tween()
+	# 倍率出现
+	tw.tween_property(label, "modulate:a", 1.0, 0.10)
+	tw.parallel().tween_property(label, "scale", Vector2.ONE, 0.16) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.12)
+	# 换算成伤害：这里只有一瞬间的停顿，然后是重量
+	tw.tween_callback(func() -> void:
+		label.text = "%d" % dmg
+		label.add_theme_font_size_override("font_size", 74)
+		label.add_theme_color_override("font_color", C_DMG)
+		label.scale = Vector2(1.18, 1.18)
+	)
+	tw.tween_property(label, "scale", Vector2.ONE, 0.12) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.04)
+	# 砸向庄家
+	var to := _local(target_global) - label.size * 0.5
+	tw.tween_property(label, "position", to, 0.24) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(label, "scale", Vector2(0.45, 0.45), 0.24)
+	tw.parallel().tween_property(label, "modulate:a", 0.0, 0.24)
+	tw.tween_callback(label.queue_free)
+	await tw.finished

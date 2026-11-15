@@ -1,0 +1,338 @@
+extends RefCounted
+
+# ============================================================
+#  所有遮罩层界面：
+#    起始牌组选择 / 海克斯三选一 / 撤离点 / 破产 / 离场结算
+#
+#  只负责画和把按钮接回去。真正的流程判断留在 main.gd。
+#  m = main 那个 Control（未标注类型，方便读它的 run 状态）。
+# ============================================================
+
+const GameData = preload("res://scripts/game_data.gd")
+const UiTheme = preload("res://scripts/ui_theme.gd")
+const Profile = preload("res://scripts/profile.gd")
+
+var m
+
+
+func _init(main_node) -> void:
+	m = main_node
+
+
+# ------------------------------------------------------------
+#  公共
+# ------------------------------------------------------------
+func clear() -> void:
+	for child in m.overlay_box.get_children():
+		m.overlay_box.remove_child(child)
+		child.queue_free()
+
+
+func _begin() -> void:
+	m.overlay.visible = true
+	clear()
+
+
+func _title(text: String, size: int, color: Color = UiTheme.C_TEXT) -> void:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.overlay_box.add_child(label)
+
+
+func _sub(text: String, size: int, color: Color) -> void:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.overlay_box.add_child(label)
+
+
+func _row(separation: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", separation)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	m.overlay_box.add_child(row)
+	return row
+
+
+# 新手引导条：只在第一次遇到时弹出来
+func _tip(text: String) -> void:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.14, 0.10, 0.92)
+	style.border_color = UiTheme.C_GOLD_DIM
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var label := Label.new()
+	label.text = "▸ " + text
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(600, 0)
+	panel.add_child(label)
+
+	m.overlay_box.add_child(panel)
+
+
+# ------------------------------------------------------------
+#  起始牌组选择
+# ------------------------------------------------------------
+func show_deck_select() -> void:
+	_begin()
+	_title("选择你的牌组", 28)
+	var hint := Label.new()
+	hint.text = "第一次进赌场，挑一套。之后可以在主页的「卡组」里改。"
+	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.overlay_box.add_child(hint)
+
+	var row := _row(18)
+	var pool: Array = GameData.STARTER_DECKS.duplicate()
+	pool.shuffle()
+	m.starter_choices = pool.slice(0, 3)
+	for i in m.starter_choices.size():
+		row.add_child(_make_deck_widget(m.starter_choices[i], i))
+
+
+func deck_summary(cards: Array) -> String:
+	var counts := {}
+	for c in cards:
+		var id := GameData.card_id(c)
+		counts[id] = int(counts.get(id, 0)) + 1
+	var parts: Array[String] = []
+	for id in counts:
+		parts.append("%d %s" % [counts[id], GameData.card_name(id)])
+	return " · ".join(parts)
+
+
+func _make_deck_widget(deck: Dictionary, index: int) -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(286, 268)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#16211D")
+	style.border_color = UiTheme.C_GOLD_DIM
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(16)
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 8
+	panel.add_theme_stylebox_override("panel", style)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vb)
+
+	var name_label := Label.new()
+	name_label.text = str(deck["name"])
+	name_label.add_theme_font_size_override("font_size", 23)
+	name_label.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(name_label)
+
+	var desc_label := Label.new()
+	desc_label.text = str(deck["desc"])
+	desc_label.add_theme_font_size_override("font_size", 13)
+	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.custom_minimum_size = Vector2(254, 0)
+	desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(desc_label)
+
+	if deck.has("lesson"):
+		var lesson := Label.new()
+		lesson.text = "这套教你：" + str(deck["lesson"])
+		lesson.add_theme_font_size_override("font_size", 13)
+		lesson.add_theme_color_override("font_color", UiTheme.C_GOLD)
+		lesson.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(lesson)
+
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(fill)
+
+	var cards_label := Label.new()
+	cards_label.text = deck_summary(deck["cards"])
+	cards_label.add_theme_font_size_override("font_size", 13)
+	cards_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	cards_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cards_label.custom_minimum_size = Vector2(254, 0)
+	cards_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(cards_label)
+
+	panel.mouse_entered.connect(_on_deck_hover.bind(style, true))
+	panel.mouse_exited.connect(_on_deck_hover.bind(style, false))
+	panel.gui_input.connect(_on_widget_gui_input.bind(m._on_deck_selected.bind(index)))
+	return panel
+
+
+func _on_deck_hover(style: StyleBoxFlat, hovered: bool) -> void:
+	style.border_color = UiTheme.C_GOLD if hovered else UiTheme.C_GOLD_DIM
+
+
+func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
+	var mb := event as InputEventMouseButton
+	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+		on_click.call_deferred()
+
+
+# ------------------------------------------------------------
+#  海克斯三选一
+# ------------------------------------------------------------
+func show_augment_select() -> void:
+	var pool: Array = []
+	for id in GameData.AUGMENTS:
+		if not m.used_augments.has(id):
+			pool.append(id)
+
+	# 海克斯全部拿光了：直接继续，别把玩家卡在一个空列表前
+	if pool.is_empty():
+		m.overlay.visible = false
+		clear()
+		m._start_battle()
+		return
+
+	_begin()
+	_title("选择你的海克斯（%d / %d）" % [
+		m.used_augments.size() + 1, GameData.MAX_AUGMENTS_PER_RUN,
+	], 28)
+	_sub("改的是规则，不是数值。整局只有这 %d 次机会。" % GameData.MAX_AUGMENTS_PER_RUN,
+		15, Color(0.75, 0.75, 0.8))
+
+	var row := _row(18)
+	pool.shuffle()
+	for id in pool.slice(0, 3):
+		row.add_child(m.cards.make_augment(str(id), m._on_augment_clicked.bind(str(id))))
+
+
+# ------------------------------------------------------------
+#  战利品三选一（Boss 战后）
+# ------------------------------------------------------------
+func show_loot_select(choices: Array) -> void:
+	_begin()
+	_title("战 利 品", 30, UiTheme.C_GOLD)
+	_sub("选一张带进牌组 —— 撤离成功之后，它才真正归你。", 15, Color(0.78, 0.78, 0.82))
+
+	var row := _row(18)
+	for i in choices.size():
+		row.add_child(m.cards.make_card(choices[i], m._on_loot_picked.bind(i)))
+
+	var skip := Button.new()
+	skip.text = "都不要"
+	skip.custom_minimum_size = Vector2(140, 40)
+	skip.pressed.connect(m._skip_loot)
+	m.overlay_box.add_child(skip)
+
+
+# ------------------------------------------------------------
+#  破产
+# ------------------------------------------------------------
+func show_game_over() -> void:
+	_begin()
+	_title("你破产了", 34)
+	_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组也丢了。\n银行里的 %d 还在。" % [
+		m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+	], 16, Color(0.75, 0.75, 0.8))
+
+	m.run_loot = 0
+	if Profile.first_time("bankrupt"):
+		_tip("牌组没了，银行里的钱还在。这就是这个游戏的全部 —— 下次再来。")
+	add_end_buttons("重新开始")
+
+
+# ------------------------------------------------------------
+#  撤离点
+# ------------------------------------------------------------
+func show_extract() -> void:
+	_begin()
+
+	var starts_new_stage: bool = m.fight_index >= m.stage_fights.size()
+	var next_hint := "继续 → 阶段 %d" % (m.stage_index + 2) if starts_new_stage else "继续 → 下一场"
+
+	_title("撤 离 点", 32, UiTheme.C_GOLD)
+	_sub("你打过了%s。\n现在桌上有 %d 金币（银行已有 %d）—— 带着它走，还是继续押下去？" % [
+		"小 Boss" if GameData.slot_kind(m.fight_index - 1) == "miniboss" else "大 Boss",
+		m.run_loot,
+		Profile.bank,
+	], 17, Color(0.78, 0.78, 0.82))
+
+	_sub(extract_note(), 15, Color(0.62, 0.66, 0.60))
+
+	if Profile.first_time("extract"):
+		_tip("离场 = 拿走桌上的钱。继续 = 再赌一个阶段，输了全没。")
+
+	var row := _row(16)
+
+	var leave := Button.new()
+	leave.text = "收手离场（带走 %d）" % m.run_loot
+	leave.custom_minimum_size = Vector2(230, 54)
+	leave.pressed.connect(m._do_extract)
+	row.add_child(leave)
+
+	var push := Button.new()
+	push.text = next_hint
+	push.custom_minimum_size = Vector2(190, 54)
+	push.pressed.connect(m._continue_run)
+	row.add_child(push)
+
+
+func extract_note() -> String:
+	var starts_new_stage: bool = m.fight_index >= m.stage_fights.size()
+	if not starts_new_stage:
+		return "继续：同一阶段的下半场，庄家不会变强。"
+	if m.used_augments.size() < GameData.MAX_AUGMENTS_PER_RUN:
+		return "继续：进入阶段 %d，先选一个海克斯（第 %d / %d 个）。" % [
+			m.stage_index + 2, m.used_augments.size() + 1, GameData.MAX_AUGMENTS_PER_RUN,
+		]
+	return "继续：进入阶段 %d —— 海克斯已经拿满 %d 个，往后只会越来越难。" % [
+		m.stage_index + 2, GameData.MAX_AUGMENTS_PER_RUN,
+	]
+
+
+# ------------------------------------------------------------
+#  离场结算
+# ------------------------------------------------------------
+func show_extract_summary(carried: int, cards_carried: int = 0) -> void:
+	_begin()
+	_title("你收手了", 32, UiTheme.C_GOLD)
+	var body := "带出 %d 金币，全部进了银行。" % carried
+	if cards_carried > 0:
+		body += "\n%d 张战利品卡已加入收藏。" % cards_carried
+	body += "\n本次入场费 -%d　｜　银行现有 %d" % [GameData.ENTRY_FEE, Profile.bank]
+	_sub(body, 16, Color(0.78, 0.78, 0.82))
+
+	if Profile.first_time("extract_done"):
+		_tip("这 %d 金币进了银行 —— 下次开局前能去「卡店」买卡。" % carried)
+
+	add_end_buttons("再进一次赌场")
+
+
+# ------------------------------------------------------------
+#  两个收尾按钮
+# ------------------------------------------------------------
+func add_end_buttons(retry_text: String) -> void:
+	var row := _row(16)
+
+	var retry := Button.new()
+	retry.text = retry_text
+	retry.custom_minimum_size = Vector2(190, 52)
+	retry.pressed.connect(m._restart)
+	row.add_child(retry)
+
+	var home := Button.new()
+	home.text = "回到主页"
+	home.custom_minimum_size = Vector2(190, 52)
+	home.pressed.connect(m._go_home)
+	row.add_child(home)

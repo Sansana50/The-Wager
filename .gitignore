@@ -1,0 +1,17 @@
+# Godot 4 的缓存目录：每次打开编辑器都会重写，不能进版本库
+.godot/
+
+# 导出产物
+build/
+export/
+*.exe
+*.pck
+*.zip
+
+# 开发时的临时截图（-- shot 系列会往 user:// 写，这里防手滑）
+_*.png
+
+# 系统垃圾
+Thumbs.db
+.DS_Store
+desktop.ini
