@@ -26,6 +26,7 @@ func _init() -> void:
 	_test_weighted_loot()
 	_test_deep_ladder()
 	_test_sell()
+	_test_deck_fill()
 	_test_pawn()
 
 	if fails == 0:
@@ -198,6 +199,46 @@ func _test_sell() -> void:
 	check(Profile.collection.size() == 1, "收藏少了一张")
 	check(Profile.bank == bank_before + 42, "钱进账 42（%d → %d）" % [bank_before, Profile.bank])
 	check(not Profile.sell_card(GameData.card_uid(keep)), "卡组里的牌卖不掉")
+
+
+# ------------------------------------------------------------
+#  自动补牌组：同名上限
+# ------------------------------------------------------------
+func _test_deck_fill() -> void:
+	print("== 自动补牌组也守「同名最多 3 张」==")
+	Profile.reset()
+	# 四张压注 + 三种别的卡：凑得出合法 9 张（3 压 + 3 护 + 3 洗码）
+	var many: Array = []
+	for i in 4:
+		many.append(GameData.make_card("press", 1, ""))
+	for i in 3:
+		many.append(GameData.make_card("guard", 1, ""))
+	for i in 3:
+		many.append(GameData.make_card("skim", 1, ""))
+	for i in 2:
+		many.append(GameData.make_card("point", 1, ""))
+	Profile.collection = many
+	Profile.active_deck = []
+	check(Profile.ensure_deck_ready(), "12 张收藏能自动凑出一副牌组")
+	var press_n := 0
+	for c in Profile.active_deck:
+		if GameData.card_id(c) == "press":
+			press_n += 1
+	check(Profile.active_deck.size() == 9, "凑满 9 张（%d）" % Profile.active_deck.size())
+	check(press_n == Profile.MAX_SAME_CARD,
+		"第 4 张压注被挡住了（实际 %d 张）" % press_n)
+
+	# 极端情况：收藏只有两种卡（5 + 4），怎么拼都违规 —— 那就退让，但必须能开局
+	Profile.reset()
+	var tight: Array = []
+	for i in 5:
+		tight.append(GameData.make_card("press", 1, ""))
+	for i in 4:
+		tight.append(GameData.make_card("guard", 1, ""))
+	Profile.collection = tight
+	Profile.active_deck = []
+	check(Profile.ensure_deck_ready(), "凑不出合法牌组时也要能开局")
+	check(Profile.active_deck.size() == 9, "还是凑满 9 张（%d）" % Profile.active_deck.size())
 
 
 # ------------------------------------------------------------

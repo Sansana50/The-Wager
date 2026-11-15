@@ -55,12 +55,41 @@ static func ensure_ready() -> void:
 
 
 # 牌组够不够 9 张；不够就从收藏里凑（够 9 张时返回 true）
+#
+# 自动凑牌组也要守「同名最多 3 张」—— 以前是 collection.slice(0, 9)，
+# 收藏里只要有 4 张同名就会拼出一副违反规则的牌组（战利品现在更容易给同名卡了）。
+# 但守规则凑不满 9 张时退让：宁可超一张，也不能让玩家开不了局。
 static func ensure_deck_ready() -> bool:
 	if active_deck.size() == MAX_DECK:
 		return true
 	if collection.size() < MAX_DECK:
 		return false
-	active_deck = collection.slice(0, MAX_DECK).duplicate()
+
+	var same := {}
+	var out: Array = []
+	for c in collection:
+		var cid := GameData.card_id(c)
+		if int(same.get(cid, 0)) >= MAX_SAME_CARD:
+			continue
+		same[cid] = int(same.get(cid, 0)) + 1
+		out.append(c)
+		if out.size() == MAX_DECK:
+			break
+
+	if out.size() < MAX_DECK:
+		var used := {}
+		for c in out:
+			used[int(GameData.card_uid(c))] = true
+		for c in collection:
+			if out.size() >= MAX_DECK:
+				break
+			var uid := int(GameData.card_uid(c))
+			if used.has(uid):
+				continue
+			used[uid] = true
+			out.append(c)
+
+	active_deck = out
 	return true
 
 
