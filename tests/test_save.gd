@@ -1,0 +1,101 @@
+extends SceneTree
+
+# 无痕存档的自检：写盘 → 清内存 → 读回，银行 / 收藏 / 卡组 / 当铺 / 提示都要原样回来。
+#   godot --headless --path . --script res://tests/test_save.gd
+#
+# 会真的写 user://profile.json，跑完把玩家原来那份还原。
+
+const Profile = preload("res://scripts/profile.gd")
+const GameData = preload("res://scripts/game_data.gd")
+
+var fails := 0
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  ok    ", msg)
+	else:
+		print("  FAIL  ", msg)
+		fails += 1
+
+
+func _init() -> void:
+	Profile.persist = true   # 这个测试就是要读写盘
+
+	var backup := PackedByteArray()
+	var had_file := FileAccess.file_exists(Profile.SAVE_PATH)
+	if had_file:
+		backup = FileAccess.get_file_as_bytes(Profile.SAVE_PATH)
+
+	print("== 没有存档时不炸 ==")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
+	Profile.reset()
+	Profile.load_now()
+	check(Profile.bank == Profile.STARTING_BANK, "读一个不存在的存档：保持默认银行 %d" % Profile.bank)
+
+	print("== 写盘 → 清内存 → 读回 ==")
+	Profile.reset()
+	Profile.bank = 1234
+	var a := GameData.make_card("press", 2, "lone")
+	var b := GameData.make_card("guard", 3, "")
+	var c := GameData.make_card("skim", 1, "relay")
+	Profile.collection = [a, b, c]
+	Profile.active_deck = [GameData.normalize(a), GameData.normalize(b)]
+	Profile.pawn = [GameData.make_card("moat", 1, "harden")]
+	Profile.pawn_locked = true
+	Profile.seen_tips = {"bankrupt": true, "extract": true}
+	var uid_a := GameData.card_uid(a)
+	var uid_pawn := GameData.card_uid(Profile.pawn[0])
+	Profile.save_now()
+	check(FileAccess.file_exists(Profile.SAVE_PATH), "文件写出来了")
+
+	# 清空内存，模拟「关掉游戏再打开」
+	Profile.bank = 0
+	Profile.collection = []
+	Profile.active_deck = []
+	Profile.pawn = []
+	Profile.pawn_locked = false
+	Profile.seen_tips = {}
+
+	Profile.load_now()
+	check(Profile.bank == 1234, "银行读回来 %d" % Profile.bank)
+	check(Profile.collection.size() == 3, "收藏 3 张（%d）" % Profile.collection.size())
+	check(Profile.active_deck.size() == 2, "卡组 2 张（%d）" % Profile.active_deck.size())
+	check(Profile.pawn.size() == 1 and Profile.pawn_locked, "当铺 1 张，且仍是锁着的")
+	check(Profile.seen_tips.has("bankrupt") and Profile.seen_tips.has("extract"), "看过的提示记着")
+	check(GameData.card_uid(Profile.collection[0]) == uid_a, "卡的 uid 原样保留")
+	check(GameData.card_lv(Profile.collection[0]) == 2, "等级保留（Lv%d）" % GameData.card_lv(Profile.collection[0]))
+	check(GameData.card_affix(Profile.collection[0]) == "lone", "词条保留（%s）" % GameData.card_affix(Profile.collection[0]))
+	check(GameData.card_id(Profile.collection[1]) == "guard" and GameData.card_lv(Profile.collection[1]) == 3,
+		"第二张是 guard Lv3")
+	check(GameData.card_uid(Profile.pawn[0]) == uid_pawn, "当铺里的 uid 也保留")
+
+	print("== uid 不会和读回来的撞车 ==")
+	var fresh := GameData.make_card("press", 1, "")
+	check(GameData.card_uid(fresh) > uid_a, "新卡的 uid 比存档里的大（%d > %d）" % [
+		GameData.card_uid(fresh), uid_a])
+
+	print("== 任何一次改动都会立刻落盘 ==")
+	Profile.reset()
+	Profile.bank = 500
+	Profile.save_now()
+	Profile.add_to_collection([GameData.make_card("press", 1, "")])
+	var f := FileAccess.open(Profile.SAVE_PATH, FileAccess.READ)
+	var raw := f.get_as_text()
+	f.close()
+	check("\"collection\"" in raw and "press" in raw, "add_to_collection 立刻写进了文件")
+
+	# ---- 还原玩家真实的存档 ----
+	if had_file:
+		var out := FileAccess.open(Profile.SAVE_PATH, FileAccess.WRITE)
+		if out != null:
+			out.store_buffer(backup)
+			out.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
+
+	if fails == 0:
+		print("\nALL PASS")
+	else:
+		print("\n%d FAILED" % fails)
+	quit(1 if fails > 0 else 0)

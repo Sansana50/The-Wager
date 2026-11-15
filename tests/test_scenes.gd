@@ -6,6 +6,9 @@ extends SceneTree
 # 但没有任何测试加载过 menu.tscn —— 启动游戏是一片灰屏。
 # 一个场景只要没被人实例化过，它就可能一直是坏的。
 
+const GameData = preload("res://scripts/game_data.gd")
+const Profile = preload("res://scripts/profile.gd")
+
 const SCENES := [
 	"res://menu.tscn",
 	"res://main.tscn",
@@ -33,6 +36,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# 实例化场景会触发 ensure_loaded / save_now —— 关掉持久化，别碰玩家真实存档
+	Profile.disable_persistence()
 	print("== 每个场景都能加载 + 实例化 ==")
 	for path in SCENES:
 		var packed: PackedScene = load(path)
@@ -51,6 +56,28 @@ func _run() -> void:
 			path, node.get_child_count()])
 		node.queue_free()
 		await process_frame
+
+	print("== 主页右下角的小齿轮能点 ==")
+	var menu_node: Node = (load("res://menu.tscn") as PackedScene).instantiate()
+	root.add_child(menu_node)
+	await process_frame
+	await process_frame
+	var gear: Button = null
+	for child in menu_node.get_children():
+		if child is Button and str(child.text) == "⚙":
+			gear = child
+	check(gear != null, "主页有设置齿轮")
+	if gear != null:
+		# 齿轮必须是最后一个子节点（画在最上层），否则会被后面加的全屏容器挡住
+		check(menu_node.get_child(menu_node.get_child_count() - 1) == gear,
+			"齿轮是最后一个子节点（在最上层）")
+		var blocker := false
+		for child in menu_node.get_children():
+			if child is CenterContainer and child.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+				blocker = true
+		check(not blocker, "满屏的 CenterContainer 不吃鼠标事件")
+	menu_node.queue_free()
+	await process_frame
 
 	print("== 场景之间的跳转目标都存在 ==")
 	for path in SCENES:

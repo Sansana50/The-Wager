@@ -11,6 +11,7 @@ func _ready() -> void:
 	UiTheme.add_background(self)
 	Settings.ensure_loaded()
 	Settings.apply_display()
+	Profile.enable_persistence()
 	Profile.mode = Settings.default_mode
 	_build()
 	if "shot" in OS.get_cmdline_user_args():
@@ -26,23 +27,11 @@ func _capture() -> void:
 
 
 func _build() -> void:
-	# ---- 右上角的小齿轮 ----
-	var gear := Button.new()
-	gear.text = "⚙"
-	gear.tooltip_text = "设置"
-	gear.add_theme_font_size_override("font_size", 22)
-	gear.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	gear.offset_left = -70.0
-	gear.offset_top = 18.0
-	gear.offset_right = -18.0
-	gear.offset_bottom = 62.0
-	gear.size_flags_horizontal = Control.SIZE_SHRINK_END
-	gear.pressed.connect(_open_settings)
-	add_child(gear)
-
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 这层只是排版用的，不该吃掉鼠标事件 —— 否则盖在上面的小齿轮就点不动了
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 16)
@@ -119,6 +108,19 @@ func _build() -> void:
 	var quit_btn := _make_button("退 出", 280, 44)
 	quit_btn.pressed.connect(_quit_game)
 	vb.add_child(quit_btn)
+
+	# ---- 右上角的小齿轮（最后加，保证在最上层）----
+	var gear := Button.new()
+	gear.text = "⚙"
+	gear.tooltip_text = "设置"
+	gear.add_theme_font_size_override("font_size", 22)
+	gear.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	gear.offset_left = -70.0
+	gear.offset_top = 18.0
+	gear.offset_right = -18.0
+	gear.offset_bottom = 62.0
+	gear.pressed.connect(_open_settings)
+	add_child(gear)
 
 
 func _make_button(text: String, w: int, h: int) -> Button:

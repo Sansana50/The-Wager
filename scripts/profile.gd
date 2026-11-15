@@ -107,6 +107,7 @@ static func deck_ready() -> bool:
 static func add_to_collection(cards: Array) -> void:
 	for c in cards:
 		collection.append(GameData.normalize(c))
+	save_now()
 
 
 static func in_active_deck(card) -> bool:
@@ -164,6 +165,7 @@ static func buy_from_shop(index: int) -> bool:
 	bank -= price
 	collection.append(card)
 	shop_stock.remove_at(index)
+	save_now()
 	return true
 
 
@@ -203,6 +205,7 @@ static func upgrade_card(uid: int) -> bool:
 	for c in active_deck:
 		if GameData.card_uid(c) == uid:
 			c["lv"] = new_lv
+	save_now()
 	return true
 
 
@@ -233,6 +236,7 @@ static func sell_card(uid: int) -> bool:
 			return false
 		bank += sell_price(c)
 		collection.remove_at(i)
+		save_now()
 		return true
 	return false
 
@@ -260,6 +264,106 @@ static func free_upgrade_random(deck: Array) -> Dictionary:
 		if GameData.card_uid(c) == GameData.card_uid(target):
 			c["lv"] = new_lv
 	return target
+
+
+# ---------------- 无痕存档 ----------------
+#
+#  没有「保存」按钮，也没有存档栏位：任何一次钱的变动、卡的变动都会立刻落盘。
+#  存在 user://profile.json（和设置分开，设置那份是 user://settings.cfg）。
+#  只存「局外数据」：银行 / 收藏 / 卡组 / 当铺 / 看过的提示。
+#  难度档位不在这里 —— 它归设置（Settings.default_mode），只留一处真相。
+
+const SAVE_PATH := "user://profile.json"
+
+static var _loaded := false
+# 默认**不**读写磁盘：只有游戏入口（主页 / 战斗）会把它打开。
+# 这样测试和单独打开的界面（截图用）不会污染玩家真实存档。
+static var persist := false
+# 一旦被测试锁死，场景里的 enable_persistence() 就不再生效
+static var _persist_locked := false
+
+
+static func disable_persistence() -> void:
+	persist = false
+	_loaded = true
+	_persist_locked = true
+
+
+static func enable_persistence() -> void:
+	if _persist_locked:
+		return
+	persist = true
+	ensure_loaded()
+
+
+static func ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	load_now()
+
+
+static func save_now() -> void:
+	if not persist:
+		return
+	var data := {
+		"v": 1,
+		"bank": bank,
+		"collection": collection,
+		"active_deck": active_deck,
+		"pawn": pawn,
+		"pawn_locked": pawn_locked,
+		"seen_tips": seen_tips,
+		"uid": GameData.peek_uid(),
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+
+static func load_now() -> void:
+	if not persist:
+		return
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var raw := f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var d: Dictionary = parsed
+	bank = int(d.get("bank", STARTING_BANK))
+	collection = _cards_from(d.get("collection", []))
+	active_deck = _cards_from(d.get("active_deck", []))
+	pawn = _cards_from(d.get("pawn", []))
+	pawn_locked = bool(d.get("pawn_locked", false))
+	var tips: Variant = d.get("seen_tips", {})
+	seen_tips = tips if typeof(tips) == TYPE_DICTIONARY else {}
+	GameData.raise_uid(int(d.get("uid", 0)))
+
+
+# JSON 里是普通字典；uid 要原样保留（卡组和收藏靠它对应）
+static func _cards_from(raw: Variant) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = item
+		var card := GameData.make_card(
+			str(d.get("id", "")), int(d.get("lv", 1)), str(d.get("affix", "")))
+		var uid := int(d.get("uid", 0))
+		if uid > 0:
+			card["uid"] = uid
+			GameData.raise_uid(uid)
+		out.append(card)
+	return out
 
 
 # ---------------- 当铺 ----------------
@@ -292,6 +396,7 @@ static func pawn_active_deck() -> void:
 	active_deck = []
 	shop_stock = []
 	shop_ready = false
+	save_now()
 
 
 # 开新一局时解锁：上一局掉的牌可以赎了
@@ -314,6 +419,7 @@ static func redeem_from_pawn(index: int) -> bool:
 	bank -= pawn_price(card)
 	collection.append(card)
 	pawn.remove_at(index)
+	save_now()
 	return true
 
 
@@ -418,5 +524,6 @@ static func fuse(id: String, lv: int) -> Dictionary:
 	# 产物：高一级，没有词条，全新 uid
 	var fused := GameData.make_card(id, lv + 1, "")
 	collection.append(fused)
+	save_now()
 	return fused
 

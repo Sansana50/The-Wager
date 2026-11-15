@@ -349,6 +349,7 @@ func _add_card(index: int) -> void:
 		return
 
 	Profile.active_deck.append(GameData.normalize(card))
+	Profile.save_now()
 	_refresh()
 
 
@@ -356,6 +357,7 @@ func _remove_at(index: int) -> void:
 	if index < 0 or index >= Profile.active_deck.size():
 		return
 	Profile.active_deck.remove_at(index)
+	Profile.save_now()
 	_refresh()
 
 

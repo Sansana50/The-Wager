@@ -21,7 +21,7 @@
 ## 一局的结构（搜打撤 v2 · 无尽）
 
 ```
-银行（局外，仅内存，新玩家 500）
+银行（局外，无痕存档：user://profile.json，新玩家 500）
   │  选桌：新手场 免费 / 普通场 100 / 困难场 233（本金始终 100）
   ▼
 阶段 1:  普通 · 普通 · 小Boss ·◆撤离点①  普通 · 普通 · 大Boss ·◆撤离点②
@@ -64,8 +64,9 @@
 
 **每阶段从 15 个敌人里按 tier 随机抽**。每个 tier 的池子都有 ≥3 个，所以一阶段内不会重复出场。
 
-> 注意：银行目前只存在内存里（`profile.gd` 的 static var），关掉游戏就没了。
-> 收藏和银行只活在内存里，关掉游戏就没了 —— 存档还没做。
+> **存档是无痕的**：没有「保存」按钮、没有存档栏位。银行、收藏、卡组、当铺
+> 任何一次变动都会立刻写进 `user://profile.json`；设置写进 `user://settings.cfg`。
+> 关掉游戏再打开，接着上次继续。
 
 ---
 
@@ -148,7 +149,11 @@
   - 加强过的三个：**金库**（多给「前 2 次押注成功率 +10%」，否则在筹码流牌组上是负收益）、
     **抽水机**（多给「第一张牌不花筹码」，因为瓶颈是筹码不是手牌）、
     **转行类**（产物沿用牌组平均等级 —— 以前会把 Lv3 牌组静默打回 Lv1）
-- **搜打撤循环**：无尽阶段 + 撤离点（离场 / 继续）+ 银行存款（仅内存，新手 500）
+- **搜打撤循环**：无尽阶段 + 撤离点（离场 / 继续）+ 银行存款（无痕存档，新手 500）
+- **无痕存档**：银行 / 收藏 / 卡组 / 当铺 / 看过的提示，任何一次变动立刻落盘
+  - 没有保存按钮、没有栏位；存 `user://profile.json`（设置单独存 `user://settings.cfg`）
+  - 卡的 `uid` 一起存，所以「哪张卡在卡组里」不会丢
+  - **局内右上角也有齿轮**：从局内进设置 = 放弃本局（会先弹确认），按撤离失败结算
 - **卡组编辑 + 卡店**：都能用了
 - **图鉴**：查卡牌、海克斯、**词条**、敌人、**名词解释**（5 个页签）
   - 卡牌页：每张卡只出现一次，显示 **Lv1 卡面**；点开看放大卡面
@@ -223,6 +228,7 @@ godot-m0/
 │   ├── test_rewards.gd     # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 │   ├── test_scenes.gd      # 8 个场景全部加载 + 实例化（防「启动灰屏」）
 │   ├── test_settings.gd    # 设置：默认值 / 落盘 / 读回 / 非法值兜底
+│   ├── test_save.gd        # 无痕存档：写盘 → 清内存 → 读回，uid 不撞车
 │   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 赌场搜打撤_v1.md
@@ -276,7 +282,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 十七个测试
+## 十八个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -296,6 +302,7 @@ godot --headless --path . --script res://tests/test_modes.gd        # 三档：�
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 godot --headless --path . --script res://tests/test_scenes.gd       # 8 个场景全部实例化一遍（防「灰屏启动」）
 godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
+godot --headless --path . --script res://tests/test_save.gd         # 无痕存档：写盘 → 清内存 → 读回
 ```
 
 ---
@@ -326,6 +333,7 @@ godot --path . res://main.tscn     -- shotover      # 破产结算
 godot --path . res://main.tscn     -- shotinst      # 带等级/词条的卡面
 godot --path . res://main.tscn     -- shotloot      # 战利品三选一
 godot --path . res://main.tscn     -- shotdice      # 骰子判定（两个十面骰落定）
+godot --path . res://main.tscn     -- shotabandon   # 局内齿轮 → 放弃本局确认
 godot --path . res://main.tscn     -- shotpreview   # 悬停预览
 godot --path . res://main.tscn     -- shotplay      # 出牌飞行（半路）
 godot --path . res://main.tscn     -- shotcash      # 收手结算（倍率→伤害）

@@ -119,6 +119,15 @@ static func next_uid() -> int:
 	return _uid_seq
 
 
+# 存档用：当前发到几号了 / 读档后把计数抬到安全线以上，避免 uid 撞车
+static func peek_uid() -> int:
+	return _uid_seq
+
+
+static func raise_uid(floor_uid: int) -> void:
+	_uid_seq = maxi(_uid_seq, floor_uid)
+
+
 static func make_card(id: String, lv: int = 1, affix: String = "") -> Dictionary:
 	return {
 		"id": id,

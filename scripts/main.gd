@@ -101,6 +101,7 @@ var overlay_box: VBoxContainer
 
 func _ready() -> void:
 	Settings.ensure_loaded()
+	Profile.enable_persistence()
 	cards = CardView.new(self)
 	overlays = Overlays.new(self)
 	juice = Juice.new()
@@ -110,7 +111,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
 		_capture_and_quit()
 
 
@@ -180,6 +181,13 @@ func _capture_and_quit() -> void:
 		overlays.show_extract()
 		_continue_run()
 		_shot_delay = 0.35
+	elif "shotabandon" in args:
+		# 局内点齿轮 → 放弃本局的确认框
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		run_loot = 145
+		_confirm_abandon()
 	elif "shotdice" in args:
 		# 骰子落定那一刻
 		if starter_choices.size() > 0:
@@ -314,6 +322,15 @@ func _build_ui() -> void:
 	loot_label.add_theme_color_override("font_color", Color("#8FE3B0"))
 	loot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top_row.add_child(loot_label)
+
+	# 局内也能进设置（全局入口）。从这儿离开 = 放弃本局，会先弹确认。
+	var gear := Button.new()
+	gear.text = "⚙"
+	gear.tooltip_text = "设置（离开本局）"
+	gear.custom_minimum_size = Vector2(44, 34)
+	gear.add_theme_font_size_override("font_size", 20)
+	gear.pressed.connect(_confirm_abandon)
+	top_row.add_child(gear)
 
 	augment_label = Label.new()
 	augment_label.add_theme_font_size_override("font_size", 14)
@@ -586,6 +603,7 @@ func _on_mode_picked(id: String) -> void:
 # 银行不够时把剩下的花光也算你入场了 —— 欠的不追，你永远能再开一局。
 func _pay_entry_fee() -> int:
 	Profile.bank = maxi(0, Profile.bank - GameData.mode_fee(Profile.mode))
+	Profile.save_now()
 	return GameData.RUN_HP
 
 
@@ -634,6 +652,74 @@ func _start_battle() -> void:
 	_log_buffer.clear()
 	combat.setup(run_deck, entry_stake, stage_fights[fight_index], run_augments, stage_index)
 	_refresh_ui()
+
+
+# ------------------------------------------------------------
+#  放弃本局（从局内进设置 = 撤离失败）
+# ------------------------------------------------------------
+func _confirm_abandon() -> void:
+	if overlay == null or overlays == null:
+		return
+	input_locked = true
+	overlay.visible = true
+	_set_overlay_solid(true)
+	overlays.clear()
+	var box := overlay_box
+
+	var title := Label.new()
+	title.text = "离 开 本 局？"
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", C_GOLD)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+
+	var body := Label.new()
+	body.text = "这等于撤离失败：桌子上的 %d 金币和 %d 张战利品全部作废。\n%s" % [
+		run_loot, run_loot_cards.size(),
+		"通关记录和牌组都不受影响 —— 新手场不丢牌组。"
+			if not GameData.mode_loses_deck(Profile.mode) or run_augments.has("policy")
+			else "带进来的这副牌组会进当铺，下一局起可以赎回来。",
+	]
+	body.add_theme_font_size_override("font_size", 16)
+	body.add_theme_color_override("font_color", Color(0.78, 0.78, 0.82))
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(body)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	box.add_child(row)
+
+	var stay := Button.new()
+	stay.text = "继续赌"
+	stay.custom_minimum_size = Vector2(170, 50)
+	stay.pressed.connect(_cancel_abandon)
+	row.add_child(stay)
+
+	var leave := Button.new()
+	leave.text = "离开本局"
+	leave.custom_minimum_size = Vector2(170, 50)
+	leave.add_theme_stylebox_override("normal", _make_box(Color("#3A1E18"), Color("#8C3A2A"), 10, 2))
+	leave.pressed.connect(_do_abandon)
+	row.add_child(leave)
+
+
+func _cancel_abandon() -> void:
+	overlay.visible = false
+	_set_overlay_solid(false)
+	overlays.clear()
+	input_locked = false
+
+
+func _do_abandon() -> void:
+	# 撤离失败：桌上的钱和战利品作废，牌组按档位规则处理（保单可以豁免）
+	run_loot = 0
+	run_loot_cards = []
+	run_deck = []
+	if GameData.mode_loses_deck(Profile.mode) and not run_augments.has("policy"):
+		Profile.pawn_active_deck()
+	Profile.save_now()
+	get_tree().change_scene_to_file("res://settings.tscn")
 
 
 # 这个位置打赢能拿多少金币（含难度档位的金币倍率 + 加码的复利）
@@ -696,6 +782,7 @@ func _on_combat_lost() -> void:
 		else:
 			# 不是删除：牌组进当铺，下一局起可以按身价的 60% 赎回来
 			Profile.pawn_active_deck()
+	Profile.save_now()
 	overlays.show_game_over()
 
 
@@ -1462,6 +1549,7 @@ func _do_extract() -> void:
 	var cards_carried := run_loot_cards.size()
 	run_loot = 0
 	run_loot_cards = []
+	Profile.save_now()
 	overlays.show_extract_summary(earned, cards_carried, forged)
 
 

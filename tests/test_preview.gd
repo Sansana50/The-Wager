@@ -9,6 +9,7 @@ extends SceneTree
 #   godot --headless --path . --script res://tests/test_preview.gd
 
 const GameData = preload("res://scripts/game_data.gd")
+const Profile = preload("res://scripts/profile.gd")
 
 var fails := 0
 var main = null
@@ -38,6 +39,7 @@ func card_center(i: int) -> Vector2:
 
 
 func _init() -> void:
+	Profile.disable_persistence()
 	var scene: PackedScene = load("res://main.tscn")
 	main = scene.instantiate()
 	root.add_child(main)
