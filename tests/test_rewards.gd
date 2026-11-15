@@ -105,17 +105,25 @@ func _test_weighted_loot() -> void:
 		"压类牌组更容易抽到压类卡（%.1f%% → %.1f%%）" % [r_empty * 100.0, r_press * 100.0])
 	check(r_press > 0.40, "加权后压类出现率超过 40%%（实际 %.1f%%）" % (r_press * 100.0))
 
-	print("== 同名满 3 张的卡不进池 ==")
+	print("== 同名已满 3 张的卡照样进池（它是合成素材）==")
+	# 曾经的错误实现把这种卡剔出池子。3 张只是「卡组里最多放几张」，
+	# 同名卡恰恰是合成素材，而且通常正是你最核心的那张牌。
 	var three: Array = []
 	for i in 3:
 		three.append(GameData.make_card("press", 1, ""))
 	for i in 6:
 		three.append(GameData.make_card("guard", 1, ""))
 	var got_press := 0
+	var got_any_press_tag := 0
 	for i in 600:
-		if GameData.card_id(GameData.roll_loot_card(false, NORMAL, three, 0)) == "press":
+		var card := GameData.roll_loot_card(false, NORMAL, three, 0)
+		if GameData.card_id(card) == "press":
 			got_press += 1
-	check(got_press == 0, "press 已经 3 张，600 次里一次都没抽到（实际 %d）" % got_press)
+		if GameData.card_tags(card).has("压"):
+			got_any_press_tag += 1
+	print("    压注（已满 3 张）出现 %d/600，压类合计 %d/600" % [got_press, got_any_press_tag])
+	check(got_press > 5, "press 已经 3 张，仍然抽得到（%d/600）" % got_press)
+	check(got_any_press_tag > 60, "压类没有被剔薄（%d/600）" % got_any_press_tag)
 
 
 func _is_press(card) -> bool:

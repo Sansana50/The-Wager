@@ -531,9 +531,13 @@ static func _roll_card_id() -> String:
 #  问题：36 张卡等概率抽，你流派的只占 25%，三选一里平均只有 0.75 张契合，
 #        42% 的三选一三张全废 —— 构筑退化成「凑合」。
 #  做法：按这一局牌组的流派构成给权重。你 6 压 3 守，「压」类卡的权重就是 4 倍。
-#        同名已经 3 张的卡直接不进池（抽到也用不了）。
+#
+#  曾经在这里写过一条「同名已满 3 张的卡不进池」，是错的，已经删掉：
+#    3 张是「卡组里最多放几张」，不是「这个名字没用了」。
+#    同名卡恰恰是合成素材（3 张同名同级 → 1 张高一级），
+#    而已经满 3 张的通常正是你最核心的那张牌 —— 剔掉它等于屏蔽玩家最想要的素材，
+#    还会把加权池里的主流派削薄。卡组 9 格放不下，不代表收藏里用不上。
 const LOOT_TAG_WEIGHT := 3.0
-const LOOT_MAX_SAME := 3
 
 
 static func _deck_tag_counts(deck: Array) -> Dictionary:
@@ -544,28 +548,17 @@ static func _deck_tag_counts(deck: Array) -> Dictionary:
 	return counts
 
 
-static func _deck_same_counts(deck: Array) -> Dictionary:
-	var counts := {}
-	for c in deck:
-		var cid := card_id(c)
-		counts[cid] = int(counts.get(cid, 0)) + 1
-	return counts
-
-
 # 按牌组流派加权抽一个卡名
 static func _roll_loot_id(deck: Array) -> String:
 	if deck.is_empty():
 		return _roll_card_id()
 	var tags := _deck_tag_counts(deck)
-	var same := _deck_same_counts(deck)
 	var total := maxf(1.0, float(deck.size()))
 
 	var pool: Array = []
 	var weights: Array = []
 	for raw in CARDS.keys():
 		var id := str(raw)
-		if int(same.get(id, 0)) >= LOOT_MAX_SAME:
-			continue
 		var best := 0.0
 		for t in card_tags(id):
 			best = maxf(best, float(tags.get(t, 0)) / total)
