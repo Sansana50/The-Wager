@@ -521,10 +521,14 @@ static func roll_affix(card_id: String) -> String:
 	return str(pool[randi() % pool.size()])
 
 
+static func _roll_card_id() -> String:
+	var ids: Array = CARDS.keys()
+	return str(ids[randi() % ids.size()])
+
+
 # 抽一张战利品卡。force_affix = true 时一定带词条（大 Boss 用）
 static func roll_loot_card(force_affix: bool = false) -> Dictionary:
-	var ids: Array = CARDS.keys()
-	var id := str(ids[randi() % ids.size()])
+	var id := _roll_card_id()
 	var lv := 2 if randf() < LOOT_LV2_CHANCE else 1
 	var affix := ""
 	if force_affix or randf() < LOOT_AFFIX_CHANCE:
@@ -547,6 +551,18 @@ const PRICE_AFFIX_MULT := 1.45
 const SHOP_SLOTS := 3
 const SHOP_REFRESH_COST := 30
 
+# 卡店只卖「裸卡」：词条必须靠打 Boss 的战利品拿，不能花钱买。
+# 词条是构筑里的惊喜，一旦能直接买，它就变成商品，
+# 还要靠一个 ×1.45 的系数去解释它为什么贵 —— 玩家没法用它做决策。
+#
+# Lv2 刷出率 25%（战利品是 35%）：
+#   三格货架里「至少一张 Lv2」= 58%，「两张」= 16%，「三张全 Lv2」= 2%。
+#   大部分时候货架是「一张大的 + 两张小的」，正好给一个「升级 vs 换流派」的选择。
+#   拉到 35% 的话 73% 的货架都有 Lv2，小卡变陪衬，三格全大卡又买不起。
+# 依据：同一套起手牌组全拉成 Lv2，撤离点①胜率 36% → 57%（全 Lv3 70%），
+#   所以 Lv2 是这个货架上唯一「大件」，它的出现率就是这个货架的节奏。
+const SHOP_LV2_CHANCE := 0.25
+
 
 static func card_price(card) -> int:
 	var base := float(TIER_PRICE[card_tier(card)])
@@ -561,10 +577,16 @@ static func card_price(card) -> int:
 	return int(round(base))
 
 
+# 货架上的一张：只出 Lv1 / Lv2，永远不带词条
+static func roll_shop_card() -> Dictionary:
+	var lv := 2 if randf() < SHOP_LV2_CHANCE else 1
+	return make_card(_roll_card_id(), lv, "")
+
+
 static func roll_shop_stock(count: int = SHOP_SLOTS) -> Array:
 	var out: Array = []
 	for i in count:
-		out.append(roll_loot_card(randf() < 0.5))
+		out.append(roll_shop_card())
 	return out
 
 

@@ -108,6 +108,44 @@ func _init() -> void:
 	check(absf(r1 - r2) < 0.05 and absf(r2 - r3) < 0.05,
 		"词条加价在三个档位上一致（%.2f / %.2f / %.2f）" % [r1, r2, r3])
 
+	print("== 卡店货架：只卖裸卡 ==")
+	# 词条只能靠打 Boss 掉落，卡店买不到
+	var shelves := 800
+	var samples := 0
+	var with_affix := 0
+	var lv2 := 0
+	var bad_size := 0
+	for s in shelves:
+		var stock := GameData.roll_shop_stock(GameData.SHOP_SLOTS)
+		if stock.size() != GameData.SHOP_SLOTS:
+			bad_size += 1
+		for card in stock:
+			samples += 1
+			if GameData.card_affix(card) != "":
+				with_affix += 1
+			if GameData.card_lv(card) == 2:
+				lv2 += 1
+	check(with_affix == 0, "%d 张货架卡里没有一张带词条（实际 %d）" % [samples, with_affix])
+	check(bad_size == 0, "货架永远是 %d 格（异常 %d 次）" % [GameData.SHOP_SLOTS, bad_size])
+	var rate := float(lv2) / float(samples)
+	check(absf(rate - GameData.SHOP_LV2_CHANCE) < 0.04,
+		"Lv2 出现率 %.1f%%（设定 %.0f%%）" % [rate * 100.0, GameData.SHOP_LV2_CHANCE * 100.0])
+
+	# 战利品是另一个方向：还会出词条，Lv2 也比卡店大方
+	var loot_affix := 0
+	var loot_lv2 := 0
+	for i in 2000:
+		var card := GameData.roll_loot_card()
+		if GameData.card_affix(card) != "":
+			loot_affix += 1
+		if GameData.card_lv(card) == 2:
+			loot_lv2 += 1
+	check(loot_affix > 400, "战利品仍然出词条（2000 张里 %d 张）" % loot_affix)
+	check(loot_lv2 > 500, "战利品仍然出 Lv2（2000 张里 %d 张）" % loot_lv2)
+	check(GameData.SHOP_LV2_CHANCE < GameData.LOOT_LV2_CHANCE,
+		"卡店比战利品更抠（%.0f%% < %.0f%%）" % [
+			GameData.SHOP_LV2_CHANCE * 100.0, GameData.LOOT_LV2_CHANCE * 100.0])
+
 	print("== 收藏 / 牌组规则 ==")
 	Profile.reset()
 	check(Profile.collection.is_empty(), "收藏初始为空")

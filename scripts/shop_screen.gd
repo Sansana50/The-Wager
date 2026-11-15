@@ -74,7 +74,7 @@ func _rebuild() -> void:
 	top.add_child(bank_label)
 
 	var sub := Label.new()
-	sub.text = "买到的卡直接进收藏。卖完的格子会空出来，刷新要 %d 金币。" % GameData.SHOP_REFRESH_COST
+	sub.text = "买到的卡直接进收藏。货架不卖词条卡 —— 词条只能靠打 Boss 掉。卖完的格子会空出来，刷新要 %d 金币。" % GameData.SHOP_REFRESH_COST
 	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	vb.add_child(sub)
