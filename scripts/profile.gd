@@ -25,6 +25,8 @@ static var active_deck: Array = []  # 下一局要用的 9 张
 static var shop_stock: Array = []   # 卡店货架
 static var shop_ready := false      # 只在第一次进店时进货，买完不会自动补
 static var seen_tips: Dictionary = {}  # 新手提示，只弹一次
+# 当前难度档位。每次开局都可以重选；不存在存档里，重启回默认「普通场」。
+static var mode: String = GameData.MODE_NORMAL
 
 
 # 第一次遇到某个提示时返回 true（并记为已看过）

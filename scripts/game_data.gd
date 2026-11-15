@@ -527,11 +527,14 @@ static func _roll_card_id() -> String:
 
 
 # 抽一张战利品卡。force_affix = true 时一定带词条（大 Boss 用）
-static func roll_loot_card(force_affix: bool = false) -> Dictionary:
+# 等级/词条概率由难度档位决定：新手场只给裸 Lv1，连大 Boss 的保底也不给。
+static func roll_loot_card(force_affix: bool = false, mode_id: String = MODE_NORMAL) -> Dictionary:
+	var prof := mode(mode_id)
 	var id := _roll_card_id()
-	var lv := 2 if randf() < LOOT_LV2_CHANCE else 1
+	var lv := 2 if randf() < float(prof["loot_lv2"]) else 1
+	var chance := float(prof["loot_affix"])
 	var affix := ""
-	if force_affix or randf() < LOOT_AFFIX_CHANCE:
+	if chance > 0.0 and (force_affix or randf() < chance):
 		affix = roll_affix(id)
 	return make_card(id, lv, affix)
 
@@ -865,7 +868,6 @@ const MAX_BET := 3
 const AUGMENT_AFTER_WINS := []
 
 # ---------------- 搜打撤：一次赌局 ----------------
-const ENTRY_FEE := 100      # 每次进赌场的入场费 —— 这 100 就是你的本金（= 血量上限）
 const STAGE_LENGTH := 6     # 一个阶段几场
 const BOSS_SLOTS := [2, 5]  # 0 基：第 3 场小 Boss、第 6 场大 Boss
 # ---------------- 掉落 = 敌人本金的百分之几 ----------------
@@ -876,12 +878,105 @@ const LOOT_RATIO_MINIBOSS := 0.60
 const LOOT_RATIO_BIGBOSS := 1.00
 
 # ---------------- 无尽阶段 ----------------
-# 每个阶段开始时选一个海克斯，一局最多 3 个。
+# 每个阶段开始时选一个海克斯。普通场一局 3 个，各档可以不同。
 const MAX_AUGMENTS_PER_RUN := 3
 # 阶段越深，庄家本金越高：阶段 1 不变，往后每阶段 +28%
 const STAGE_BANKROLL_GROWTH := 0.28
 # 每过几个阶段，庄家每回合多拿 1 个筹码
 const STAGE_CHIP_EVERY := 3
+
+# ---------------- 难度档位：新手场 / 普通场 / 困难场 ----------------
+#
+#  三档只改四件事：入场费、敌人强度（本金）、敌人组成（tier 表）、收益。
+#  真正的分界是「输了会不会丢牌组」：
+#    新手场 = 唯一的「白打一场」，用来试牌组，所以它的收益必须压到很低，
+#             否则它就是个零风险的提款机（82% 通过率 + 4 倍收益 = 无限钱）；
+#    普通 / 困难 = 输了连牌组一起没，赌注就是这副牌。
+#
+#  6 场的 tier 表（下标 2 = 小 Boss、5 = 大 Boss，这两个位置后面是撤离点）：
+#    新手 3×t1 + 3×t2        没有 t3
+#    普通 2×t1 + 3×t2 + 1×t3  现状，不动
+#    困难 1×t1 + 3×t2 + 2×t3  两个大 Boss
+#
+#  登记完之后实测（起手牌组、本金 100、每张押 3）：
+#    新手 撤离点① 94% / ② 82%　普通 74% / 36%　困难 50% / 13%
+#  困难的金币倍率给到 ×4 不是拍脑袋：通过率掉 2.8 倍，掉落只涨 15% 的话
+#  期望收益只有普通的 42%。要「对好牌组才赚」就必须掉 4 倍 —— 那时
+#  起手牌组仍是亏的（−116），换成 40% 通过率的牌组才转正（+25）。
+const ENTRY_FEE := 100      # 普通场入场费（新手 0 / 困难 233）
+const RUN_HP := 100         # 每局带进赌场的本金（= 血量上限），三档一样
+
+const MODE_ROOKIE := "rookie"
+const MODE_NORMAL := "normal"
+const MODE_HARD := "hard"
+const MODE_ORDER := ["rookie", "normal", "hard"]
+
+const MODES := {
+	"rookie": {
+		"name": "新手场",
+		"fee": 0,
+		"lose_deck": false,
+		"bankroll_mult": 0.6,
+		"gold_mult": 0.2,
+		"loot_lv2": 0.0,
+		"loot_affix": 0.0,
+		"augments": 2,
+		"tiers": [1, 1, 2, 1, 2, 2],
+		"desc": "输了只是这一局白打，牌组还在。\n敌人最软，钱和卡都很少 —— 用来这里试牌组。",
+	},
+	"normal": {
+		"name": "普通场",
+		"fee": ENTRY_FEE,
+		"lose_deck": true,
+		"bankroll_mult": 1.0,
+		"gold_mult": 1.0,
+		"loot_lv2": LOOT_LV2_CHANCE,
+		"loot_affix": LOOT_AFFIX_CHANCE,
+		"augments": MAX_AUGMENTS_PER_RUN,
+		"tiers": [1, 1, 2, 2, 2, 3],
+		"desc": "主战场。输了，带进来的这副牌组就留在庄家手里。\n打满一个阶段约 140 金。",
+	},
+	"hard": {
+		"name": "困难场",
+		"fee": 233,
+		"lose_deck": true,
+		"bankroll_mult": 1.15,
+		"gold_mult": 4.0,
+		"loot_lv2": 0.60,
+		"loot_affix": 0.60,
+		"augments": 4,
+		"tiers": [1, 2, 2, 3, 2, 3],
+		"desc": "两个大 Boss，打满了按 4 倍拿走。\n牌组不够硬，这 4 倍你一次也吃不到。",
+	},
+}
+
+
+static func mode(id: String = MODE_NORMAL) -> Dictionary:
+	if not MODES.has(id):
+		return MODES[MODE_NORMAL]
+	return MODES[id]
+
+
+static func mode_name(id: String = MODE_NORMAL) -> String:
+	return str(mode(id)["name"])
+
+
+static func mode_fee(id: String = MODE_NORMAL) -> int:
+	return int(mode(id)["fee"])
+
+
+static func mode_augments(id: String = MODE_NORMAL) -> int:
+	return int(mode(id)["augments"])
+
+
+static func mode_loses_deck(id: String = MODE_NORMAL) -> bool:
+	return bool(mode(id)["lose_deck"])
+
+
+# 这一档 6 场分别是什么 tier
+static func mode_tiers(id: String = MODE_NORMAL) -> Array:
+	return mode(id)["tiers"]
+
 
 # ---------------- 名词解释（图鉴用） ----------------
 const GLOSSARY := [
@@ -963,9 +1058,9 @@ static func loot_ratio(i: int) -> float:
 	return LOOT_RATIO_NORMAL
 
 
-# 打赢这个敌人能拿走多少金币
-static func loot_for_enemy(opp: Dictionary, slot: int) -> int:
-	return maxi(1, int(round(float(opp["bankroll"]) * loot_ratio(slot))))
+# 打赢这个敌人能拿走多少金币（gold_mult 来自难度档位）
+static func loot_for_enemy(opp: Dictionary, slot: int, gold_mult: float = 1.0) -> int:
+	return maxi(1, int(round(float(opp["bankroll"]) * loot_ratio(slot) * gold_mult)))
 
 
 # 给测试和"典型值"用：按槽位算基准掉落（敌人本金取该 tier 的平均）
@@ -974,11 +1069,14 @@ static func loot_for_slot(i: int) -> int:
 
 
 # 无尽阶段：同一个敌人，阶段越深越强
-static func scale_opponent(opp: Dictionary, stage_index: int) -> Dictionary:
+# bankroll_mult 是难度档位的敌人强度（新手 ×0.6 / 普通 ×1.0 / 困难 ×1.15）
+static func scale_opponent(opp: Dictionary, stage_index: int, bankroll_mult: float = 1.0) -> Dictionary:
 	var out := opp.duplicate(true)
+	if not is_equal_approx(bankroll_mult, 1.0):
+		out["bankroll"] = int(round(float(out["bankroll"]) * bankroll_mult))
 	if stage_index <= 0:
 		return out
-	out["bankroll"] = int(round(float(opp["bankroll"]) * (1.0 + STAGE_BANKROLL_GROWTH * float(stage_index))))
+	out["bankroll"] = int(round(float(opp["bankroll"]) * bankroll_mult * (1.0 + STAGE_BANKROLL_GROWTH * float(stage_index))))
 	var extra := stage_index / STAGE_CHIP_EVERY
 	if extra > 0:
 		out["extra_chips"] = extra
@@ -986,8 +1084,8 @@ static func scale_opponent(opp: Dictionary, stage_index: int) -> Dictionary:
 
 
 # 一个阶段 = 普通, 普通, 小Boss, 普通, 普通, 大Boss
-# tier 永远固定；难度靠 scale_opponent 按阶段叠，无尽也不会有天花板。
-static func pick_stage(stage_index: int = 0) -> Array:
+# tier 表由难度档位给；深度靠 scale_opponent 按阶段叠，无尽也不会有天花板。
+static func pick_stage(stage_index: int = 0, mode_id: String = MODE_NORMAL) -> Array:
 	var pools := {1: [], 2: [], 3: []}
 	for opp in OPPONENTS:
 		var t := int(opp["tier"])
@@ -996,21 +1094,19 @@ static func pick_stage(stage_index: int = 0) -> Array:
 	for t in pools:
 		pools[t].shuffle()
 
+	var mult := float(mode(mode_id)["bankroll_mult"])
 	var cursor := {1: 0, 2: 0, 3: 0}
 	var out: Array = []
-	for i in STAGE_LENGTH:
-		var tier := 1
-		var kind := slot_kind(i)
-		if kind == "bigboss":
-			tier = 3
-		elif kind == "miniboss" or i >= 3:
-			tier = 2
+	for raw_tier in mode_tiers(mode_id):
+		var tier: int = int(raw_tier)
+		if not pools.has(tier) or pools[tier].is_empty():
+			continue
 		var pool: Array = pools[tier]
 		if cursor[tier] >= pool.size():
 			pool.shuffle()
 			cursor[tier] = 0
-		out.append(scale_opponent(pool[cursor[tier]], stage_index))
-		cursor[tier] += 1
+		out.append(scale_opponent(pool[cursor[tier]], stage_index, mult))
+		cursor[tier] = int(cursor[tier]) + 1
 	return out
 
 

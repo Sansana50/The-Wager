@@ -12,6 +12,7 @@ var fails := 0
 var main = null
 
 const Profile = preload("res://scripts/profile.gd")
+const GameData = preload("res://scripts/game_data.gd")
 
 
 func check(cond: bool, msg: String) -> void:
@@ -27,6 +28,10 @@ func _init() -> void:
 	main = scene.instantiate()
 	root.add_child(main)
 	await self.process_frame
+	await self.process_frame
+
+	# 开局的第 1 屏是难度档位；进普通场（= 现状）才和以前的流程一样
+	main._on_mode_picked("normal")
 	await self.process_frame
 
 	if main.starter_choices.size() > 0:
@@ -75,6 +80,23 @@ func _init() -> void:
 	check(main.run_loot == 0, "桌上的钱清零")
 	check(main.overlay.visible, "离场后显示结算画面")
 	check(main.overlay_box.get_child_count() > 0, "结算画面有内容")
+
+	print("== 情形④：新手场输了不丢牌组，普通场会丢 ==")
+	var deck := GameData.normalize_deck(GameData.PLAYER_STARTING_DECK)
+
+	Profile.collection = deck.duplicate()
+	Profile.active_deck = deck.duplicate()
+	main._on_mode_picked("rookie")
+	main._on_combat_lost()
+	check(Profile.active_deck.size() == 9,
+		"新手场破产后牌组还在（%d 张）" % Profile.active_deck.size())
+	check(not GameData.mode_loses_deck(Profile.mode), "这时档位确实是新手场")
+
+	Profile.collection = deck.duplicate()
+	Profile.active_deck = deck.duplicate()
+	main._on_mode_picked("normal")
+	main._on_combat_lost()
+	check(Profile.active_deck.is_empty(), "普通场破产后牌组没了（这就是赌注）")
 
 	print("")
 	if fails == 0:

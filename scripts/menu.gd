@@ -50,7 +50,11 @@ func _build() -> void:
 	vb.add_child(gap)
 
 	var bank_label := Label.new()
-	bank_label.text = "银行 %d　｜　入场费 %d" % [Profile.bank, GameData.ENTRY_FEE]
+	bank_label.text = "银行 %d　｜　入场费：新手免费 / 普通 %d / 困难 %d" % [
+		Profile.bank,
+		GameData.mode_fee(GameData.MODE_NORMAL),
+		GameData.mode_fee(GameData.MODE_HARD),
+	]
 	bank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bank_label.add_theme_font_size_override("font_size", 16)
 	bank_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)

@@ -83,6 +83,96 @@ func _tip(text: String) -> void:
 
 
 # ------------------------------------------------------------
+#  难度档位选择（开局第一屏）
+# ------------------------------------------------------------
+func show_mode_select() -> void:
+	_begin()
+	_title("今 天 坐 哪 一 桌", 30, UiTheme.C_GOLD)
+	_sub("三张桌子的规则一样，赌注不一样。入场费是成本，本金永远是 %d。" % GameData.RUN_HP,
+		15, Color(0.75, 0.75, 0.8))
+
+	var row := _row(18)
+	for id in GameData.MODE_ORDER:
+		row.add_child(_make_mode_widget(str(id)))
+
+	if Profile.first_time("mode"):
+		_tip("新手场输了不丢牌组 —— 拿新牌组来这里是安全的。")
+
+
+func _make_mode_widget(id: String) -> Control:
+	var prof := GameData.mode(id)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(304, 300)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#16211D")
+	style.border_color = UiTheme.C_GOLD_DIM
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(16)
+	style.shadow_color = Color(0, 0, 0, 0.5)
+	style.shadow_size = 8
+	panel.add_theme_stylebox_override("panel", style)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vb)
+
+	var name_label := Label.new()
+	name_label.text = str(prof["name"])
+	name_label.add_theme_font_size_override("font_size", 23)
+	name_label.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(name_label)
+
+	var fee := int(prof["fee"])
+	var fee_label := Label.new()
+	fee_label.text = "入场费 免费" if fee == 0 else "入场费 %d 金币" % fee
+	fee_label.add_theme_font_size_override("font_size", 17)
+	fee_label.add_theme_color_override(
+		"font_color", Color("#8FE3B0") if fee == 0 else Color("#E0B453"))
+	fee_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(fee_label)
+
+	# 四条硬指标 —— 三档的差别全在这里，玩家不用猜
+	var tiers: Array = GameData.mode_tiers(id)
+	var facts: Array[String] = [
+		"输了：%s" % ("只丢战利品，牌组还在" if not GameData.mode_loses_deck(id) else "牌组一起没"),
+		"6 场：%d 小 / %d 中 / %d 大" % [
+			tiers.count(1), tiers.count(2), tiers.count(3)],
+		"金币：×%.1f" % float(prof["gold_mult"]),
+		"海克斯：%d 个" % int(prof["augments"]),
+	]
+	var facts_label := Label.new()
+	facts_label.text = "\n".join(facts)
+	facts_label.add_theme_font_size_override("font_size", 14)
+	facts_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	facts_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(facts_label)
+
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(fill)
+
+	var desc_label := Label.new()
+	desc_label.text = str(prof["desc"])
+	desc_label.add_theme_font_size_override("font_size", 13)
+	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.custom_minimum_size = Vector2(272, 0)
+	desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(desc_label)
+
+	panel.mouse_entered.connect(_on_deck_hover.bind(style, true))
+	panel.mouse_exited.connect(_on_deck_hover.bind(style, false))
+	panel.gui_input.connect(_on_widget_gui_input.bind(m._on_mode_picked.bind(id)))
+	return panel
+
+
+# ------------------------------------------------------------
 #  起始牌组选择
 # ------------------------------------------------------------
 func show_deck_select() -> void:
@@ -205,10 +295,11 @@ func show_augment_select() -> void:
 		return
 
 	_begin()
+	var max_aug := GameData.mode_augments(Profile.mode)
 	_title("选择你的海克斯（%d / %d）" % [
-		m.used_augments.size() + 1, GameData.MAX_AUGMENTS_PER_RUN,
+		m.used_augments.size() + 1, max_aug,
 	], 28)
-	_sub("改的是规则，不是数值。整局只有这 %d 次机会。" % GameData.MAX_AUGMENTS_PER_RUN,
+	_sub("改的是规则，不是数值。整局只有这 %d 次机会。" % max_aug,
 		15, Color(0.75, 0.75, 0.8))
 
 	var row := _row(18)
@@ -242,13 +333,21 @@ func show_loot_select(choices: Array) -> void:
 func show_game_over() -> void:
 	_begin()
 	_title("你破产了", 34)
-	_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组也丢了。\n银行里的 %d 还在。" % [
-		m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
-	], 16, Color(0.75, 0.75, 0.8))
+	if GameData.mode_loses_deck(Profile.mode):
+		_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组也丢了。\n银行里的 %d 还在。" % [
+			m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+		], 16, Color(0.75, 0.75, 0.8))
+	else:
+		_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n但这是新手场 —— 带进来的这副牌组还在。\n银行里的 %d 也还在。" % [
+			m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+		], 16, Color(0.75, 0.75, 0.8))
 
 	m.run_loot = 0
 	if Profile.first_time("bankrupt"):
-		_tip("牌组没了，银行里的钱还在。这就是这个游戏的全部 —— 下次再来。")
+		if GameData.mode_loses_deck(Profile.mode):
+			_tip("牌组没了，银行里的钱还在。这就是这个游戏的全部 —— 下次再来。")
+		else:
+			_tip("新手场输了不上税：牌组还在，只是这一局的钱和卡白打了。")
 	add_end_buttons("重新开始")
 
 
@@ -290,14 +389,15 @@ func show_extract() -> void:
 
 func extract_note() -> String:
 	var starts_new_stage: bool = m.fight_index >= m.stage_fights.size()
+	var max_aug := GameData.mode_augments(Profile.mode)
 	if not starts_new_stage:
 		return "继续：同一阶段的下半场，庄家不会变强。"
-	if m.used_augments.size() < GameData.MAX_AUGMENTS_PER_RUN:
+	if m.used_augments.size() < max_aug:
 		return "继续：进入阶段 %d，先选一个海克斯（第 %d / %d 个）。" % [
-			m.stage_index + 2, m.used_augments.size() + 1, GameData.MAX_AUGMENTS_PER_RUN,
+			m.stage_index + 2, m.used_augments.size() + 1, max_aug,
 		]
 	return "继续：进入阶段 %d —— 海克斯已经拿满 %d 个，往后只会越来越难。" % [
-		m.stage_index + 2, GameData.MAX_AUGMENTS_PER_RUN,
+		m.stage_index + 2, max_aug,
 	]
 
 
@@ -310,7 +410,7 @@ func show_extract_summary(carried: int, cards_carried: int = 0) -> void:
 	var body := "带出 %d 金币，全部进了银行。" % carried
 	if cards_carried > 0:
 		body += "\n%d 张战利品卡已加入收藏。" % cards_carried
-	body += "\n本次入场费 -%d　｜　银行现有 %d" % [GameData.ENTRY_FEE, Profile.bank]
+	body += "\n本次入场费 -%d　｜　银行现有 %d" % [GameData.mode_fee(Profile.mode), Profile.bank]
 	_sub(body, 16, Color(0.78, 0.78, 0.82))
 
 	if Profile.first_time("extract_done"):

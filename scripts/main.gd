@@ -29,7 +29,7 @@ const C_DANGER := Color("#C0392B")
 # ============================================================
 
 var run_deck: Array = []
-var entry_stake := 100       # 本次带入的本金 = 入场费（也是血量上限）
+var entry_stake := GameData.RUN_HP   # 本局本金（= 血量上限），三档都是 100
 var run_loot := 0            # 本局赢到的钱：离场才入袋，破产就没了
 var run_loot_cards: Array = []  # 本局拿到的战利品卡：撤离才进收藏
 var loot_choices: Array = []
@@ -101,7 +101,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
 		_capture_and_quit()
 
 
@@ -109,6 +109,10 @@ func _ready() -> void:
 func _capture_and_quit() -> void:
 	await get_tree().process_frame
 	var args := OS.get_cmdline_user_args()
+	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
+	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。
+	if not ("shot" in args or "shotmode" in args):
+		_on_mode_picked(Profile.mode)
 	# 动画类截图必须先让界面真的渲染出来，否则抓到的是空白帧
 	if "shotplay" in args or "shotcash" in args or "shotdmg" in args:
 		await get_tree().create_timer(0.4).timeout
@@ -476,11 +480,22 @@ func _start_run() -> void:
 	_loot_shown = 0
 	stage_index = 0
 	fight_index = 0
-	entry_stake = _pay_entry_fee()
-	stage_fights = GameData.pick_stage(0)
+	stage_fights = []
+	entry_stake = 0
 	run_augments = []
 	used_augments = []
 	starter_choices = []
+
+	# 先选难度档位 —— 入场费、敌人强度和 6 场的组成都由它决定，
+	# 所以扣钱和抽敌人要放到「选完之后」。
+	_set_overlay_solid(true)   # 这时后面还没有战场，别透出那套空 UI
+	overlays.show_mode_select()
+
+
+func _on_mode_picked(id: String) -> void:
+	Profile.mode = id
+	entry_stake = _pay_entry_fee()
+	stage_fights = GameData.pick_stage(0, Profile.mode)
 
 	# 还没配过卡组 → 让新手先三选一；配过就直接用
 	if Profile.ensure_deck_ready():
@@ -490,11 +505,20 @@ func _start_run() -> void:
 		overlays.show_deck_select()
 
 
-# 入场费固定 100，这 100 就是你的本金（= 血量上限）。
-# 银行不够 100 时把剩下的花光也算你入场了 —— 欠的不追，你永远能再开一局。
+# 入场费按档位扣（新手 0 / 普通 100 / 困难 233），但本金永远是 100。
+# 入场费是成本，不是血量 —— 否则「困难入场费更贵」就等于「困难开局血更厚」。
+# 银行不够时把剩下的花光也算你入场了 —— 欠的不追，你永远能再开一局。
 func _pay_entry_fee() -> int:
-	Profile.bank = maxi(0, Profile.bank - GameData.ENTRY_FEE)
-	return GameData.ENTRY_FEE
+	Profile.bank = maxi(0, Profile.bank - GameData.mode_fee(Profile.mode))
+	return GameData.RUN_HP
+
+
+# 开局选档时后面还没有战场，把遮罩做成完全不透明，
+# 免得透出底下那套还没开始战斗的空 UI。
+func _set_overlay_solid(solid: bool) -> void:
+	var st := overlay.get_theme_stylebox("panel") as StyleBoxFlat
+	if st != null:
+		st.bg_color.a = 1.0 if solid else 0.975
 
 
 func _start_battle() -> void:
@@ -503,11 +527,12 @@ func _start_battle() -> void:
 	# 但撤离点还盖在上面，看起来就像按钮点了没反应。
 	overlay.visible = false
 	overlays.clear()
+	_set_overlay_solid(false)
 
 	# 打完大 Boss 选"继续" → 自动进入下一阶段
 	while fight_index >= stage_fights.size():
 		stage_index += 1
-		stage_fights = GameData.pick_stage(stage_index)
+		stage_fights = GameData.pick_stage(stage_index, Profile.mode)
 		fight_index = 0
 
 	combat = Combat.new()
@@ -532,8 +557,16 @@ func _start_battle() -> void:
 	_refresh_ui()
 
 
+# 这个位置打赢能拿多少金币（含难度档位的金币倍率）
+func _loot_of_slot(i: int) -> int:
+	if i < 0 or i >= stage_fights.size():
+		return 0
+	return GameData.loot_for_enemy(
+		stage_fights[i], i, float(GameData.mode(Profile.mode)["gold_mult"]))
+
+
 func _on_combat_won() -> void:
-	run_loot += GameData.loot_for_enemy(stage_fights[fight_index], fight_index)
+	run_loot += _loot_of_slot(fight_index)
 	var was_boss := GameData.is_boss_slot(fight_index)
 	var kind := GameData.slot_kind(fight_index)
 	fight_index += 1
@@ -551,7 +584,7 @@ func _show_loot_select(big_boss: bool) -> void:
 	loot_choices = []
 	for i in GameData.LOOT_CHOICES:
 		# 大 Boss 保底至少一张带词条
-		loot_choices.append(GameData.roll_loot_card(big_boss and i == 0))
+		loot_choices.append(GameData.roll_loot_card(big_boss and i == 0, Profile.mode))
 	overlays.show_loot_select(loot_choices)
 
 
@@ -569,9 +602,12 @@ func _skip_loot() -> void:
 
 
 func _on_combat_lost() -> void:
+	# 战利品三档都留不住：它本来就只在「撤离成功」那一刻才真正归你
 	run_loot_cards = []
-	# 撤离失败：带进赌场的这副牌组直接没了
-	Profile.lose_active_deck()
+	# 新手场是唯一的例外：输了只是这一局白打，牌组还在。
+	# 这是它存在的全部理由 —— 让你能拿新牌组去试，而不用赌上它。
+	if GameData.mode_loses_deck(Profile.mode):
+		Profile.lose_active_deck()
 	overlays.show_game_over()
 
 
@@ -709,7 +745,7 @@ func _refresh_bar() -> void:
 		combat.dealer_cash, combat.dealer_expected_cash(),
 	]
 	di += "　｜　赢下可获 +%d 金币（他的本金 %d%%）" % [
-		GameData.loot_for_enemy(stage_fights[fight_index], fight_index),
+		_loot_of_slot(fight_index),
 		int(round(GameData.loot_ratio(fight_index) * 100.0)),
 	]
 	if combat.dealer.insurance > 0:
@@ -1094,9 +1130,9 @@ func _on_augment_clicked(id: String) -> void:
 
 
 func _continue_run() -> void:
-	# 海克斯只在「新阶段开始」时给，且整局最多 3 个
+	# 海克斯只在「新阶段开始」时给，整局数量由难度档位定
 	var starts_new_stage := fight_index >= stage_fights.size()
-	if starts_new_stage and used_augments.size() < GameData.MAX_AUGMENTS_PER_RUN:
+	if starts_new_stage and used_augments.size() < GameData.mode_augments(Profile.mode):
 		overlays.show_augment_select()
 	else:
 		_start_battle()

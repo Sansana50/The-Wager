@@ -85,7 +85,11 @@ func _rebuild() -> void:
 	top.add_child(spacer)
 
 	var bank_label := Label.new()
-	bank_label.text = "银行 %d　｜　入场费 %d" % [Profile.bank, GameData.ENTRY_FEE]
+	bank_label.text = "银行 %d　｜　入场费：新手免费 / 普通 %d / 困难 %d" % [
+		Profile.bank,
+		GameData.mode_fee(GameData.MODE_NORMAL),
+		GameData.mode_fee(GameData.MODE_HARD),
+	]
 	bank_label.add_theme_font_size_override("font_size", 17)
 	top.add_child(bank_label)
 

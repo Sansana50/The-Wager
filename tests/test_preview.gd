@@ -42,6 +42,10 @@ func _init() -> void:
 	await self.process_frame
 	await self.process_frame
 
+	# 开局的第 1 屏是难度档位；进普通场（= 现状）才和以前的流程一样
+	main._on_mode_picked("normal")
+	await self.process_frame
+
 	if main.starter_choices.size() > 0:
 		main._on_deck_selected(0)
 	main._on_augment_clicked("iron_grip")
