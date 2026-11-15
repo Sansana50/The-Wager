@@ -688,7 +688,7 @@ const AUGMENTS := {
 	"iron_grip": {"name": "铁腕", "kind": "rule", "desc": "爆掉只损失 1 点本金。"},
 	"extra_chip": {"name": "加额", "kind": "rule", "desc": "每回合多拿 1 个筹码。"},
 	"cold_blood": {"name": "冷血", "kind": "rule", "desc": "押 3 的爆率 -10%。"},
-	"vault": {"name": "金库", "kind": "rule", "desc": "筹码上限 +3；所有给筹码的卡效果翻倍。"},
+	"vault": {"name": "金库", "kind": "rule", "desc": "筹码上限 +3；给筹码的卡效果翻倍；每回合前 2 次押注爆率 -10%。"},
 	"double_down": {"name": "加倍下注", "kind": "rule", "desc": "押注涨幅变为 +2 / +5 / +9，但每档爆率 +10%。"},
 	"slow_play": {"name": "细水长流", "kind": "rule", "desc": "押注涨幅变为 +1 / +2 / +3，但每回合多拿 2 个筹码、每档爆率 -10%。"},
 	"blood_sport": {"name": "见血", "kind": "rule", "desc": "爆掉不再结束回合，改为弃掉 1 张随机手牌。"},
@@ -705,9 +705,27 @@ const AUGMENTS := {
 	# ---- 数值 ----
 	"loan": {"name": "高利贷", "kind": "num", "desc": "伤害 +38%，但最大本金 -10。"},
 	"ante": {"name": "底注", "kind": "num", "desc": "每个回合都从 ×1.5 起步，而不是 ×1。"},
-	"pump": {"name": "抽水机", "kind": "num", "desc": "每回合多抽 1 张牌。"},
+	"pump": {"name": "抽水机", "kind": "num", "desc": "每回合多抽 1 张牌，且每回合第一张牌不花筹码。"},
 	"high_odds": {"name": "高赔率", "kind": "num", "desc": "伤害 +30%，但庄家每回合伤害 +2。"},
+	# ---- 深潜 ----
+	"deep_pocket": {"name": "深口袋", "kind": "rule", "desc": "每进入一个新阶段，本场伤害 +10%（最多 +40%）。"},
+	# ---- 收益（不碰战斗，只在撤离 / 破产时结算）----
+	"cashback": {"name": "返水", "kind": "meta", "desc": "撤离成功时，本局金币 +50%。"},
+	"raise": {"name": "加码", "kind": "meta", "desc": "每继续一次，本局金币额外 +25%（复利）。"},
+	"policy": {"name": "保单", "kind": "meta", "desc": "本局撤离失败，牌组不进当铺（战利品照样丢）。"},
+	"forge": {"name": "锻炉", "kind": "meta", "desc": "撤离成功时，牌组里随机一张卡永久 +1 级。"},
 }
+
+
+# 这一档能抽到的海克斯。
+# 「保单」在新手场是空槽（那里本来就不丢牌组），所以直接不进池。
+static func augment_pool(mode_id: String = MODE_NORMAL) -> Array:
+	var out: Array = []
+	for id in AUGMENTS:
+		if str(id) == "policy" and not mode_loses_deck(mode_id):
+			continue
+		out.append(str(id))
+	return out
 
 # ---------------- 起始牌组（新手三选一） ----------------
 # 入门卡组的原则：一套只教一个概念、基础牌重复、每套只放 1 张重注。
@@ -1219,6 +1237,9 @@ static func pick_run_opponents() -> Array:
 # 输入输出都是「卡实例」数组（字符串会被自动包成实例）。
 static func transform_deck(deck: Array, aug_id: String) -> Array:
 	var out := normalize_deck(deck)
+	# 转行类会整体换牌。换出来的牌沿用原牌组的**平均等级** ——
+	# 等级系统是后加的，这三件曾经静悄悄把一副 Lv3 牌组打回 Lv1。
+	var avg := deck_avg_level(out)
 	match aug_id:
 		"swap_strike":
 			for i in out.size():
@@ -1232,17 +1253,34 @@ static func transform_deck(deck: Array, aug_id: String) -> Array:
 			for n in 2:
 				if out.size() > 0:
 					out.remove_at(randi() % out.size())
-					out.append(make_card("allin"))
+					out.append(make_card("allin", avg, ""))
 		"to_poor":
-			out = normalize_deck([
+			out = _deck_at_level([
 				"bloodpact", "bloodpact", "bloodpact", "bloodpact",
 				"laststand", "laststand", "laststand",
 				"riposte", "riposte",
-			])
+			], avg)
 		"to_tempo":
-			out = normalize_deck([
+			out = _deck_at_level([
 				"greedy", "greedy", "greedy", "greedy",
 				"skim", "skim", "skim",
 				"reshuffle", "reshuffle",
-			])
+			], avg)
+	return out
+
+
+# 一副牌组的平均等级（四舍五入，夹在 1..MAX_LV）
+static func deck_avg_level(deck: Array) -> int:
+	if deck.is_empty():
+		return 1
+	var total := 0
+	for c in deck:
+		total += card_lv(c)
+	return clampi(int(round(float(total) / float(deck.size()))), 1, MAX_LV)
+
+
+static func _deck_at_level(ids: Array, lv: int) -> Array:
+	var out: Array = []
+	for id in ids:
+		out.append(make_card(str(id), lv, ""))
 	return out

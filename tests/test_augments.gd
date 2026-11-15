@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 
 # 海克斯影响测试：每个海克斯单独带一个，打第 2 桌，看胜率。
 #   godot --headless --path . --script res://tests/test_augments.gd

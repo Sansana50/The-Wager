@@ -38,6 +38,7 @@ var stage_fights: Array = []
 var fight_index := 0
 var run_augments: Array = []
 var used_augments: Array = []
+var _continues := 0          # 本局按过几次「继续」（加码用）
 var starter_choices: Array = []
 var combat: Combat = null
 var _loot_shown := 0
@@ -486,6 +487,7 @@ func _start_run() -> void:
 	run_augments = []
 	used_augments = []
 	starter_choices = []
+	_continues = 0
 
 	# 先选难度档位 —— 入场费、敌人强度和 6 场的组成都由它决定，
 	# 所以扣钱和抽敌人要放到「选完之后」。
@@ -554,16 +556,19 @@ func _start_battle() -> void:
 	_shown_hand_size = -1
 
 	log_box.clear()
-	combat.setup(run_deck, entry_stake, stage_fights[fight_index], run_augments)
+	combat.setup(run_deck, entry_stake, stage_fights[fight_index], run_augments, stage_index)
 	_refresh_ui()
 
 
-# 这个位置打赢能拿多少金币（含难度档位的金币倍率）
+# 这个位置打赢能拿多少金币（含难度档位的金币倍率 + 加码的复利）
 func _loot_of_slot(i: int) -> int:
 	if i < 0 or i >= stage_fights.size():
 		return 0
-	return GameData.loot_for_enemy(
-		stage_fights[i], i, float(GameData.mode(Profile.mode)["gold_mult"]))
+	var mult := float(GameData.mode(Profile.mode)["gold_mult"])
+	if run_augments.has("raise"):
+		# 每继续一次 ×1.25（复利）：越往下走，每一场都更值钱
+		mult *= pow(1.25, float(_continues))
+	return GameData.loot_for_enemy(stage_fights[i], i, mult)
 
 
 func _on_combat_won() -> void:
@@ -609,8 +614,12 @@ func _on_combat_lost() -> void:
 	# 新手场是唯一的例外：输了只是这一局白打，牌组还在。
 	# 这是它存在的全部理由 —— 让你能拿新牌组去试，而不用赌上它。
 	if GameData.mode_loses_deck(Profile.mode):
-		# 不是删除：牌组进当铺，下一局起可以按身价的 60% 赎回来
-		Profile.pawn_active_deck()
+		if run_augments.has("policy"):
+			# 保单：这一局输了也不丢牌组（战利品照样丢）
+			pass
+		else:
+			# 不是删除：牌组进当铺，下一局起可以按身价的 60% 赎回来
+			Profile.pawn_active_deck()
 	overlays.show_game_over()
 
 
@@ -1133,6 +1142,7 @@ func _on_augment_clicked(id: String) -> void:
 
 
 func _continue_run() -> void:
+	_continues += 1
 	# 海克斯只在「新阶段开始」时给，整局数量由难度档位定
 	var starts_new_stage := fight_index >= stage_fights.size()
 	if starts_new_stage and used_augments.size() < GameData.mode_augments(Profile.mode):
@@ -1142,14 +1152,21 @@ func _continue_run() -> void:
 
 
 func _do_extract() -> void:
-	Profile.bank += run_loot
+	var earned := run_loot
+	# 返水：撤离成功时本局金币 +50%
+	if run_augments.has("cashback"):
+		earned = int(round(float(earned) * 1.5))
+	Profile.bank += earned
 	# 撤离成功：战利品才真正进收藏
 	Profile.add_to_collection(run_loot_cards)
-	var carried := run_loot
+	# 锻炉：撤离成功时，牌组里随机一张卡永久 +1 级
+	var forged := {}
+	if run_augments.has("forge"):
+		forged = Profile.free_upgrade_random(Profile.active_deck)
 	var cards_carried := run_loot_cards.size()
 	run_loot = 0
 	run_loot_cards = []
-	overlays.show_extract_summary(carried, cards_carried)
+	overlays.show_extract_summary(earned, cards_carried, forged)
 
 
 

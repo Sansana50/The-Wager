@@ -20,9 +20,10 @@ const KIND_COLORS := {
 	"rule": Color("#5B9BD5"),
 	"deck": Color("#B07CE8"),
 	"num": Color("#E0B453"),
+	"meta": Color("#5FC08A"),
 }
 
-const KIND_NAMES := {"rule": "规则", "deck": "牌组", "num": "数值"}
+const KIND_NAMES := {"rule": "规则", "deck": "牌组", "num": "数值", "meta": "收益"}
 
 
 static func make_font() -> SystemFont:

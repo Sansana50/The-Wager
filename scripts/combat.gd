@@ -44,9 +44,12 @@ var dealer_bonus_damage := 0
 var bust_ends_turn := true
 var bust_saves_card := false
 var first_round_double := false
+var stage_index := 0        # 这一场属于第几个阶段（0 基），深口袋按它算
 
 
-func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary, augments: Array = []) -> void:
+func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
+		augments: Array = [], depth: int = 0) -> void:
+	stage_index = depth
 	finished = false
 	player_won = false
 	round_index = 1
@@ -104,6 +107,10 @@ func _setup_gambler(g: Gambler, deck_cards: Array, hp: int) -> void:
 	g.keep_insurance_always = false
 	g.backwater = false
 	g.chip_gain_mult = 1
+	g.bust_easy_bets = 0
+	g.bust_easy_discount = 0.0
+	g.free_first_card = false
+	g.damage_mult = 1.0
 	g.setup(deck_cards, hp)
 
 
@@ -120,6 +127,11 @@ func _apply_augments(ids: Array) -> void:
 			"vault":
 				player.chip_cap += 3
 				player.chip_gain_mult = 2
+				# 筹码多了就能在一回合里打更多牌 —— 而每张牌都是一次独立的
+				# 35% 爆骰，爆了整回合白打。所以前两次押注要打折，
+				# 否则「金库」在筹码流牌组上反而是负收益（实测 −9 点）。
+				player.bust_easy_bets = 2
+				player.bust_easy_discount = 0.10
 			"cold_blood":
 				player.bet_bust[2] = maxf(float(player.bet_bust[2]) - 0.10, 0.05)
 			"double_down":
@@ -153,6 +165,11 @@ func _apply_augments(ids: Array) -> void:
 				player.start_multiplier = 1.5
 			"pump":
 				player.hand_size += 1
+				# 抽到的牌得有筹码才打得出去 —— 光多抽一张没什么用。
+				player.free_first_card = true
+			"deep_pocket":
+				# 每进入一个新阶段 +10%，最多 +40%（打到阶段 5 封顶）
+				player.damage_mult = 1.0 + 0.10 * float(mini(stage_index, 4))
 
 
 func _begin_round() -> void:

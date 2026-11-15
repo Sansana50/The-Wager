@@ -283,7 +283,7 @@ func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
 # ------------------------------------------------------------
 func show_augment_select() -> void:
 	var pool: Array = []
-	for id in GameData.AUGMENTS:
+	for id in GameData.augment_pool(Profile.mode):
 		if not m.used_augments.has(id):
 			pool.append(id)
 
@@ -334,9 +334,14 @@ func show_game_over() -> void:
 	_begin()
 	_title("你破产了", 34)
 	if GameData.mode_loses_deck(Profile.mode):
-		_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组进了当铺 —— 下一局起可以按身价的 60%% 赎回来。\n银行里的 %d 还在。" % [
-			m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
-		], 16, Color(0.75, 0.75, 0.8))
+		if m.run_augments.has("policy"):
+			_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n「保单」生效 —— 带进来的这副牌组还在，也没进当铺。\n银行里的 %d 还在。" % [
+				m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+			], 16, Color(0.75, 0.75, 0.8))
+		else:
+			_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组进了当铺 —— 下一局起可以按身价的 60%% 赎回来。\n银行里的 %d 还在。" % [
+				m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+			], 16, Color(0.75, 0.75, 0.8))
 	else:
 		_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n但这是新手场 —— 带进来的这副牌组还在。\n银行里的 %d 也还在。" % [
 			m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
@@ -404,12 +409,15 @@ func extract_note() -> String:
 # ------------------------------------------------------------
 #  离场结算
 # ------------------------------------------------------------
-func show_extract_summary(carried: int, cards_carried: int = 0) -> void:
+func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictionary = {}) -> void:
 	_begin()
 	_title("你收手了", 32, UiTheme.C_GOLD)
 	var body := "带出 %d 金币，全部进了银行。" % carried
 	if cards_carried > 0:
 		body += "\n%d 张战利品卡已加入收藏。" % cards_carried
+	if not forged.is_empty():
+		body += "\n「锻炉」把「%s」永久升到了 Lv%d。" % [
+			GameData.card_name(forged), GameData.card_lv(forged)]
 	body += "\n本次入场费 -%d　｜　银行现有 %d" % [GameData.mode_fee(Profile.mode), Profile.bank]
 	_sub(body, 16, Color(0.78, 0.78, 0.82))
 

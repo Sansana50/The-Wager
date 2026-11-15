@@ -5,6 +5,7 @@ extends SceneTree
 
 const GameData = preload("res://scripts/game_data.gd")
 const Profile = preload("res://scripts/profile.gd")
+const Combat = preload("res://scripts/combat.gd")
 
 const NORMAL := GameData.MODE_NORMAL
 const ROOKIE := GameData.MODE_ROOKIE
@@ -27,6 +28,7 @@ func _init() -> void:
 	_test_deep_ladder()
 	_test_sell()
 	_test_deck_fill()
+	_test_new_augments()
 	_test_pawn()
 
 	if fails == 0:
@@ -254,6 +256,99 @@ func _test_deck_fill() -> void:
 	Profile.active_deck = []
 	check(not Profile.ensure_deck_ready(),
 		"只有两种卡（每种最多 3 张）→ 返回 false，交给玩家选起始牌组")
+
+
+# ------------------------------------------------------------
+#  新海克斯：深口袋 / 金库 / 抽水机 / 转行不降级 / 池子过滤 / 锻炉
+# ------------------------------------------------------------
+func _test_new_augments() -> void:
+	print("== 转行不降级 ==")
+	var lv3: Array = []
+	for id in GameData.PLAYER_STARTING_DECK:
+		lv3.append(GameData.make_card(str(id), 3, ""))
+	check(GameData.deck_avg_level(lv3) == 3, "Lv3 牌组的平均等级是 3")
+	for id in ["to_poor", "to_tempo"]:
+		var out := GameData.transform_deck(lv3, str(id))
+		var all3 := out.size() == 9
+		for c in out:
+			if GameData.card_lv(c) != 3:
+				all3 = false
+		check(all3, "%s 换出来的 9 张牌都维持在 Lv3" % str(GameData.AUGMENTS[id]["name"]))
+	var allin_out := GameData.transform_deck(lv3, "add_allin")
+	var lvs: Array = []
+	for c in allin_out:
+		lvs.append(GameData.card_lv(c))
+	check(not lvs.has(1), "赌徒不会再塞 Lv1 的孤注（%s）" % str(lvs))
+
+	print("== 深口袋：按阶段加伤害 ==")
+	var plain := _fight_with(GameData.PLAYER_STARTING_DECK, [], 0)
+	var deep := _fight_with(GameData.PLAYER_STARTING_DECK, ["deep_pocket"], 4)
+	check(is_equal_approx(plain.player.damage_mult, 1.0), "没海克斯时伤害乘区是 1.0")
+	check(is_equal_approx(deep.player.damage_mult, 1.4),
+		"阶段 5 时乘区 1.4（%.2f）" % deep.player.damage_mult)
+	check(deep.player_expected_cash() > plain.player_expected_cash(),
+		"伤害真的变高了（%d > %d）" % [deep.player_expected_cash(), plain.player_expected_cash()])
+	var deep9 := _fight_with(GameData.PLAYER_STARTING_DECK, ["deep_pocket"], 9)
+	check(is_equal_approx(deep9.player.damage_mult, 1.4), "再深也封顶在 1.4")
+
+	print("== 金库：每回合前 2 次押注爆率 -10% ==")
+	var vault := _fight_with(GameData.PLAYER_STARTING_DECK, ["vault"], 0)
+	var plain_bust := _fight_with(GameData.PLAYER_STARTING_DECK, [], 0)
+	plain_bust.player.bets_this_turn = 0
+	check(absf(plain_bust.player.next_bust_chance(3) - 0.35) < 0.0001,
+		"没海克斯时押 3 是 35%")
+	vault.player.bets_this_turn = 0
+	check(absf(vault.player.next_bust_chance(3) - 0.25) < 0.0001, "第 1 次押 3 只要 25%")
+	vault.player.bets_this_turn = 1
+	check(absf(vault.player.next_bust_chance(3) - 0.25) < 0.0001, "第 2 次也是 25%")
+	vault.player.bets_this_turn = 2
+	check(absf(vault.player.next_bust_chance(3) - 0.35) < 0.0001, "第 3 次回到 35%")
+	check(vault.player.chip_gain_mult == 2, "给筹码的卡仍然翻倍")
+
+	print("== 抽水机：每回合第一张牌免费 ==")
+	var pumped := _fight_with(GameData.PLAYER_STARTING_DECK, ["pump"], 0)
+	check(pumped.player.hand_size == 4, "手牌 4 张（%d）" % pumped.player.hand_size)
+	check(pumped.player.free_charges >= 1 and pumped.player.next_free,
+		"第一张牌有免费额度（%d）" % pumped.player.free_charges)
+
+	print("== 海克斯池按档位过滤 ==")
+	var normal_pool := GameData.augment_pool(GameData.MODE_NORMAL)
+	var rookie_pool := GameData.augment_pool(GameData.MODE_ROOKIE)
+	check(normal_pool.has("policy"), "普通场能抽到保单")
+	check(not rookie_pool.has("policy"), "新手场抽不到保单（那里本来就不丢牌组）")
+	check(rookie_pool.size() == normal_pool.size() - 1,
+		"新手场少一个（%d vs %d）" % [rookie_pool.size(), normal_pool.size()])
+
+	print("== 锻炉：撤离时免费升一张 ==")
+	Profile.reset()
+	var deck := GameData.normalize_deck(GameData.PLAYER_STARTING_DECK)
+	Profile.collection = deck.duplicate()
+	Profile.active_deck = deck.duplicate()
+	var before := 0
+	for c in Profile.collection:
+		before += GameData.card_lv(c)
+	var forged := Profile.free_upgrade_random(Profile.active_deck)
+	var after := 0
+	for c in Profile.collection:
+		after += GameData.card_lv(c)
+	check(not forged.is_empty(), "随机升了一张（%s）" % GameData.card_name(forged))
+	check(after == before + 1, "总等级 +1（%d → %d）" % [before, after])
+
+	# 全部满级时不该崩
+	Profile.reset()
+	var maxed: Array = []
+	for id in GameData.PLAYER_STARTING_DECK:
+		maxed.append(GameData.make_card(str(id), 3, ""))
+	Profile.collection = maxed.duplicate()
+	Profile.active_deck = maxed.duplicate()
+	check(Profile.free_upgrade_random(Profile.active_deck).is_empty(), "全满级时返回空，不报错")
+
+
+func _fight_with(deck: Array, augments: Array, depth: int) -> Combat:
+	var c := Combat.new()
+	c.busted.connect(c.continue_after_bust)
+	c.setup(GameData.normalize_deck(deck), 100, GameData.OPPONENTS[0], augments, depth)
+	return c
 
 
 # ------------------------------------------------------------

@@ -25,6 +25,10 @@ var start_multiplier := 1.0
 var keep_insurance_always := false  # 硬抗：保险永不清零
 var backwater := false              # 背水：低血时兑现系数 +0.20
 var chip_gain_mult := 1             # 金库：给筹码的卡效果翻倍
+var bust_easy_bets := 0             # 金库：每回合前 N 次押注爆率减免
+var bust_easy_discount := 0.0       #        减免多少
+var free_first_card := false        # 抽水机：每回合第一张牌不花筹码
+var damage_mult := 1.0              # 深口袋：按阶段给的伤害乘区
 
 var display_name := ""
 var bankroll := 0
@@ -82,7 +86,8 @@ func start_turn() -> void:
 	next_bust_reduction = 0.0
 	cash_bonus = 0.0
 	next_free = false
-	free_charges = 0
+	free_charges = 1 if free_first_card else 0
+	next_free = free_charges > 0
 	bust_immune = 0
 	chips = mini(chips + chips_per_turn, chip_cap)
 	draw(hand_size)
@@ -108,6 +113,11 @@ func discard_hand() -> void:
 func next_bust_chance(bet: int) -> float:
 	var idx := clampi(bet, 1, bet_bust.size()) - 1
 	var c := float(bet_bust[idx]) + BUST_PER_PLAY * float(bets_this_turn)
+	# 金库：每回合前几次押注打折。
+	# 注意 BUST_PER_PLAY 目前是 0 —— 爆率不随次数累加，真正的风险是
+	# 「一回合打 N 张 = N 次独立 35%」，所以减免必须按「第几次」给。
+	if bets_this_turn < bust_easy_bets:
+		c -= bust_easy_discount
 	c -= next_bust_reduction
 	return clampf(c, 0.0, BUST_MAX)
 
@@ -128,4 +138,5 @@ func effective_cash_bonus() -> float:
 
 # 现在收手能打出多少伤害（给 UI 显示用）
 func expected_cash(cash_factor: float) -> int:
-	return int(round((cash_factor + effective_cash_bonus()) * multiplier * multiplier))
+	var base := (cash_factor + effective_cash_bonus()) * multiplier * multiplier
+	return int(round(base * damage_mult))

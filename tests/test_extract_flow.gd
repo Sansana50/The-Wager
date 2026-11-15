@@ -98,6 +98,27 @@ func _init() -> void:
 	main._on_combat_lost()
 	check(Profile.active_deck.is_empty(), "普通场破产后牌组没了（这就是赌注）")
 
+	print("== 情形⑤：返水让撤离金币 +50% ==")
+	main.run_augments = ["cashback"]
+	main.run_loot = 100
+	var bank_pre: int = Profile.bank
+	main.overlays.show_extract()
+	main._do_extract()
+	check(Profile.bank == bank_pre + 150, "100 → 150（%d → %d）" % [bank_pre, Profile.bank])
+
+	print("== 情形⑥：保单让破产不丢牌组 ==")
+	main.run_augments = ["policy"]
+	Profile.collection = deck.duplicate()
+	Profile.active_deck = deck.duplicate()
+	var pawn_before: int = Profile.pawn.size()
+	main._on_mode_picked("normal")
+	main._on_combat_lost()
+	check(Profile.active_deck.size() == 9,
+		"普通场带保单破产，牌组还在（%d 张）" % Profile.active_deck.size())
+	check(Profile.pawn.size() == pawn_before,
+		"也没进当铺（%d → %d）" % [pawn_before, Profile.pawn.size()])
+
+	main.run_augments = []
 	print("")
 	if fails == 0:
 		print("ALL PASS")

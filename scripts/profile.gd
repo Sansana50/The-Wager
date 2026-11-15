@@ -237,6 +237,31 @@ static func sell_card(uid: int) -> bool:
 	return false
 
 
+# ---------------- 锻炉（海克斯：撤离时免费升一张） ----------------
+
+# 给牌组里随机一张卡永久 +1 级（进收藏）。已满级的不参与。
+# 返回被升级的那张卡；没有可升的就返回空字典。
+static func free_upgrade_random(deck: Array) -> Dictionary:
+	var pool: Array = []
+	for c in deck:
+		var uid := GameData.card_uid(c)
+		for owned in collection:
+			if GameData.card_uid(owned) != uid:
+				continue
+			if GameData.card_lv(owned) < MAX_CARD_LV:
+				pool.append(owned)
+			break
+	if pool.is_empty():
+		return {}
+	var target: Dictionary = pool[randi() % pool.size()]
+	var new_lv := GameData.card_lv(target) + 1
+	target["lv"] = new_lv
+	for c in active_deck:
+		if GameData.card_uid(c) == GameData.card_uid(target):
+			c["lv"] = new_lv
+	return target
+
+
 # ---------------- 当铺 ----------------
 #
 #  破产时带进来的牌组进当铺，不是删除。赎回价 = 卡价的 60%
