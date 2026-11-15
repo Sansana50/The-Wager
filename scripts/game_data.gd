@@ -526,13 +526,109 @@ static func _roll_card_id() -> String:
 	return str(ids[randi() % ids.size()])
 
 
-# 抽一张战利品卡。force_affix = true 时一定带词条（大 Boss 用）
-# 等级/词条概率由难度档位决定：新手场只给裸 Lv1，连大 Boss 的保底也不给。
-static func roll_loot_card(force_affix: bool = false, mode_id: String = MODE_NORMAL) -> Dictionary:
+# ---------------- 战利品：按你的牌组加权 ----------------
+#
+#  问题：36 张卡等概率抽，你流派的只占 25%，三选一里平均只有 0.75 张契合，
+#        42% 的三选一三张全废 —— 构筑退化成「凑合」。
+#  做法：按这一局牌组的流派构成给权重。你 6 压 3 守，「压」类卡的权重就是 4 倍。
+#        同名已经 3 张的卡直接不进池（抽到也用不了）。
+const LOOT_TAG_WEIGHT := 3.0
+const LOOT_MAX_SAME := 3
+
+
+static func _deck_tag_counts(deck: Array) -> Dictionary:
+	var counts := {}
+	for c in deck:
+		for t in card_tags(card_id(c)):
+			counts[t] = int(counts.get(t, 0)) + 1
+	return counts
+
+
+static func _deck_same_counts(deck: Array) -> Dictionary:
+	var counts := {}
+	for c in deck:
+		var cid := card_id(c)
+		counts[cid] = int(counts.get(cid, 0)) + 1
+	return counts
+
+
+# 按牌组流派加权抽一个卡名
+static func _roll_loot_id(deck: Array) -> String:
+	if deck.is_empty():
+		return _roll_card_id()
+	var tags := _deck_tag_counts(deck)
+	var same := _deck_same_counts(deck)
+	var total := maxf(1.0, float(deck.size()))
+
+	var pool: Array = []
+	var weights: Array = []
+	for raw in CARDS.keys():
+		var id := str(raw)
+		if int(same.get(id, 0)) >= LOOT_MAX_SAME:
+			continue
+		var best := 0.0
+		for t in card_tags(id):
+			best = maxf(best, float(tags.get(t, 0)) / total)
+		pool.append(id)
+		weights.append(1.0 + LOOT_TAG_WEIGHT * best)
+
+	if pool.is_empty():
+		return _roll_card_id()
+	var sum := 0.0
+	for w in weights:
+		sum += float(w)
+	var r := randf() * sum
+	for i in pool.size():
+		r -= float(weights[i])
+		if r <= 0.0:
+			return str(pool[i])
+	return str(pool[pool.size() - 1])
+
+
+# ---------------- 深潜质量阶梯 ----------------
+#
+#  金币可以随阶段线性涨，但「卡的质量」必须跳变 —— 否则深层奖励全是没出口的废纸：
+#  金币能买到的东西有上限（裸 Lv2），打再深也只是同一把骰子。
+#  阶段 2–3：Lv2 保底　阶段 4+：词条保底 + 有概率 Lv3（Lv3 只从这里出）
+const DEEP_LV2_STAGE := 1     # 阶段 2 起
+const DEEP_AFFIX_STAGE := 3   # 阶段 4 起
+const DEEP_LV3_START := 0.10
+const DEEP_LV3_STEP := 0.05
+const DEEP_LV3_MAX := 0.45
+
+
+# 这一档、这个阶段的战利品参数
+static func loot_profile(mode_id: String = MODE_NORMAL, stage_index: int = 0) -> Dictionary:
 	var prof := mode(mode_id)
-	var id := _roll_card_id()
-	var lv := 2 if randf() < float(prof["loot_lv2"]) else 1
-	var chance := float(prof["loot_affix"])
+	var lv2 := float(prof["loot_lv2"])
+	var affix := float(prof["loot_affix"])
+	var lv3 := 0.0
+	# 新手场是素材农场：深层也只给裸 Lv1
+	if lv2 <= 0.0:
+		return {"lv2": 0.0, "affix": 0.0, "lv3": 0.0}
+	if stage_index >= DEEP_LV2_STAGE:
+		lv2 = 1.0
+		affix = minf(1.0, affix + 0.15)
+	if stage_index >= DEEP_AFFIX_STAGE:
+		affix = 1.0
+		lv3 = clampf(DEEP_LV3_START + DEEP_LV3_STEP * float(stage_index - DEEP_AFFIX_STAGE),
+			DEEP_LV3_START, DEEP_LV3_MAX)
+	return {"lv2": lv2, "affix": affix, "lv3": lv3}
+
+
+# 抽一张战利品卡。
+#   force_affix = true 时一定带词条（大 Boss 用）
+#   deck = 这一局的牌组（用来加权），stage_index = 阶段深度（质量阶梯）
+static func roll_loot_card(force_affix: bool = false, mode_id: String = MODE_NORMAL,
+		deck: Array = [], stage_index: int = 0) -> Dictionary:
+	var prof := loot_profile(mode_id, stage_index)
+	var id := _roll_loot_id(deck)
+	var lv := 1
+	if float(prof["lv3"]) > 0.0 and randf() < float(prof["lv3"]):
+		lv = 3
+	elif randf() < float(prof["lv2"]):
+		lv = 2
+	var chance := float(prof["affix"])
 	var affix := ""
 	if chance > 0.0 and (force_affix or randf() < chance):
 		affix = roll_affix(id)

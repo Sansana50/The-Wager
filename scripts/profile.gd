@@ -43,6 +43,8 @@ static func reset() -> void:
 	active_deck = []
 	shop_stock = []
 	shop_ready = false
+	pawn = []
+	pawn_locked = false
 	seen_tips = {}
 	ensure_ready()
 
@@ -127,6 +129,100 @@ static func buy_from_shop(index: int) -> bool:
 	bank -= price
 	collection.append(card)
 	shop_stock.remove_at(index)
+	return true
+
+
+# ---------------- 升星台（花金币升等级） ----------------
+#
+#  价格 = 差价。因为卡价是「等级 ×1 / ×3 / ×9」，Lv2 价正好是 3 张 Lv1 的价，
+#  所以：
+#      有 3 张 → 免费合成（等价 3x）
+#      只有 1 张 → 付差价 2x，总投入同样是 3x
+#  两条路的总价完全一样 —— 金币在这里是「替代运气」的资源，不是第二套定价。
+#  和合成不同，升星是 1 对 1 的定向改动，所以不禁止卡组里的牌。
+
+static func upgrade_cost(card) -> int:
+	var lv := GameData.card_lv(card)
+	if lv >= MAX_CARD_LV:
+		return 0
+	var now := GameData.card_price(card)
+	var next := GameData.make_card(GameData.card_id(card), lv + 1, GameData.card_affix(card))
+	return maxi(1, GameData.card_price(next) - now)
+
+
+# 给指定的卡（按 uid）升一级。卡组里同一张也跟着升。
+static func upgrade_card(uid: int) -> bool:
+	var target := -1
+	for i in collection.size():
+		if GameData.card_uid(collection[i]) == uid:
+			target = i
+			break
+	if target < 0:
+		return false
+	var cost := upgrade_cost(collection[target])
+	if cost <= 0 or bank < cost:
+		return false
+	bank -= cost
+	var new_lv := GameData.card_lv(collection[target]) + 1
+	collection[target]["lv"] = new_lv
+	for c in active_deck:
+		if GameData.card_uid(c) == uid:
+			c["lv"] = new_lv
+	return true
+
+
+# ---------------- 当铺 ----------------
+#
+#  破产时带进来的牌组进当铺，不是删除。赎回价 = 卡价的 60%
+#  （卡价本身就是「养成投入」的等价物，Lv3 的价就是 9 张的价）。
+#  刚掉进去的牌「下一局起」才能赎 —— 否则破产就变成了免费换牌。
+const PAWN_REDEEM_RATIO := 0.6
+
+static var pawn: Array = []
+static var pawn_locked := false
+
+
+static func pawn_price(card) -> int:
+	return maxi(1, int(round(float(GameData.card_price(card)) * PAWN_REDEEM_RATIO)))
+
+
+# 破产：带进去的牌组进当铺，并从收藏里拿走
+static func pawn_active_deck() -> void:
+	var lost := {}
+	for c in active_deck:
+		lost[int(GameData.card_uid(c))] = true
+		pawn.append(GameData.normalize(c))
+	pawn_locked = true
+	var kept: Array = []
+	for c in collection:
+		if not lost.has(int(GameData.card_uid(c))):
+			kept.append(c)
+	collection = kept
+	active_deck = []
+	shop_stock = []
+	shop_ready = false
+
+
+# 开新一局时解锁：上一局掉的牌可以赎了
+static func unlock_pawn() -> void:
+	pawn_locked = false
+
+
+static func can_redeem(index: int) -> bool:
+	if pawn_locked:
+		return false
+	if index < 0 or index >= pawn.size():
+		return false
+	return bank >= pawn_price(pawn[index])
+
+
+static func redeem_from_pawn(index: int) -> bool:
+	if not can_redeem(index):
+		return false
+	var card: Dictionary = pawn[index]
+	bank -= pawn_price(card)
+	collection.append(card)
+	pawn.remove_at(index)
 	return true
 
 

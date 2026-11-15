@@ -334,7 +334,7 @@ func show_game_over() -> void:
 	_begin()
 	_title("你破产了", 34)
 	if GameData.mode_loses_deck(Profile.mode):
-		_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组也丢了。\n银行里的 %d 还在。" % [
+		_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组进了当铺 —— 下一局起可以按身价的 60%% 赎回来。\n银行里的 %d 还在。" % [
 			m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
 		], 16, Color(0.75, 0.75, 0.8))
 	else:
@@ -345,7 +345,7 @@ func show_game_over() -> void:
 	m.run_loot = 0
 	if Profile.first_time("bankrupt"):
 		if GameData.mode_loses_deck(Profile.mode):
-			_tip("牌组没了，银行里的钱还在。这就是这个游戏的全部 —— 下次再来。")
+			_tip("牌组进了当铺，不是没了 —— 下一局之后可以到主页的「当铺」里赎回来。")
 		else:
 			_tip("新手场输了不上税：牌组还在，只是这一局的钱和卡白打了。")
 	add_end_buttons("重新开始")

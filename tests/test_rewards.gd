@@ -1,0 +1,209 @@
+extends SceneTree
+
+# 奖励系统自检：升星台 / 加权掉落 / 深潜阶梯 / 当铺
+#   godot --headless --path . --script res://tests/test_rewards.gd
+
+const GameData = preload("res://scripts/game_data.gd")
+const Profile = preload("res://scripts/profile.gd")
+
+const NORMAL := GameData.MODE_NORMAL
+const ROOKIE := GameData.MODE_ROOKIE
+const HARD := GameData.MODE_HARD
+
+var fails := 0
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  ok    ", msg)
+	else:
+		print("  FAIL  ", msg)
+		fails += 1
+
+
+func _init() -> void:
+	_test_upgrade()
+	_test_weighted_loot()
+	_test_deep_ladder()
+	_test_pawn()
+
+	if fails == 0:
+		print("\nALL PASS")
+	else:
+		print("\n%d FAILED" % fails)
+	quit()
+
+
+# ------------------------------------------------------------
+#  升星台：价格 = 差价
+# ------------------------------------------------------------
+func _test_upgrade() -> void:
+	print("== 升星台：价格 = 差价 ==")
+	check(Profile.upgrade_cost(GameData.make_card("press", 1)) == 80, "小注 Lv1→Lv2 要 80")
+	check(Profile.upgrade_cost(GameData.make_card("hedge", 1)) == 160, "中注 Lv1→Lv2 要 160")
+	check(Profile.upgrade_cost(GameData.make_card("double", 1)) == 280, "重注 Lv1→Lv2 要 280")
+	check(Profile.upgrade_cost(GameData.make_card("press", 2)) == 240, "小注 Lv2→Lv3 要 240")
+	check(Profile.upgrade_cost(GameData.make_card("hedge", 2)) == 480, "中注 Lv2→Lv3 要 480")
+	check(Profile.upgrade_cost(GameData.make_card("double", 2)) == 840, "重注 Lv2→Lv3 要 840")
+	check(Profile.upgrade_cost(GameData.make_card("press", 3)) == 0, "Lv3 已经满级")
+
+	# 不变式：买一张 + 升一级 = 直接买高一级的价。这就是「金币替代运气」
+	for id in ["press", "hedge", "double"]:
+		for affix in ["", "lone"]:
+			var c1 := GameData.make_card(str(id), 1, str(affix))
+			var c2 := GameData.make_card(str(id), 2, str(affix))
+			var c3 := GameData.make_card(str(id), 3, str(affix))
+			check(GameData.card_price(c1) + Profile.upgrade_cost(c1) == GameData.card_price(c2),
+				"%s%s：买 Lv1 + 升 Lv2 = Lv2 的价" % [str(id), "带词条" if str(affix) != "" else ""])
+			check(GameData.card_price(c2) + Profile.upgrade_cost(c2) == GameData.card_price(c3),
+				"%s%s：买 Lv2 + 升 Lv3 = Lv3 的价" % [str(id), "带词条" if str(affix) != "" else ""])
+
+	print("== 升星真的花掉钱 ==")
+	Profile.reset()
+	var card := GameData.make_card("press", 1, "")
+	Profile.collection = [card]
+	Profile.active_deck = [GameData.normalize(card)]
+	var bank0: int = Profile.bank
+	check(Profile.upgrade_card(GameData.card_uid(card)), "升星成功")
+	check(Profile.bank == bank0 - 80, "扣了 80（%d → %d）" % [bank0, Profile.bank])
+	check(GameData.card_lv(Profile.collection[0]) == 2, "收藏里那张升到 Lv2")
+	check(GameData.card_lv(Profile.active_deck[0]) == 2, "卡组里同一张也跟着升到 Lv2")
+
+	print("== 钱不够就升不了 ==")
+	Profile.reset()
+	Profile.collection = [GameData.make_card("double", 1, "")]
+	Profile.bank = 100
+	var lv_before := GameData.card_lv(Profile.collection[0])
+	check(not Profile.upgrade_card(GameData.card_uid(Profile.collection[0])), "100 金升不了 280 的重注")
+	check(Profile.bank == 100 and GameData.card_lv(Profile.collection[0]) == lv_before,
+		"失败时钱和等级都没动")
+
+
+# ------------------------------------------------------------
+#  加权掉落：契合你的流派
+# ------------------------------------------------------------
+func _test_weighted_loot() -> void:
+	print("== 掉落按牌组流派加权 ==")
+	# 「压」类 9 张的牌组
+	var press_deck: Array = []
+	for i in 9:
+		press_deck.append(GameData.make_card("press", 1, ""))
+
+	var hit_empty := 0
+	var hit_press := 0
+	var n := 800
+	for i in n:
+		if _is_press(GameData.roll_loot_card(false, NORMAL, [], 0)):
+			hit_empty += 1
+		if _is_press(GameData.roll_loot_card(false, NORMAL, press_deck, 0)):
+			hit_press += 1
+	var r_empty := float(hit_empty) / float(n)
+	var r_press := float(hit_press) / float(n)
+	print("    无牌组 %.1f%%　压类牌组 %.1f%%" % [r_empty * 100.0, r_press * 100.0])
+	check(r_press > r_empty + 0.15,
+		"压类牌组更容易抽到压类卡（%.1f%% → %.1f%%）" % [r_empty * 100.0, r_press * 100.0])
+	check(r_press > 0.40, "加权后压类出现率超过 40%%（实际 %.1f%%）" % (r_press * 100.0))
+
+	print("== 同名满 3 张的卡不进池 ==")
+	var three: Array = []
+	for i in 3:
+		three.append(GameData.make_card("press", 1, ""))
+	for i in 6:
+		three.append(GameData.make_card("guard", 1, ""))
+	var got_press := 0
+	for i in 600:
+		if GameData.card_id(GameData.roll_loot_card(false, NORMAL, three, 0)) == "press":
+			got_press += 1
+	check(got_press == 0, "press 已经 3 张，600 次里一次都没抽到（实际 %d）" % got_press)
+
+
+func _is_press(card) -> bool:
+	return GameData.card_tags(card).has("压")
+
+
+# ------------------------------------------------------------
+#  深潜质量阶梯
+# ------------------------------------------------------------
+func _test_deep_ladder() -> void:
+	print("== 深潜阶梯 ==")
+	var p0 := GameData.loot_profile(NORMAL, 0)
+	check(is_equal_approx(float(p0["lv2"]), 0.35) and is_equal_approx(float(p0["affix"]), 0.30)
+		and is_equal_approx(float(p0["lv3"]), 0.0), "阶段 1：Lv2 35% / 词条 30% / 无 Lv3")
+	var p1 := GameData.loot_profile(NORMAL, 1)
+	check(is_equal_approx(float(p1["lv2"]), 1.0), "阶段 2：Lv2 保底")
+	check(is_equal_approx(float(p1["affix"]), 0.45), "阶段 2：词条 45%")
+	var p3 := GameData.loot_profile(NORMAL, 3)
+	check(is_equal_approx(float(p3["affix"]), 1.0), "阶段 4：词条保底")
+	check(float(p3["lv3"]) > 0.0, "阶段 4：有 Lv3 概率（%.0f%%）" % (float(p3["lv3"]) * 100.0))
+	var p10 := GameData.loot_profile(NORMAL, 10)
+	check(is_equal_approx(float(p10["lv3"]), GameData.DEEP_LV3_MAX),
+		"很深的时候 Lv3 封顶在 %.0f%%" % (GameData.DEEP_LV3_MAX * 100.0))
+
+	var pr := GameData.loot_profile(ROOKIE, 9)
+	check(is_equal_approx(float(pr["lv2"]), 0.0) and is_equal_approx(float(pr["affix"]), 0.0)
+		and is_equal_approx(float(pr["lv3"]), 0.0), "新手场深层也只给裸 Lv1")
+
+	print("== 深层真的掉好东西 ==")
+	var deep_ok := 0
+	var deep_affix := 0
+	var deep_lv3 := 0
+	for i in 400:
+		var c := GameData.roll_loot_card(false, NORMAL, [], 3)
+		if GameData.card_lv(c) >= 2:
+			deep_ok += 1
+		if GameData.card_affix(c) != "":
+			deep_affix += 1
+		if GameData.card_lv(c) == 3:
+			deep_lv3 += 1
+	check(deep_ok == 400, "阶段 4 抽 400 次全部 ≥Lv2（%d）" % deep_ok)
+	check(deep_affix == 400, "阶段 4 抽 400 次全部带词条（%d）" % deep_affix)
+	check(deep_lv3 > 10 and deep_lv3 < 80, "阶段 4 的 Lv3 概率落在 10%%~45%% 区间（%d/400）" % deep_lv3)
+
+	var rookie_plain := 0
+	for i in 200:
+		var c := GameData.roll_loot_card(true, ROOKIE, [], 9)
+		if GameData.card_lv(c) == 1 and GameData.card_affix(c) == "":
+			rookie_plain += 1
+	check(rookie_plain == 200, "新手场就算在阶段 10 也只出裸 Lv1（%d/200）" % rookie_plain)
+
+	print("== 困难场更深 ==")
+	var ph := GameData.loot_profile(HARD, 0)
+	check(is_equal_approx(float(ph["lv2"]), 0.60), "困难场阶段 1 就是 Lv2 60%")
+
+
+# ------------------------------------------------------------
+#  当铺
+# ------------------------------------------------------------
+func _test_pawn() -> void:
+	print("== 当铺：破产不是清档 ==")
+	Profile.reset()
+	var deck := GameData.normalize_deck(GameData.PLAYER_STARTING_DECK)
+	Profile.collection = deck.duplicate()
+	Profile.active_deck = deck.duplicate()
+	Profile.bank = 1000
+
+	Profile.pawn_active_deck()
+	check(Profile.pawn.size() == 9, "9 张进了当铺（%d）" % Profile.pawn.size())
+	check(Profile.collection.is_empty(), "收藏里拿走了")
+	check(Profile.active_deck.is_empty(), "卡组清空")
+	check(Profile.pawn_locked, "刚押上的先锁住（下一局才能赎）")
+	check(not Profile.can_redeem(0), "锁着的时候赎不了")
+
+	Profile.unlock_pawn()
+	var price := Profile.pawn_price(Profile.pawn[0])
+	check(price >= 1, "赎回价 %d" % price)
+	var expect := int(round(float(GameData.card_price(Profile.pawn[0])) * 0.6))
+	check(price == expect, "赎回价 = 卡价 60%%（%d）" % price)
+
+	var bank0: int = Profile.bank
+	var size0: int = Profile.pawn.size()
+	check(Profile.redeem_from_pawn(0), "解锁之后能赎")
+	check(Profile.pawn.size() == size0 - 1, "当铺少了一张")
+	check(Profile.collection.size() == 1, "回到收藏里了")
+	check(Profile.bank == bank0 - price, "扣了 %d（%d → %d）" % [price, bank0, Profile.bank])
+
+	print("== 钱不够赎不回来 ==")
+	Profile.bank = 0
+	check(not Profile.can_redeem(0), "0 金赎不了")
+	check(not Profile.redeem_from_pawn(0), "赎回失败")
+	check(Profile.pawn.size() == size0 - 1, "当铺的东西还在（不会消失）")

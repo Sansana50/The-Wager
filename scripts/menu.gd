@@ -90,6 +90,10 @@ func _build() -> void:
 	fuse_btn.pressed.connect(_open_fuse)
 	row.add_child(fuse_btn)
 
+	var pawn_btn := _make_button("当 铺", 133, 46)
+	pawn_btn.pressed.connect(_open_pawn)
+	row.add_child(pawn_btn)
+
 	var codex_btn := _make_button("图 鉴", 280, 46)
 	codex_btn.pressed.connect(_open_codex)
 	vb.add_child(codex_btn)
@@ -125,6 +129,10 @@ func _open_shop() -> void:
 
 func _open_fuse() -> void:
 	get_tree().change_scene_to_file("res://fuse.tscn")
+
+
+func _open_pawn() -> void:
+	get_tree().change_scene_to_file("res://pawn.tscn")
 
 
 func _quit_game() -> void:

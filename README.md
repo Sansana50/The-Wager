@@ -56,7 +56,7 @@
   阶段 30 的敌人总本金约是阶段 1 的 8.9 倍。
 - **海克斯只在"新阶段开始"时给**，数量按档位（2 / 3 / 4）。拿满之后成长就到头了 —— 庄家没有。
 - **破产**：本金、本局金币、本局战利品全部消失；**新手场例外**，牌组还在。
-  普通 / 困难场连牌组一起丢（银行里的钱还在）。
+  普通 / 困难场丢掉的牌组**进当铺**（不是删除），下一局之后可以按身价 60% 赎回。
 - **血量恒定 100**：每场战斗回满，赢钱不会让你更抗打。
 - **掉落 = 敌人本金的百分比**：普通局 30% · 小 Boss 60% · 大 Boss **100%**（赢走他全部本金）。
   所以阶段越深，掉落自动越厚：阶段 1 打满约 150，阶段 5 约 330（2.2×），阶段 20 约 940（6.1×）。
@@ -97,9 +97,22 @@
 - **卡实例化**：每张卡是 `{id, lv, affix}`，同一张卡可以带不同的等级和词条
 - **12 个词条**：条件型（孤张/共鸣/末手）、转化型（硬提/回本/折算）、连锁型（接力/铺路）、风险型（险注/赤贫/贱卖/变币）
 - **战利品**：只有 Boss 掉卡，三选一，**撤离成功才进收藏**
+  - 抽卡按**你这一局牌组的流派加权**（`LOOT_TAG_WEIGHT = 3`）：9 张「压」的牌组抽到「压」类卡从 25% → **53%**
+  - 同名已满 3 张的卡直接不进池（抽到也用不了）
+  - **深潜质量阶梯**：阶段 2 起 Lv2 保底，阶段 4 起词条保底 + **Lv3 概率**（10% 起，每阶段 +5%，封顶 45%）
+  - **Lv3 只能从深层掉落拿到** —— 合成要 9 张，实际不可行
+  - 新手场不吃阶梯：素材农场，深层也只给裸 Lv1
 - **卡牌等级（Lv1/Lv2/Lv3）**：数值写在 CARD_LV，文案写在 CARD_DESC，三个等级走同一段结算代码
   - 铁律：**升级只放大收益，绝不放大代价**——加倍永远 +15% 爆率，血契永远掉 5 血
 - **合成**：3 张「同名 + 同级」→ 1 张高一级，产物**没有词条**；收藏不足 11 张不许合成；卡组里的牌不参与合成
+- **升星台**：花「差价」直接给一张卡 +1 级（在卡组详情里点）
+  - 小注 80 / 中注 160 / 重注 280（Lv1→Lv2）；Lv2→Lv3 是 240 / 480 / 840
+  - 不变式：**买一张 + 升一级 = 直接买高一级的价**。有 3 张就免费合成，只有 1 张就付差价，总价一样
+  - 所以金币是「替代运气」的资源，不是第二套定价
+- **当铺**：破产时带进去的牌组**进当铺，不是删除**；赎回价 = 卡价 60%
+  - 刚押上的要开过下一局才能赎（否则破产就成了免费换牌）
+  - 新手场不进当铺（那一档输了什么都不丢）
+  - 顺带：当铺是第二个金币出口，也是「继续」不再等于清零的原因
 - **卡组编辑**：卡组行和收藏区都是**真卡面**（0.65 倍，9 张一行），点开看完整卡面；
   - 为什么不是图鉴的 0.72：9×144 + 间距 = 1360 > 可用 1236，0.65（130 宽）是能一行放下 9 张的最大尺寸每张卡实例唯一（有 uid），同名最多 3 张
 - **卡店**：用银行的钱买卡，刷新货架 30
@@ -148,21 +161,22 @@
 ```
 godot-m0/
 ├── project.godot
-├── menu.tscn / codex.tscn / main.tscn / deck.tscn / shop.tscn / fuse.tscn
+├── menu.tscn / codex.tscn / main.tscn / deck.tscn / shop.tscn / fuse.tscn / pawn.tscn
 ├── scripts/
-│   ├── game_data.gd        # ★ 卡牌、海克斯、起始牌组、敌人、阶段与无尽成长
+│   ├── game_data.gd        # ★ 卡牌、海克斯、起始牌组、敌人、难度档位、阶段与奖励
 │   ├── gambler.gd          # ★ 一个赌徒 + 押注涨幅/爆率表
 │   ├── combat.gd           # ★ 牌桌流程 + 兑现系数
 │   ├── ui_theme.gd         # ★ 配色 / 主题 / 背景（所有场景共用）
 │   ├── card_view.gd        # ★ 卡牌 / 小牌 / 海克斯 控件 + 自定义 tooltip
-│   ├── overlays.gd         # ★ 遮罩层：牌组选择 / 海克斯 / 撤离点 / 破产 / 结算
+│   ├── overlays.gd         # ★ 遮罩层：选档 / 牌组选择 / 海克斯 / 撤离点 / 破产 / 结算
 │   ├── juice.gd            # ★ 手感层：飞卡 / 飘字 / 血条追赶 / 收手结算演出
-│   ├── profile.gd          # ★ 局外数据（银行），现在只是 static var
+│   ├── profile.gd          # ★ 局外数据（银行 / 收藏 / 卡组 / 当铺），现在只是 static var
 │   ├── menu.gd             # 主页
 │   ├── codex.gd            # 图鉴
-│   ├── collection_screen.gd # 卡组编辑器
+│   ├── collection_screen.gd # 卡组编辑器（详情里带升星台）
 │   ├── shop_screen.gd      # 卡店
 │   ├── fuse_screen.gd      # 合成（3 同名同级 → 1 高一级）
+│   ├── pawn_screen.gd      # 当铺（赎回破产丢掉的牌组）
 │   └── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
 ├── tests/
 │   ├── test_combat.gd
@@ -176,6 +190,8 @@ godot-m0/
 │   ├── test_extract_flow.gd # 撤离点「继续」之后必须真的开下一场
 │   ├── test_fusion.gd      # 合成规则
 │   ├── test_card_levels.gd # 卡牌三级数值与文案
+│   ├── test_modes.gd       # 三档难度：入场费/强度/收益递增
+│   ├── test_rewards.gd     # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 │   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 赌场搜打撤_v1.md
@@ -229,7 +245,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 十四个测试
+## 十五个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -246,6 +262,7 @@ godot --headless --path . --script res://tests/test_fusion.gd      # 合成：3 
 godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数值：代价不随等级变大
 godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里
 godot --headless --path . --script res://tests/test_modes.gd        # 三档：入场费/强度/收益递增，只有新手不丢牌组
+godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 ```
 
 ---
@@ -260,7 +277,10 @@ godot --path . res://codex.tscn    -- shotcard      # 卡片放大视图（Lv1�
 godot --path . res://codex.tscn    -- shotcard3     # 卡片放大视图（Lv3）
 godot --path . res://deck.tscn     -- shot        # 卡组（空收藏）
 godot --path . res://deck.tscn     -- shotdeck    # 卡组（半满，看置灰）
+godot --path . res://deck.tscn     -- shotdetail  # 卡牌详情（含升星台按钮）
 godot --path . res://shop.tscn     -- shot        # 卡店
+godot --path . res://pawn.tscn     -- shotpawn    # 当铺（可赎回）
+godot --path . res://pawn.tscn     -- shotlocked  # 当铺（刚押上，锁着）
 godot --path . res://fuse.tscn     -- shotfuse    # 合成列表
 godot --path . res://fuse.tscn     -- shotconfirm # 词条会被吃掉时的确认
 godot --path . res://main.tscn     -- shot          # 难度档位（开局第一屏）

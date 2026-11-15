@@ -475,6 +475,7 @@ func _build_ui() -> void:
 # ------------------------------------------------------------
 func _start_run() -> void:
 	Profile.ensure_ready()
+	Profile.unlock_pawn()   # 上一局掉进当铺的牌，从这一局开始可以赎回
 	run_loot = 0
 	run_loot_cards = []
 	_loot_shown = 0
@@ -583,8 +584,9 @@ func _on_combat_won() -> void:
 func _show_loot_select(big_boss: bool) -> void:
 	loot_choices = []
 	for i in GameData.LOOT_CHOICES:
-		# 大 Boss 保底至少一张带词条
-		loot_choices.append(GameData.roll_loot_card(big_boss and i == 0, Profile.mode))
+		# 大 Boss 保底至少一张带词条；卡名按这一局牌组的流派加权；阶段越深质量越好
+		loot_choices.append(GameData.roll_loot_card(
+			big_boss and i == 0, Profile.mode, run_deck, stage_index))
 	overlays.show_loot_select(loot_choices)
 
 
@@ -607,7 +609,8 @@ func _on_combat_lost() -> void:
 	# 新手场是唯一的例外：输了只是这一局白打，牌组还在。
 	# 这是它存在的全部理由 —— 让你能拿新牌组去试，而不用赌上它。
 	if GameData.mode_loses_deck(Profile.mode):
-		Profile.lose_active_deck()
+		# 不是删除：牌组进当铺，下一局起可以按身价的 60% 赎回来
+		Profile.pawn_active_deck()
 	overlays.show_game_over()
 
 

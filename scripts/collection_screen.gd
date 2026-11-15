@@ -16,8 +16,19 @@ var grid: GridContainer
 var deck_row: HBoxContainer
 var deck_label: Label
 var hint_label: Label
+var bank_label: Label
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
+
+
+func _refresh_bank() -> void:
+	if bank_label == null:
+		return
+	bank_label.text = "银行 %d　｜　入场费：新手免费 / 普通 %d / 困难 %d" % [
+		Profile.bank,
+		GameData.mode_fee(GameData.MODE_NORMAL),
+		GameData.mode_fee(GameData.MODE_HARD),
+	]
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
@@ -84,14 +95,10 @@ func _rebuild() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 
-	var bank_label := Label.new()
-	bank_label.text = "银行 %d　｜　入场费：新手免费 / 普通 %d / 困难 %d" % [
-		Profile.bank,
-		GameData.mode_fee(GameData.MODE_NORMAL),
-		GameData.mode_fee(GameData.MODE_HARD),
-	]
+	bank_label = Label.new()
 	bank_label.add_theme_font_size_override("font_size", 17)
 	top.add_child(bank_label)
+	_refresh_bank()
 
 	# ---- 当前卡组 ----
 	deck_label = Label.new()
@@ -191,6 +198,33 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 	]
 	overlay_box.add_child(info)
 
+	# ---- 升星台：花金币直接升一级（价格 = 差价，总价和「3 张合成」一样）----
+	var up_row := HBoxContainer.new()
+	up_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	overlay_box.add_child(up_row)
+
+	var up_uid := GameData.card_uid(card)
+	var lv_now := GameData.card_lv(card)
+	var up_cost := Profile.upgrade_cost(card)
+	var up := Button.new()
+	up.custom_minimum_size = Vector2(260, 44)
+	up.tooltip_text = "价格就是差价：有 3 张同名同级就免费合成，只有 1 张就付差价补上 —— 两边总价一样。"
+	if lv_now >= Profile.MAX_CARD_LV:
+		up.text = "已经满级（Lv%d）" % lv_now
+		up.disabled = true
+	elif up_cost <= 0:
+		up.text = "无法升星"
+		up.disabled = true
+	else:
+		up.text = "升到 Lv%d（%d 金币）" % [lv_now + 1, up_cost]
+		up.disabled = Profile.bank < up_cost
+		up.pressed.connect(func() -> void:
+			if Profile.upgrade_card(up_uid):
+				_close_detail()
+				_refresh()
+		)
+	up_row.add_child(up)
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -242,6 +276,7 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 #  刷新卡组行 / 提示
 # ------------------------------------------------------------
 func _refresh() -> void:
+	_refresh_bank()
 	for child in deck_row.get_children():
 		deck_row.remove_child(child)
 		child.queue_free()
