@@ -136,6 +136,11 @@ godot-m0/
 │   ├── test_extract_flow.gd # 撤离点「继续」之后必须真的开下一场
 │   ├── test_fusion.gd      # 合成规则
 │   └── test_card_levels.gd # 卡牌三级数值与文案
+├── docs/                   # 设计文档（比代码更难重建的那一部分）
+│   ├── 赌场搜打撤_v1.md
+│   ├── 赌博流派设计_v1.md
+│   ├── 肉鸽卡牌设计文档_v1.md
+│   └── 界面美化指南.md
 └── README.md
 ```
 
@@ -174,8 +179,10 @@ var bet_bust: Array = [0.10, 0.20, 0.35]
 ```gdscript
 const BASE_CASH := 0.4          # 你
 const BASE_DEALER_CASH := 0.8   # 庄家默认
-const BASE_MULTIPLIER_CAP := 10.0
 ```
+
+> 倍率**没有上限**（原来有个 10，已经删掉）。伤害 = 兑现系数 × 倍率²，所以倍率是平方级的——
+> 这也是倍率类卡牌的升级幅度被刻意压小的原因。
 
 **配色** → `scripts/ui_theme.gd` 顶部的 `C_*` 常量。
 
