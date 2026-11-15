@@ -232,6 +232,9 @@ godot-m0/
 │   ├── test_scenes.gd      # 8 个场景全部加载 + 实例化（防「启动灰屏」）
 │   ├── test_settings.gd    # 设置：默认值 / 落盘 / 读回 / 非法值兜底
 │   ├── test_save.gd        # 无痕存档：写盘 → 清内存 → 读回，uid 不撞车
+│   ├── test_invariants.gd  # 随机对局：数值不越界、每局都能结束
+│   ├── test_content.gd     # 全内容冒烟：每张卡 / 词条 / 海克斯都真的打一次
+│   ├── test_ui.gd          # 界面契约：卡片上的数字必须等于战斗层的数字
 │   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 赌场搜打撤_v1.md
@@ -285,7 +288,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 十八个测试
+## 二十一个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -306,6 +309,9 @@ godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 
 godot --headless --path . --script res://tests/test_scenes.gd       # 8 个场景全部实例化一遍（防「灰屏启动」）
 godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
 godot --headless --path . --script res://tests/test_save.gd         # 无痕存档：写盘 → 清内存 → 读回
+godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
+godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 海克斯 全打一遍
+godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
 ```
 
 ---

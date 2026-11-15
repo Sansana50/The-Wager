@@ -136,6 +136,31 @@ func _init() -> void:
 	main._flush_log()
 	check("秘密消息" in main.log_box.get_parsed_text(), "演出结束后才放出来")
 
+	print("== 情形⑧：放弃本局 = 撤离失败 ==")
+	Settings.default_mode = "normal"
+	main._on_mode_picked("normal")
+	Profile.collection = deck.duplicate()
+	Profile.active_deck = deck.duplicate()
+	Profile.pawn = []
+	main.run_augments = []
+	main.run_loot = 300
+	main.run_loot_cards = [GameData.make_card("press", 1, "")]
+	main._settle_abandon()
+	check(main.run_loot == 0, "桌上的钱清零")
+	check(main.run_loot_cards.is_empty(), "战利品清零")
+	check(Profile.pawn.size() == 9, "普通场放弃 → 牌组进当铺（%d 张）" % Profile.pawn.size())
+
+	print("== 情形⑨：带「保单」放弃不丢牌组 ==")
+	Profile.collection = deck.duplicate()
+	Profile.active_deck = deck.duplicate()
+	Profile.pawn = []
+	main.run_augments = ["policy"]
+	var pawn_n := Profile.pawn.size()
+	main._settle_abandon()
+	check(Profile.active_deck.size() == 9, "牌组还在（%d 张）" % Profile.active_deck.size())
+	check(Profile.pawn.size() == pawn_n, "当铺没有多出东西")
+
+	main.run_augments = []
 	print("")
 	if fails == 0:
 		print("ALL PASS")

@@ -753,6 +753,12 @@ func _cancel_abandon() -> void:
 
 
 func _do_abandon() -> void:
+	_settle_abandon()
+	get_tree().change_scene_to_file("res://menu.tscn")
+
+
+# 只做结算、不切场景 —— 方便测
+func _settle_abandon() -> void:
 	# 撤离失败：桌上的钱和战利品作废，牌组按档位规则处理（保单可以豁免）
 	run_loot = 0
 	run_loot_cards = []
@@ -760,7 +766,6 @@ func _do_abandon() -> void:
 	if GameData.mode_loses_deck(Profile.mode) and not run_augments.has("policy"):
 		Profile.pawn_active_deck()
 	Profile.save_now()
-	get_tree().change_scene_to_file("res://menu.tscn")
 
 
 # 这个位置打赢能拿多少金币（含难度档位的金币倍率 + 加码的复利）

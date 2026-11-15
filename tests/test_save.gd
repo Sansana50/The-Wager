@@ -19,6 +19,13 @@ func check(cond: bool, msg: String) -> void:
 		fails += 1
 
 
+func _write_raw(text: String) -> void:
+	var f := FileAccess.open(Profile.SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
+
+
 func _init() -> void:
 	Profile.persist = true   # 这个测试就是要读写盘
 
@@ -84,6 +91,30 @@ func _init() -> void:
 	var raw := f.get_as_text()
 	f.close()
 	check("\"collection\"" in raw and "press" in raw, "add_to_collection 立刻写进了文件")
+
+	print("== 存档损坏也不该把进度冲掉 ==")
+	Profile.reset()
+	Profile.bank = 777
+	for bad in ["这不是 json{{{", "[1,2,3]", "null", ""]:
+		_write_raw(str(bad))
+		Profile.load_now()
+		check(Profile.bank == 777, "「%s」→ 银行保持不变（%d）" % [str(bad).substr(0, 12), Profile.bank])
+
+	_write_raw("{\"bank\":\"abc\",\"collection\":\"nope\",\"pawn\":42,\"seen_tips\":[]}")
+	Profile.load_now()
+	check(Profile.bank == 777, "bank 不是数字 → 保持不变（%d）" % Profile.bank)
+	check(Profile.collection.is_empty() and Profile.pawn.is_empty(), "类型不对的收藏/当铺被忽略")
+	check(Profile.seen_tips.is_empty(), "类型不对的 seen_tips 被忽略")
+
+	_write_raw("{\"v\":99,\"bank\":1}")
+	Profile.load_now()
+	check(Profile.bank == 777, "版本号比我认识的新 → 不读（%d）" % Profile.bank)
+
+	_write_raw("{\"bank\":10,\"collection\":[{\"id\":\"no_such_card\",\"lv\":2,\"uid\":7}]}")
+	Profile.load_now()
+	check(Profile.bank == 10, "正常字段照读（%d）" % Profile.bank)
+	check(Profile.collection.size() == 1 and GameData.card_id(Profile.collection[0]) == "no_such_card",
+		"未知卡 id 也能读进来，不崩")
 
 	# ---- 还原玩家真实的存档 ----
 	if had_file:

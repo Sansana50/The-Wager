@@ -337,15 +337,27 @@ static func load_now() -> void:
 		return
 	var raw := f.get_as_text()
 	f.close()
-	var parsed: Variant = JSON.parse_string(raw)
+	# 先粗筛一遍：不是对象就别喂给 JSON 解析器（它会往控制台喷 ERROR）
+	var trimmed := raw.strip_edges()
+	if trimmed.is_empty() or not trimmed.begins_with("{"):
+		return
+	var parsed: Variant = JSON.parse_string(trimmed)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = parsed
-	bank = int(d.get("bank", STARTING_BANK))
+	# 版本比我们认识的新：别猜，保持现状
+	if int(d.get("v", 1)) > 1:
+		return
+	# 逐字段校验类型 —— 存档损坏时宁可保留内存里的值，也别把银行冲成 0
+	var bank_v: Variant = d.get("bank", bank)
+	if typeof(bank_v) == TYPE_INT or typeof(bank_v) == TYPE_FLOAT:
+		bank = maxi(0, int(bank_v))
 	collection = _cards_from(d.get("collection", []))
 	active_deck = _cards_from(d.get("active_deck", []))
 	pawn = _cards_from(d.get("pawn", []))
-	pawn_locked = bool(d.get("pawn_locked", false))
+	var locked_v: Variant = d.get("pawn_locked", pawn_locked)
+	if typeof(locked_v) == TYPE_BOOL:
+		pawn_locked = locked_v
 	var tips: Variant = d.get("seen_tips", {})
 	seen_tips = tips if typeof(tips) == TYPE_DICTIONARY else {}
 	GameData.raise_uid(int(d.get("uid", 0)))
