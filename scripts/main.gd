@@ -9,6 +9,7 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const Overlays = preload("res://scripts/overlays.gd")
 const Juice = preload("res://scripts/juice.gd")
 const Settings = preload("res://scripts/settings.gd")
+const SettingsPanel = preload("res://scripts/settings_panel.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -90,6 +91,7 @@ var insurance_label: Label
 var bet_hint_label: Label
 var bet_cards: Array = []       # 三档押注的小卡片 [{panel, style, gain, rate, cum, hovered}]
 var dice_box: VBoxContainer
+var settings_panel: Control = null   # 局内打开的设置覆盖层
 var dice_tray: PanelContainer
 var dice_tens: Label
 var dice_units: Label
@@ -111,7 +113,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
 		_capture_and_quit()
 
 
@@ -182,12 +184,19 @@ func _capture_and_quit() -> void:
 		_continue_run()
 		_shot_delay = 0.35
 	elif "shotabandon" in args:
-		# 局内点齿轮 → 放弃本局的确认框
+		# 局内齿轮 → 设置 → 返回主页 → 确认框
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)
 		_on_augment_clicked("iron_grip")
 		run_loot = 145
-		_confirm_abandon()
+		_open_settings_overlay()
+		_ask_abandon()
+	elif "shotsettings" in args:
+		# 局内设置覆盖层本身
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		_open_settings_overlay()
 	elif "shotdice" in args:
 		# 骰子落定那一刻
 		if starter_choices.size() > 0:
@@ -323,13 +332,13 @@ func _build_ui() -> void:
 	loot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top_row.add_child(loot_label)
 
-	# 局内也能进设置（全局入口）。从这儿离开 = 放弃本局，会先弹确认。
+	# 局内也能进设置（全局入口）。离开本局是设置里的另一个按钮，会先弹确认。
 	var gear := Button.new()
 	gear.text = "⚙"
-	gear.tooltip_text = "设置（离开本局）"
+	gear.tooltip_text = "设置"
 	gear.custom_minimum_size = Vector2(44, 34)
 	gear.add_theme_font_size_override("font_size", 20)
-	gear.pressed.connect(_confirm_abandon)
+	gear.pressed.connect(_open_settings_overlay)
 	top_row.add_child(gear)
 
 	augment_label = Label.new()
@@ -655,7 +664,35 @@ func _start_battle() -> void:
 
 
 # ------------------------------------------------------------
-#  放弃本局（从局内进设置 = 撤离失败）
+#  局内设置（覆盖层，不切场景 —— 切了这场就没了）
+# ------------------------------------------------------------
+func _open_settings_overlay() -> void:
+	if input_locked or settings_panel != null:
+		return
+	input_locked = true
+	settings_panel = SettingsPanel.new()
+	# 先 setup 再入树：_ready 会用空回调把界面建好，那样「关闭」按钮就不会出现
+	settings_panel.setup(_close_settings, func() -> void: _ask_abandon())
+	settings_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(settings_panel)
+
+
+func _close_settings() -> void:
+	if settings_panel != null:
+		settings_panel.queue_free()
+		settings_panel = null
+	input_locked = false
+	_refresh_ui()
+
+
+func _ask_abandon() -> void:
+	if settings_panel != null:
+		settings_panel.visible = false
+	_confirm_abandon()
+
+
+# ------------------------------------------------------------
+#  放弃本局（从设置里点「返回主页」）
 # ------------------------------------------------------------
 func _confirm_abandon() -> void:
 	if overlay == null or overlays == null:
@@ -708,7 +745,11 @@ func _cancel_abandon() -> void:
 	overlay.visible = false
 	_set_overlay_solid(false)
 	overlays.clear()
-	input_locked = false
+	if settings_panel != null:
+		# 从设置里点出来的确认框：取消就回到设置，别把玩家踢回牌桌
+		settings_panel.visible = true
+	else:
+		input_locked = false
 
 
 func _do_abandon() -> void:
@@ -719,7 +760,7 @@ func _do_abandon() -> void:
 	if GameData.mode_loses_deck(Profile.mode) and not run_augments.has("policy"):
 		Profile.pawn_active_deck()
 	Profile.save_now()
-	get_tree().change_scene_to_file("res://settings.tscn")
+	get_tree().change_scene_to_file("res://menu.tscn")
 
 
 # 这个位置打赢能拿多少金币（含难度档位的金币倍率 + 加码的复利）

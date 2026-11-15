@@ -166,7 +166,9 @@
   - 骰子**不是演出**：UI 先掷出一个 0..1 的值写进 `forced_bet_roll`，战斗用这个值判定 —— 屏幕上的点数和结果是同一个数
   - 判定概率含卡牌修正（「加倍」会额外 -15% 成功率），所以骰子显示的目标值可能和押注卡片上的数字不同
   - 术语统一成**成功率**：卡面 / 词条 / 海克斯 / 名词解释里不再出现「爆率」
-- **设置**（主页右上角的小齿轮）：**目前唯一写进磁盘的东西**（`user://settings.cfg`）
+- **设置**（主页右上角的小齿轮；**局内右上角也有**）：目前唯一写进磁盘的设置项（`user://settings.cfg`）
+  - 局内打开是**覆盖层**（`settings_panel.gd`），不切场景 —— 切了这场就没了
+  - 面板上有「关闭」（回牌桌）和「返回主页」；在局内点后者才会弹确认框，确认后按**撤离失败**结算
   - 演出速度（慢 / 正常 / 快，系数 1.45 / 1.0 / 0.62）—— 只作用于**重复性**演出：骰子、飞卡、飘字、落位、爆牌暂停
   - 骰子动画（每次都掷 / 只押 2·3 / 不播）；爆牌暂停 0.2–1.5 秒
   - 悬停预览开关、成功率图标（✓/!/✗，色弱友好）
@@ -209,8 +211,9 @@ godot-m0/
 │   ├── shop_screen.gd      # 卡店
 │   ├── fuse_screen.gd      # 合成（3 同名同级 → 1 高一级）
 │   ├── pawn_screen.gd      # 当铺（赎回破产丢掉的牌组）
-│   ├── settings.gd         # ★ 设置：目前唯一写进磁盘的东西（user://settings.cfg）
-│   ├── settings_screen.gd  # 设置页
+│   ├── settings.gd         # ★ 设置：写进磁盘（user://settings.cfg）
+│   ├── settings_panel.gd   # 设置界面本体（独立场景和局内覆盖层共用）
+│   ├── settings_screen.gd  # 独立场景版（主页入口）
 │   └── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
 ├── tests/
 │   ├── test_combat.gd
@@ -333,7 +336,8 @@ godot --path . res://main.tscn     -- shotover      # 破产结算
 godot --path . res://main.tscn     -- shotinst      # 带等级/词条的卡面
 godot --path . res://main.tscn     -- shotloot      # 战利品三选一
 godot --path . res://main.tscn     -- shotdice      # 骰子判定（两个十面骰落定）
-godot --path . res://main.tscn     -- shotabandon   # 局内齿轮 → 放弃本局确认
+godot --path . res://main.tscn     -- shotsettings   # 局内设置覆盖层
+godot --path . res://main.tscn     -- shotabandon   # 设置里点「返回主页」后的确认框
 godot --path . res://main.tscn     -- shotpreview   # 悬停预览
 godot --path . res://main.tscn     -- shotplay      # 出牌飞行（半路）
 godot --path . res://main.tscn     -- shotcash      # 收手结算（倍率→伤害）
