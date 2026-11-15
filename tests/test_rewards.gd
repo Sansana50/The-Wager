@@ -291,7 +291,7 @@ func _test_new_augments() -> void:
 	var deep9 := _fight_with(GameData.PLAYER_STARTING_DECK, ["deep_pocket"], 9)
 	check(is_equal_approx(deep9.player.damage_mult, 1.4), "再深也封顶在 1.4")
 
-	print("== 金库：每回合前 2 次押注爆率 -10% ==")
+	print("== 金库：每回合前 2 次押注成功率 +10% ==")
 	var vault := _fight_with(GameData.PLAYER_STARTING_DECK, ["vault"], 0)
 	var plain_bust := _fight_with(GameData.PLAYER_STARTING_DECK, [], 0)
 	plain_bust.player.bets_this_turn = 0

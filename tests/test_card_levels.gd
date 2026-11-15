@@ -92,7 +92,7 @@ func _init() -> void:
 		c.busted.connect(c.continue_after_bust)
 		c.setup([GameData.make_card("insight", lv, "")], 100, GameData.OPPONENTS[0], [])
 		var ch := c._bust_chance_for(c.player, GameData.make_card("insight", lv, ""), 3)
-		check(ch < base_chance, "看牌 Lv%d 押 3 爆率降到 %.0f%%" % [lv, ch * 100.0])
+		check(ch < base_chance, "看牌 Lv%d 押 3 成功率升到 %.0f%%" % [lv, (1.0 - ch) * 100.0])
 		if lv == 3:
 			check(ch <= 0.001, "看牌 Lv3 押 3 完全不爆（%.3f）" % ch)
 

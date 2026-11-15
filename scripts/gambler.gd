@@ -25,7 +25,7 @@ var start_multiplier := 1.0
 var keep_insurance_always := false  # 硬抗：保险永不清零
 var backwater := false              # 背水：低血时兑现系数 +0.20
 var chip_gain_mult := 1             # 金库：给筹码的卡效果翻倍
-var bust_easy_bets := 0             # 金库：每回合前 N 次押注爆率减免
+var bust_easy_bets := 0             # 金库：每回合前 N 次押注成功率加成
 var bust_easy_discount := 0.0       #        减免多少
 var free_first_card := false        # 抽水机：每回合第一张牌不花筹码
 var damage_mult := 1.0              # 深口袋：按阶段给的伤害乘区
@@ -40,7 +40,7 @@ var bets_this_turn := 0
 
 # 本回合打过哪些牌（按 id）——「共鸣」要看这个
 var played_this_turn: Array = []
-# 下一次押注的爆率减免（一次性）——「铺路」写在这里
+# 下一次押注的成功率加成（一次性）——「铺路」写在这里
 var next_bust_reduction := 0.0
 
 # 本回合的兑现系数加成（"守"和"穷"流派靠它把保险 / 低本金转成伤害）
@@ -114,7 +114,7 @@ func next_bust_chance(bet: int) -> float:
 	var idx := clampi(bet, 1, bet_bust.size()) - 1
 	var c := float(bet_bust[idx]) + BUST_PER_PLAY * float(bets_this_turn)
 	# 金库：每回合前几次押注打折。
-	# 注意 BUST_PER_PLAY 目前是 0 —— 爆率不随次数累加，真正的风险是
+	# 注意 BUST_PER_PLAY 目前是 0 —— 爆率不随次数累加（对外统一说「成功率」），真正的风险是
 	# 「一回合打 N 张 = N 次独立 35%」，所以减免必须按「第几次」给。
 	if bets_this_turn < bust_easy_bets:
 		c -= bust_easy_discount

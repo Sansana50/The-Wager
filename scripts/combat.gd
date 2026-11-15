@@ -53,7 +53,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 	finished = false
 	player_won = false
 	round_index = 1
-	rng.randomize()   # 每场战斗独立随机，别让所有战斗共用一条爆率序列
+	rng.randomize()   # 每场战斗独立随机，别让所有战斗共用一条随机序列
 	player_turn_active = false
 	player_cash = BASE_CASH
 	dealer_cash = float(opponent.get("cash", BASE_DEALER_CASH))
@@ -363,7 +363,7 @@ func _resolve_bet(side: Gambler, card: Dictionary, bet: int) -> bool:
 	return false
 
 
-# 这一次押注的爆率（不含随机判定）
+# 这一次押注的成功率（不含随机判定）
 func _bust_chance_for(side: Gambler, card: Dictionary, bet: int) -> float:
 	var card_id := GameData.card_id(card)
 	var affix := _affix_of(side, card)
@@ -371,7 +371,7 @@ func _bust_chance_for(side: Gambler, card: Dictionary, bet: int) -> float:
 	if card_id == "double":
 		chance = minf(chance + 0.15, 0.95)
 	if card_id == "insight":
-		# 爆率削减随等级走：Lv1 -20% / Lv2 -30% / Lv3 -45%
+		# 成功率加成随等级走：Lv1 +20% / Lv2 +30% / Lv3 +45%
 		chance = maxf(chance - GameData.lv_val(card, "cut", 0.20), 0.0)
 	if affix == "risky":
 		chance = minf(chance + 0.10, 0.95)
@@ -387,7 +387,7 @@ func _base_cash(side: Gambler) -> float:
 # 没爆的情况下，这张牌对 side 做的全部改动
 #
 # 所有数值都从 GameData.lv_val(card, ...) 取，所以 Lv1/Lv2/Lv3 走同一段代码。
-# 代价（爆率、掉血、掉本金）写死在这里，不随等级变化 —— 升级只放大收益。
+# 代价（成功率、掉血、掉本金）写死在这里，不随等级变化 —— 升级只放大收益。
 func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
 	var card_id := GameData.card_id(card)
 	var affix := _affix_of(side, card)
@@ -625,7 +625,7 @@ func _finish(won_by_player: bool) -> void:
 #
 #  做法是照真实出牌的顺序临时改一下玩家状态、跑一遍 _apply_card_effects，
 #  记下结果再还原。这样预览和实际结算永远是同一份代码，不会各说各话。
-#  （爆率不模拟 —— 它是随机的，单独返回让 UI 显示。）
+#  （成功率不模拟 —— 它是随机的，单独返回让 UI 显示。）
 # ------------------------------------------------------------
 func preview_play(index: int, bet: int) -> Dictionary:
 	if finished or not player_turn_active:

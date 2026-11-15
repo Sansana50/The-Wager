@@ -332,6 +332,7 @@ func _render(kind: String) -> void:
 					tint,
 				))
 		"enemies":
+			grid.columns = 3
 			for opp in GameData.OPPONENTS:
 				var sub := "本金 %d　每张押 %d" % [opp["bankroll"], opp["bet"]]
 				if opp["can_bust"]:
@@ -343,6 +344,9 @@ func _render(kind: String) -> void:
 					UiTheme.C_DEALER,
 				))
 		"glossary":
+			# 注意：每个分支都必须自己设 columns —— 它会被上一个页签的值带走，
+			# 之前 enemies / glossary 没设，从「卡牌」（6 列）切过来就会撑出屏幕右边。
+			grid.columns = 3
 			for entry in GameData.GLOSSARY:
 				grid.add_child(_make_entry(
 					str(entry["term"]),

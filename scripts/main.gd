@@ -85,8 +85,7 @@ var chips_label: Label
 var multiplier_label: Label
 var insurance_label: Label
 var bet_hint_label: Label
-var bet_buttons: Array = []
-var bet_group: ButtonGroup
+var bet_cards: Array = []       # 三档押注的小卡片 [{panel, style, gain, rate, cum, hovered}]
 var end_turn_button: Button
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
@@ -413,18 +412,14 @@ func _build_ui() -> void:
 	bet_title.add_theme_font_size_override("font_size", 17)
 	action_row.add_child(bet_title)
 
-	bet_group = ButtonGroup.new()
+	var bet_sub := Label.new()
+	bet_sub.text = "成功率"
+	bet_sub.add_theme_font_size_override("font_size", 13)
+	bet_sub.add_theme_color_override("font_color", C_TEXT_DIM)
+	action_row.add_child(bet_sub)
+
 	for i in range(1, GameData.MAX_BET + 1):
-		var b := Button.new()
-		b.text = "%d  +%d" % [i, int(Gambler.BASE_BET_GAIN[i - 1])]
-		b.toggle_mode = true
-		b.button_group = bet_group
-		b.custom_minimum_size = Vector2(86, 38)
-		b.add_theme_font_size_override("font_size", 17)
-		b.tooltip_text = ""
-		b.toggled.connect(_on_bet_toggled.bind(i))
-		action_row.add_child(b)
-		bet_buttons.append(b)
+		action_row.add_child(_make_bet_card(i))
 
 	bet_hint_label = Label.new()
 	bet_hint_label.add_theme_font_size_override("font_size", 16)
@@ -437,8 +432,8 @@ func _build_ui() -> void:
 
 	end_turn_button = Button.new()
 	end_turn_button.text = "收手"
-	end_turn_button.custom_minimum_size = Vector2(200, 44)
-	end_turn_button.add_theme_font_size_override("font_size", 19)
+	end_turn_button.custom_minimum_size = Vector2(190, 56)
+	end_turn_button.add_theme_font_size_override("font_size", 20)
 	end_turn_button.add_theme_stylebox_override("normal", _make_box(Color("#3A2F14"), C_GOLD_DIM, 10, 2))
 	end_turn_button.add_theme_stylebox_override("hover", _make_box(Color("#54431A"), C_GOLD, 10, 2))
 	end_turn_button.add_theme_stylebox_override("pressed", _make_box(Color("#6B5520"), C_GOLD, 10, 2))
@@ -467,7 +462,6 @@ func _build_ui() -> void:
 	overlay_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(overlay_box)
 
-	bet_buttons[0].button_pressed = true
 	cards.build_tooltip()
 
 
@@ -776,16 +770,10 @@ func _refresh_bar() -> void:
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
 	insurance_label.text = "保险 %d" % combat.player.insurance
 	_refresh_multiplier_display()
-	bet_hint_label.text = _bet_hint_text()
+	bet_hint_label.text = ""
 
 	end_turn_button.disabled = combat.finished or not combat.player_turn_active or input_locked
-	end_turn_button.text = "收手（%d 伤害）" % combat.player_expected_cash()
-
-	for i in bet_buttons.size():
-		var b: Button = bet_buttons[i]
-		# 海克斯可能改写过押注表，所以每帧按实际值刷新
-		b.text = "%d  +%d" % [i + 1, combat.player.bet_gain(i + 1)]
-		b.disabled = combat.finished or (combat.player.chips < (i + 1) and not combat.player.next_free)
+	_refresh_bet_cards()
 
 
 # ------------------------------------------------------------
@@ -843,7 +831,8 @@ func _apply_mult_text(m: float) -> void:
 	if combat == null:
 		return
 	var f: float = combat.player_cash_factor()
-	var dmg := int(round(f * m * m))
+	# 深口袋会额外乘一个伤害乘区，这里必须一起算，否则界面显示和真实伤害对不上
+	var dmg := int(round(f * m * m * combat.player.damage_mult))
 	multiplier_label.text = "倍率 ×%.1f　兑现系数 %.2f → 收手 %d 伤害" % [m, f, dmg]
 	multiplier_label.add_theme_color_override("font_color", juice.mult_color(m))
 
@@ -1006,20 +995,6 @@ func _process(_delta: float) -> void:
 	_update_preview_at(get_global_mouse_position())
 
 
-# 押注提示的文本（底栏 + 预览都从这一个地方生成）
-func _bet_hint_text() -> String:
-	if combat == null:
-		return ""
-	var next_m: float = combat.player.multiplier + float(combat.player.bet_gain(selected_bet))
-	return "押 %d：倍率 +%d（×%.1f → ×%.1f），爆率 %.0f%%" % [
-		selected_bet,
-		combat.player.bet_gain(selected_bet),
-		combat.player.multiplier,
-		next_m,
-		combat.player.next_bust_chance(selected_bet) * 100.0,
-	]
-
-
 # 把预览会改写的那几行还原成「当前真实值」。
 # 预览只写「有变化的那几格」，所以换一张牌之前必须先还原 ——
 # 否则上一张牌的增量会留在屏幕上（从「护盘」移到「压注」时保险还显示 0 → 9）。
@@ -1031,7 +1006,140 @@ func _reset_preview_labels() -> void:
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
 	insurance_label.text = "保险 %d" % combat.player.insurance
 	_refresh_multiplier_display()
-	bet_hint_label.text = _bet_hint_text()
+	bet_hint_label.text = ""
+	_refresh_bet_cards()
+
+
+# ------------------------------------------------------------
+#  押注卡片：一档一张，自己写清「倍率 +N / 成功率 / 连打风险」
+# ------------------------------------------------------------
+func _make_bet_card(bet: int) -> Control:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(164, 58)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.tooltip_text = "爆了：倍率归 1、-%d 本金、本回合结束" % Combat.BASE_BUST_HP_COST
+
+	var style := _make_box(Color("#0C1712"), C_PANEL_EDGE, 10, 2)
+	style.set_content_margin_all(6)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 0)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(vb)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top)
+
+	var name_label := Label.new()
+	name_label.text = "押 %d" % bet
+	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_color_override("font_color", C_TEXT)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(name_label)
+
+	var gain_label := Label.new()
+	gain_label.add_theme_font_size_override("font_size", 14)
+	gain_label.add_theme_color_override("font_color", C_GOLD)
+	gain_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(gain_label)
+
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 6)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(bottom)
+
+	var rate_label := Label.new()
+	rate_label.add_theme_font_size_override("font_size", 19)
+	rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(rate_label)
+
+	var cum_label := Label.new()
+	cum_label.add_theme_font_size_override("font_size", 12)
+	cum_label.add_theme_color_override("font_color", C_TEXT_DIM)
+	cum_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(cum_label)
+
+	panel.gui_input.connect(_on_bet_card_input.bind(bet))
+	panel.mouse_entered.connect(func() -> void: _set_bet_hover(bet, true))
+	panel.mouse_exited.connect(func() -> void: _set_bet_hover(bet, false))
+
+	bet_cards.append({
+		"panel": panel, "style": style,
+		"gain": gain_label, "rate": rate_label, "cum": cum_label,
+		"hovered": false,
+	})
+	return panel
+
+
+func _set_bet_hover(bet: int, on: bool) -> void:
+	if bet < 1 or bet > bet_cards.size():
+		return
+	bet_cards[bet - 1]["hovered"] = on
+	_refresh_bet_cards()
+
+
+func _on_bet_card_input(event: InputEvent, bet: int) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+		select_bet(bet)
+
+
+func select_bet(bet: int) -> void:
+	if combat == null or combat.finished or input_locked or not combat.player_turn_active:
+		return
+	selected_bet = clampi(bet, 1, GameData.MAX_BET)
+	_refresh_ui()
+
+
+# 成功率越高越绿，越低越红 —— 颜色跟风险走，不跟数值大小走
+func _rate_color(rate: float) -> Color:
+	if rate >= 0.85:
+		return Color("#7ED8A0")
+	if rate >= 0.75:
+		return Color("#E0C060")
+	return Color("#D2685A")
+
+
+func _refresh_bet_cards() -> void:
+	if combat == null:
+		return
+	var hand_n := combat.player.hand.size()
+	var can_act: bool = combat.player_turn_active and not combat.finished and not input_locked
+	for idx in bet_cards.size():
+		var info: Dictionary = bet_cards[idx]
+		var bet := idx + 1
+		var gain: int = combat.player.bet_gain(bet)
+		var rate := clampf(1.0 - combat.player.next_bust_chance(bet), 0.0, 1.0)
+
+		info["gain"].text = "倍率 +%d" % gain
+		info["rate"].text = "%d%%" % int(round(rate * 100.0))
+		info["rate"].add_theme_color_override("font_color", _rate_color(rate))
+		# 「连打」= 把这一回合剩下的手牌都按这个押注打出去，全部成功的概率
+		if hand_n >= 2:
+			info["cum"].text = "连打 %d 张 %d%%" % [
+				hand_n, int(round(pow(rate, float(hand_n)) * 100.0))]
+		else:
+			info["cum"].text = ""
+
+		var afford: bool = combat.player.chips >= bet or combat.player.next_free
+		var selected := bet == selected_bet
+		var style: StyleBoxFlat = info["style"]
+		if not can_act or not afford:
+			style.bg_color = Color("#0A120E")
+			style.border_color = Color("#233029")
+			info["panel"].modulate = Color(1, 1, 1, 0.45)
+		elif selected:
+			style.bg_color = Color("#3A2F14")
+			style.border_color = C_GOLD
+			info["panel"].modulate = Color.WHITE
+		else:
+			style.bg_color = Color("#0C1712")
+			style.border_color = C_GOLD if bool(info["hovered"]) else C_PANEL_EDGE
+			info["panel"].modulate = Color.WHITE
+		style.set_border_width_all(3 if selected else 2)
 
 
 # 命中检测 + 状态切换。抽出来是为了能脱离鼠标事件直接测。
@@ -1098,12 +1206,6 @@ func _spawn_play_fx(index: int) -> void:
 	# 改成就地朝观众放大一下再化掉 —— 一样是「打出去了」，但不挡任何东西。
 	var to := from + Vector2(0, -16)
 	juice.fly_card(combat.player.hand[index], cards, from, to)
-
-
-func _on_bet_toggled(pressed: bool, bet: int) -> void:
-	if pressed:
-		selected_bet = bet
-		_refresh_ui()
 
 
 func _on_end_turn_pressed() -> void:
