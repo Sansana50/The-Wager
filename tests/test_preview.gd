@@ -8,6 +8,8 @@ extends SceneTree
 #
 #   godot --headless --path . --script res://tests/test_preview.gd
 
+const GameData = preload("res://scripts/game_data.gd")
+
 var fails := 0
 var main = null
 
@@ -109,6 +111,27 @@ func _init() -> void:
 	check(not has_preview(), "筹码不够时不显示预览")
 	check(main._preview_blocked == 0, "打不了的牌被记下，不会每帧重试")
 	main.combat.player.chips = 3
+
+	print("== 换牌时上一张的增量必须清掉 ==")
+	# 曾经的 bug：从有保险的牌移到没保险的牌，保险那格还留着「0 → 9」
+	main.combat.player.chips = 9
+	main.combat.player.insurance = 0
+	main.selected_bet = 1
+	main.combat.player.hand = [
+		GameData.make_card("guard", 1, ""),
+		GameData.make_card("press", 1, ""),
+	]
+	main._refresh_ui()
+	await self.process_frame
+	await self.process_frame
+	hover(card_center(0))
+	check("→" in str(main.insurance_label.text),
+		"护盘把保险预览带出来：%s" % str(main.insurance_label.text))
+	hover(card_center(1))
+	check(not ("→" in str(main.insurance_label.text)),
+		"移到压注之后保险预览要消失（现在是 %s）" % str(main.insurance_label.text))
+	hover(Vector2(640.0, 120.0))
+	check(not ("→" in str(main.insurance_label.text)), "移出之后也保持干净")
 
 	print("")
 	if fails == 0:

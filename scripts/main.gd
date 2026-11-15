@@ -774,16 +774,9 @@ func _refresh_bar() -> void:
 	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
 	_refresh_player_hp()
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
-	insurance_label.text = "" if combat.player.insurance <= 0 else "保险 %d" % combat.player.insurance
+	insurance_label.text = "保险 %d" % combat.player.insurance
 	_refresh_multiplier_display()
-	var next_m: float = combat.player.multiplier + float(combat.player.bet_gain(selected_bet))
-	bet_hint_label.text = "押 %d：倍率 +%d（×%.1f → ×%.1f），爆率 %.0f%%" % [
-		selected_bet,
-		combat.player.bet_gain(selected_bet),
-		combat.player.multiplier,
-		next_m,
-		combat.player.next_bust_chance(selected_bet) * 100.0,
-	]
+	bet_hint_label.text = _bet_hint_text()
 
 	end_turn_button.disabled = combat.finished or not combat.player_turn_active or input_locked
 	end_turn_button.text = "收手（%d 伤害）" % combat.player_expected_cash()
@@ -944,6 +937,7 @@ func _show_preview(index: int) -> void:
 		return
 
 	_preview_blocked = -1
+	_reset_preview_labels()   # 先把上一张牌的增量擦掉，再写这一张的
 	var b: Dictionary = p["before"]
 	var a: Dictionary = p["after"]
 
@@ -1010,6 +1004,34 @@ func _process(_delta: float) -> void:
 		return
 
 	_update_preview_at(get_global_mouse_position())
+
+
+# 押注提示的文本（底栏 + 预览都从这一个地方生成）
+func _bet_hint_text() -> String:
+	if combat == null:
+		return ""
+	var next_m: float = combat.player.multiplier + float(combat.player.bet_gain(selected_bet))
+	return "押 %d：倍率 +%d（×%.1f → ×%.1f），爆率 %.0f%%" % [
+		selected_bet,
+		combat.player.bet_gain(selected_bet),
+		combat.player.multiplier,
+		next_m,
+		combat.player.next_bust_chance(selected_bet) * 100.0,
+	]
+
+
+# 把预览会改写的那几行还原成「当前真实值」。
+# 预览只写「有变化的那几格」，所以换一张牌之前必须先还原 ——
+# 否则上一张牌的增量会留在屏幕上（从「护盘」移到「压注」时保险还显示 0 → 9）。
+func _reset_preview_labels() -> void:
+	if combat == null:
+		return
+	_cancel_pulse()
+	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
+	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
+	insurance_label.text = "保险 %d" % combat.player.insurance
+	_refresh_multiplier_display()
+	bet_hint_label.text = _bet_hint_text()
 
 
 # 命中检测 + 状态切换。抽出来是为了能脱离鼠标事件直接测。
