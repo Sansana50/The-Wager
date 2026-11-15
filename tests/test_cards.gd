@@ -93,10 +93,20 @@ func _init() -> void:
 	check(GameData.card_uid(GameData.normalize("press")) > 0, "字符串正常化后有 uid")
 
 	print("== 卡价 ==")
+	# 定价 = 稀有度：档位 40/80/140，等级 ×1/×3/×9，词条 ×1.45
 	check(GameData.card_price(GameData.make_card("press")) == 40, "小注 40")
-	check(GameData.card_price(GameData.make_card("double")) == 220, "重注 220")
-	check(GameData.card_price(GameData.make_card("press", 2)) == 60, "Lv2 ×1.5")
-	check(GameData.card_price(GameData.make_card("press", 1, "lone")) == 120, "带词条 +80")
+	check(GameData.card_price(GameData.make_card("hedge")) == 80, "中注 80")
+	check(GameData.card_price(GameData.make_card("double")) == 140, "重注 140")
+	check(GameData.card_price(GameData.make_card("press", 2)) == 120, "Lv2 = 3 张的价（120）")
+	check(GameData.card_price(GameData.make_card("press", 3)) == 360, "Lv3 = 9 张的价（360）")
+	check(GameData.card_price(GameData.make_card("press", 1, "lone")) == 58, "带词条 ×1.45（58）")
+	check(GameData.card_price(GameData.make_card("double", 1, "lone")) == 203, "重注带词条 203")
+	# 词条在三个档位上的相对加价必须一致
+	var r1 := float(GameData.card_price(GameData.make_card("press", 1, "lone"))) / 40.0
+	var r2 := float(GameData.card_price(GameData.make_card("hedge", 1, "lone"))) / 80.0
+	var r3 := float(GameData.card_price(GameData.make_card("double", 1, "lone"))) / 140.0
+	check(absf(r1 - r2) < 0.05 and absf(r2 - r3) < 0.05,
+		"词条加价在三个档位上一致（%.2f / %.2f / %.2f）" % [r1, r2, r3])
 
 	print("== 收藏 / 牌组规则 ==")
 	Profile.reset()

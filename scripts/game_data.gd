@@ -533,9 +533,17 @@ static func roll_loot_card(force_affix: bool = false) -> Dictionary:
 
 
 # ---------------- 卡价（卡店用） ----------------
-const TIER_PRICE := [40, 100, 220]
-const PRICE_LV_MULT := [1.0, 1.5, 2.5]
-const PRICE_AFFIX_BONUS := 80
+#
+# 定价原则：**价格 = 稀有度**，不是战力。
+#   - 档位压平到 1 : 2 : 3.5。重注只比小注贵 3.5 倍，不再让它像陷阱，
+#     玩家的选择应该是「效果 vs 代价」，不是「挑便宜的」。
+#   - 等级乘区就是合成的真实成本：3 张合 1 张 = ×3，9 张 = ×9。
+#     这样「买」和「合」是同一套价格，玩家不会觉得哪条路被坑。
+#   - 词条按比例加价（+45%），不用固定值。固定 +80 会让小注词条卖到 3 倍卡价，
+#     而重注词条只贵三分之一 —— 同一个词条，相对价格差了 5 倍。
+const TIER_PRICE := [40, 80, 140]
+const PRICE_LV_MULT := [1.0, 3.0, 9.0]
+const PRICE_AFFIX_MULT := 1.45
 const SHOP_SLOTS := 3
 const SHOP_REFRESH_COST := 30
 
@@ -549,7 +557,7 @@ static func card_price(card) -> int:
 		has_affix = str(card.get("affix", "")) != ""
 	base *= float(PRICE_LV_MULT[clampi(lv - 1, 0, 2)])
 	if has_affix:
-		base += float(PRICE_AFFIX_BONUS)
+		base *= PRICE_AFFIX_MULT
 	return int(round(base))
 
 
