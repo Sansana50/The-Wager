@@ -129,6 +129,32 @@ func _init() -> void:
 			or (b.player.chips > a.player.chips)
 		check(better, "%s 的 Lv3 比 Lv1 强" % id)
 
+	print("== 图鉴高亮：标签配对、三级颜色不同、没有嵌套 ==")
+	var hl1 := GameData.lv_color(1)
+	var hl2 := GameData.lv_color(2)
+	var hl3 := GameData.lv_color(3)
+	check(hl1 != hl2 and hl2 != hl3 and hl1 != hl3, "三个等级的高亮色互不相同")
+	var bad_tags: Array[String] = []
+	var no_hl: Array[String] = []
+	for id in GameData.CARDS:
+		for lv in [1, 2, 3]:
+			var t := GameData.highlighted_desc(str(id), lv)
+			var opens := t.count("[color=")
+			var closes := t.count("[/color]")
+			if opens != closes:
+				bad_tags.append("%s Lv%d：%d 开 / %d 闭" % [str(id), lv, opens, closes])
+			if opens == 0:
+				no_hl.append("%s Lv%d" % [str(id), lv])
+			if t.contains("[color=#[a-f0-9]*][color="):
+				bad_tags.append("%s Lv%d：嵌套标签" % [str(id), lv])
+	check(bad_tags.is_empty(), "108 条描述的 BBCode 标签都配对、无嵌套（异常 %s）" % str(bad_tags))
+	check(no_hl.is_empty(), "每条描述至少有一个高亮（没高亮的 %s）" % str(no_hl))
+
+	var sample := GameData.highlight_text("筹码 +2，倍率 ×2。", 3)
+	check(sample.contains(GameData.lv_color(3).to_html(false)), "高亮用的是第 3 级的颜色")
+	check(sample.contains("筹码") and sample.contains("+2"), "术语和数值都被承载")
+	check(not sample.contains(" 筹码"), "术语前的空格不进高亮区")
+
 	print("")
 	if fails == 0:
 		print("ALL PASS")

@@ -90,8 +90,10 @@
 - **搜打撤循环**：无尽阶段 + 撤离点（离场 / 继续）+ 银行存款（仅内存，新手 500）
 - **卡组编辑 + 卡店**：都能用了
 - **图鉴**：查卡牌、海克斯、**词条**、敌人、**名词解释**（5 个页签）
-  - 卡牌条目**一次列出 Lv1/Lv2/Lv3 三级数值**，下面跟一段**不含数字**的玩法说明
-  - 数字只有一个来源（CARD_LV / CARD_DESC），玩法说明写在 CARD_STRATEGY——同一个数不会存在三份而互相对不上
+  - 卡牌页：每张卡只出现一次，显示 **Lv1 卡面**；点开看放大卡面
+  - 放大视图右上角切 I / II / III，下方小字灰显另外两级（保留升级对比）
+  - 描述里的**数值和术语高亮**，且**每级颜色不同**：Lv1 青绿 / Lv2 金 / Lv3 暖橙红
+  - 卡面左上的罗马数字也用同一套颜色 ——「颜色 = 等级」在全游戏统一
 - **爆牌反馈**：红闪 + 震屏 + 大字「爆了」，暂停约 1 秒再结算
 - **手感层**（`juice.gd`，纯表现、不碰规则）：
   - 出牌：卡片从手牌飞上牌桌，手牌张数变化时淡入落位
@@ -218,6 +220,8 @@ godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人�
 godot --path . res://menu.tscn     -- shot
 godot --path . res://codex.tscn    -- shot
 godot --path . res://codex.tscn    -- shotaffixes   # 图鉴·词条页
+godot --path . res://codex.tscn    -- shotcard      # 卡片放大视图（Lv1）
+godot --path . res://codex.tscn    -- shotcard3     # 卡片放大视图（Lv3）
 godot --path . res://deck.tscn     -- shot        # 卡组（空收藏）
 godot --path . res://deck.tscn     -- shotdeck    # 卡组（半满，看置灰）
 godot --path . res://shop.tscn     -- shot        # 卡店

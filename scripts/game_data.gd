@@ -385,6 +385,42 @@ static func card_strategy(id: String) -> String:
 	return str(CARD_STRATEGY.get(id, ""))
 
 
+# 等级主色：卡面罗马数字和图鉴高亮都用它，让「颜色 = 等级」在全游戏统一。
+const LV_HIGHLIGHT := ["#8FE3B0", "#E0B453", "#FF9E6B"]
+
+# 图鉴大视图里要上色的术语。数值由正则自动识别，不用写进来。
+const HIGHLIGHT_TERMS := ["筹码", "本金", "保险", "倍率", "兑现系数", "押注", "伤害", "爆率", "抽牌", "当前倍率"]
+
+
+static func lv_color(lv: int) -> Color:
+	return Color(LV_HIGHLIGHT[clampi(lv, 1, LV_HIGHLIGHT.size()) - 1])
+
+
+# 把一段描述变成 BBCode：数值和术语按等级上色。
+# 一次扫描解决，不分两轮 —— 否则先上色的标签里面的数字会被重复匹配。
+static func highlight_text(text: String, lv: int) -> String:
+	var hex := lv_color(lv).to_html(false)
+	var re := RegEx.new()
+	var alt := "|".join(PackedStringArray(HIGHLIGHT_TERMS))
+	# 数字：带符号的允许符号后跟空格（+6 / – 3），不带符号的不吃前面的空格
+	# 注意破折号要用真字符，PCRE 不认 \u2013 这种写法
+	var pattern := "(" + alt + ")|([+\\-–×]\\s?\\d+(?:\\.\\d+)?%?|\\d+(?:\\.\\d+)?%?)"
+	re.compile(pattern)
+	var out := ""
+	var last := 0
+	for m in re.search_all(text):
+		out += text.substr(last, m.get_start() - last)
+		out += "[color=#%s]%s[/color]" % [hex, m.get_string()]
+		last = m.get_end()
+	out += text.substr(last)
+	return out
+
+
+# 某张卡在某个等级下、已经上色的描述
+static func highlighted_desc(id: String, lv: int) -> String:
+	return highlight_text(card_desc(make_card(id, lv, "")), lv)
+
+
 # 图鉴用：一张卡的三级数值对比 + 玩法说明
 static func codex_body(id: String) -> String:
 	var lines: Array[String] = []

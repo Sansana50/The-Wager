@@ -224,7 +224,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(top)
 
-	var lv_label := _stack_label(GameData.roman_level(lv), f_lv, UiTheme.C_GOLD)
+	# 罗马数字按等级上色：「颜色 = 等级」在全游戏统一
+	var lv_label := _stack_label(GameData.roman_level(lv), f_lv, GameData.lv_color(lv))
 	top.add_child(lv_label)
 
 	var top_spacer := Control.new()

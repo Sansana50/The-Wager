@@ -2,13 +2,27 @@ extends Control
 
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const GameData = preload("res://scripts/game_data.gd")
+const CardView = preload("res://scripts/card_view.gd")
+
+# 网格里卡面的缩放：一屏 6 列 × 3 行，36 张卡两屏看完
+const GRID_SC := 0.72
+# 放大视图里卡面的缩放
+const BIG_SC := 1.15
 
 var grid: GridContainer
+var cards = null
+var tab_buttons := {}
+
+var overlay: PanelContainer
+var detail_box: VBoxContainer
+var _detail_id := ""
+var _detail_lv := 1
 
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
 	UiTheme.add_background(self)
+	cards = CardView.new(self)
 	_build()
 	if _wants_shot():
 		_capture()
@@ -16,7 +30,7 @@ func _ready() -> void:
 
 func _wants_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
-	for flag in ["shot", "shotglossary", "shotaugments", "shotaffixes", "shotenemies"]:
+	for flag in ["shot", "shotglossary", "shotaugments", "shotaffixes", "shotenemies", "shotcard", "shotcard3"]:
 		if flag in args:
 			return true
 	return false
@@ -24,6 +38,11 @@ func _wants_shot() -> bool:
 
 func _capture() -> void:
 	await get_tree().process_frame
+	var args := OS.get_cmdline_user_args()
+	if "shotcard" in args:
+		_open_card("guard", 1)
+	elif "shotcard3" in args:
+		_open_card("burn", 3)
 	await get_tree().create_timer(0.6).timeout
 	get_viewport().get_texture().get_image().save_png("user://shot.png")
 	print("SHOT_SAVED")
@@ -64,7 +83,6 @@ func _build() -> void:
 	root.add_child(tabs)
 
 	var group := ButtonGroup.new()
-	var tab_buttons := {}
 	var defs := [["cards", "卡牌"], ["augments", "海克斯"], ["affixes", "词条"], ["enemies", "敌人"], ["glossary", "名词"]]
 	for i in defs.size():
 		var b := Button.new()
@@ -83,12 +101,18 @@ func _build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
 
+	# 用 CenterContainer 包一层，卡牌网格才会居中（GridContainer 没有 alignment）
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
+
 	grid = GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(grid)
+	center.add_child(grid)
+
+	_build_overlay()
 
 	_render("cards")
 
@@ -108,6 +132,158 @@ func _build() -> void:
 			tab_buttons[shot_tab].button_pressed = true
 
 
+# ------------------------------------------------------------
+#  卡牌详情：放大卡面 + 右上角切等级 + 高亮描述
+# ------------------------------------------------------------
+func _build_overlay() -> void:
+	overlay = PanelContainer.new()
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.02, 0.05, 0.04, 0.975)
+	overlay.add_theme_stylebox_override("panel", st)
+	overlay.visible = false
+
+	var center := CenterContainer.new()
+	overlay.add_child(center)
+
+	detail_box = VBoxContainer.new()
+	detail_box.add_theme_constant_override("separation", 14)
+	detail_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	center.add_child(detail_box)
+
+
+func _close_card() -> void:
+	overlay.visible = false
+
+
+func _set_card_level(lv: int) -> void:
+	_detail_lv = lv
+	_fill_detail()
+
+
+func _open_card(id: String, lv: int = 1) -> void:
+	_detail_id = id
+	_detail_lv = lv
+	_fill_detail()
+	overlay.visible = true
+
+
+func _fill_detail() -> void:
+	for child in detail_box.get_children():
+		detail_box.remove_child(child)
+		child.queue_free()
+	if _detail_id == "":
+		return
+
+	var card: Dictionary = GameData.make_card(_detail_id, _detail_lv, "")
+	var tags: Array = GameData.card_tags(card)
+	var tint := UiTheme.archetype_color(tags)
+	var tier := GameData.card_tier(card)
+
+	# ---- 顶栏：左边标题，右边 I / II / III ----
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	detail_box.add_child(top)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+
+	var lv_group := ButtonGroup.new()
+	for lv in [1, 2, 3]:
+		var b := Button.new()
+		b.text = GameData.roman_level(lv)
+		b.toggle_mode = true
+		b.button_group = lv_group
+		b.custom_minimum_size = Vector2(58, 42)
+		b.add_theme_font_size_override("font_size", 19)
+		if lv == _detail_lv:
+			b.button_pressed = true
+			b.add_theme_color_override("font_color", GameData.lv_color(lv))
+		b.pressed.connect(_set_card_level.bind(lv))
+		top.add_child(b)
+
+	var close := Button.new()
+	close.text = "关闭"
+	close.custom_minimum_size = Vector2(90, 42)
+	close.pressed.connect(_close_card)
+	top.add_child(close)
+
+	# ---- 主体：左大卡，右文字 ----
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 26)
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	detail_box.add_child(body)
+
+	body.add_child(cards.make_card(card, func() -> void: pass, Callable(), BIG_SC))
+
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.custom_minimum_size = Vector2(440, 0)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(right)
+
+	var name_label := Label.new()
+	name_label.text = GameData.card_name(card)
+	name_label.add_theme_font_size_override("font_size", 32)
+	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	right.add_child(name_label)
+
+	var sub := Label.new()
+	sub.text = "%s　·　%s　·　%s" % [
+		GameData.roman_level(_detail_lv),
+		GameData.TIER_NAMES[tier],
+		" · ".join(PackedStringArray(tags)),
+	]
+	sub.add_theme_font_size_override("font_size", 16)
+	sub.add_theme_color_override("font_color", GameData.lv_color(_detail_lv))
+	right.add_child(sub)
+
+	# 当前等级的描述：数值和术语按等级上色
+	right.add_child(_rich(
+		GameData.highlighted_desc(_detail_id, _detail_lv), 20, UiTheme.C_TEXT, 440))
+
+	# 另外两级：小字灰显，保留「升上去值不值」的对比
+	for lv in [1, 2, 3]:
+		if lv == _detail_lv:
+			continue
+		var line := _rich(
+			"[i]%s 级[/i]　%s" % [GameData.roman_level(lv), GameData.highlighted_desc(_detail_id, lv)],
+			14, Color(0.52, 0.55, 0.50), 440)
+		line.modulate = Color(1, 1, 1, 0.75)
+		right.add_child(line)
+
+	var strat := Label.new()
+	strat.text = GameData.card_strategy(_detail_id)
+	strat.add_theme_font_size_override("font_size", 15)
+	strat.add_theme_color_override("font_color", Color(0.62, 0.66, 0.60))
+	strat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	strat.custom_minimum_size = Vector2(440, 0)
+	right.add_child(strat)
+
+	var price := Label.new()
+	price.text = "原价 %d 金币" % GameData.card_price(card)
+	price.add_theme_font_size_override("font_size", 14)
+	price.add_theme_color_override("font_color", tint.darkened(0.1))
+	right.add_child(price)
+
+
+func _rich(text: String, size: int, color: Color, min_w: float) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.custom_minimum_size = Vector2(min_w, 0)
+	r.add_theme_font_size_override("normal_font_size", size)
+	r.add_theme_color_override("default_color", color)
+	r.text = text
+	return r
+
+
+# ------------------------------------------------------------
+#  列表
+# ------------------------------------------------------------
 func _render(kind: String) -> void:
 	for child in grid.get_children():
 		grid.remove_child(child)
@@ -115,27 +291,19 @@ func _render(kind: String) -> void:
 
 	match kind:
 		"cards":
-			# 按分级排：小注 → 中注 → 重注
+			# 每张卡只出现一次，显示最低等级的卡面；点开才看三级详情
+			grid.columns = 6
 			var ordered: Array = []
 			for t in 3:
 				for id in GameData.CARDS:
 					if int(GameData.CARDS[id].get("tier", 0)) == t:
 						ordered.append(id)
 			for id in ordered:
-				var card: Dictionary = GameData.CARDS[id]
-				var tags: Array = card["tags"]
-				var tier := clampi(int(card.get("tier", 0)), 0, GameData.TIER_NAMES.size() - 1)
-				# 图鉴是目录：一张卡只出现一次，所以直接把三级列出来。
-				# 数值由 CARD_DESC 生成，玩法说明写在不含数字的 CARD_STRATEGY 里，
-				# 同一个数不会同时存在三份。
-				var body := GameData.codex_body(str(id))
-				grid.add_child(_make_entry(
-					str(card["name"]),
-					"%s　·　%s" % [GameData.TIER_NAMES[tier], " · ".join(PackedStringArray(tags))],
-					body,
-					UiTheme.archetype_color(tags),
-				))
+				var card: Dictionary = GameData.make_card(str(id), 1, "")
+				grid.add_child(cards.make_card(
+					card, _open_card.bind(str(id), 1), Callable(), GRID_SC))
 		"augments":
+			grid.columns = 3
 			for id in GameData.AUGMENTS:
 				var aug: Dictionary = GameData.AUGMENTS[id]
 				grid.add_child(_make_entry(
@@ -145,6 +313,7 @@ func _render(kind: String) -> void:
 					UiTheme.kind_color(str(aug["kind"])),
 				))
 		"affixes":
+			grid.columns = 3
 			for id in GameData.AFFIXES:
 				var affix: Dictionary = GameData.AFFIXES[id]
 				var want: Array = GameData.AFFIX_TAGS.get(id, [])
