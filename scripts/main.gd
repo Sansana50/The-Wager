@@ -39,6 +39,8 @@ var fight_index := 0
 var run_augments: Array = []
 var used_augments: Array = []
 var _continues := 0          # 本局按过几次「继续」（加码用）
+var _log_hold := false       # 演出期间先把日志攒起来
+var _log_buffer: Array[String] = []
 var starter_choices: Array = []
 var combat: Combat = null
 var _loot_shown := 0
@@ -622,6 +624,8 @@ func _start_battle() -> void:
 	_shown_hand_size = -1
 
 	log_box.clear()
+	_log_hold = false
+	_log_buffer.clear()
 	combat.setup(run_deck, entry_stake, stage_fights[fight_index], run_augments, stage_index)
 	_refresh_ui()
 
@@ -689,8 +693,23 @@ func _on_combat_lost() -> void:
 	overlays.show_game_over()
 
 
+# 日志可以和演出错开：骰子还在翻滚时先把话憋住，
+# 否则「你押 3 → 爆了」会先于骰子落定出现在日志里，等于剧透。
 func _on_combat_message(text: String) -> void:
-	log_box.append_text(text + "\n")
+	if _log_hold:
+		_log_buffer.append(text)
+		return
+	if log_box != null:
+		log_box.append_text(text + "\n")
+
+
+func _flush_log() -> void:
+	if log_box == null:
+		_log_buffer.clear()
+		return
+	for line in _log_buffer:
+		log_box.append_text(str(line) + "\n")
+	_log_buffer.clear()
 
 
 # 腐蚀者降了某张牌的等级 —— 本局牌组跟着改，这场之后也不会恢复。
@@ -1253,11 +1272,16 @@ func _play_card_at(index: int) -> void:
 	# 判定概率含卡牌修正（例如「加倍」会额外降成功率），所以骰子读的是 combat 的实算值。
 	combat.forced_bet_roll = randf()
 	input_locked = true
+	_log_hold = true
 	combat.play_card(index, bet)
 	if combat == null:
 		input_locked = false
+		_log_hold = false
 		return
 	await _dice_check()
+	# 骰子落定之后再放日志 —— 顺序反了就是剧透
+	_log_hold = false
+	_flush_log()
 	if combat != null and combat.last_bet_busted:
 		await _play_bust_fx()
 	input_locked = false
