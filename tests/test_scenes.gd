@@ -2,7 +2,6 @@ extends SceneTree
 
 # 所有场景的冒烟测试：每个 .tscn 都真的实例化一遍。
 #   godot --headless --path . --script res://tests/test_scenes.gd
-#
 # 为什么需要这个：menu.gd 曾经因为「两个同名变量」整个脚本解析失败，
 # 但没有任何测试加载过 menu.tscn —— 启动游戏是一片灰屏。
 # 一个场景只要没被人实例化过，它就可能一直是坏的。

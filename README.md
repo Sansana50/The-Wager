@@ -221,7 +221,7 @@ godot-m0/
 │   ├── test_card_levels.gd # 卡牌三级数值与文案
 │   ├── test_modes.gd       # 三档难度：入场费/强度/收益递增
 │   ├── test_rewards.gd     # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
-│   ├── test_scenes.gd      # 7 个场景全部加载 + 实例化（防「启动灰屏」）
+│   ├── test_scenes.gd      # 8 个场景全部加载 + 实例化（防「启动灰屏」）
 │   ├── test_settings.gd    # 设置：默认值 / 落盘 / 读回 / 非法值兜底
 │   └── test_enemy_strength.gd # 敌人强度回归
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
