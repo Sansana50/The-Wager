@@ -205,7 +205,14 @@ func _test_sell() -> void:
 #  自动补牌组：同名上限
 # ------------------------------------------------------------
 func _test_deck_fill() -> void:
-	print("== 自动补牌组也守「同名最多 3 张」==")
+	print("== 同名上限是全局规则：起始牌组也守 ==")
+	for d in GameData.STARTER_DECKS:
+		check(Profile.deck_is_legal(GameData.normalize_deck(d["cards"])),
+			"起始牌组「%s」合法" % str(d["name"]))
+	check(Profile.deck_is_legal(GameData.normalize_deck(GameData.PLAYER_STARTING_DECK)),
+		"基准牌组合法")
+
+	print("== 自动补牌组不会拼出违规牌组 ==")
 	Profile.reset()
 	# 四张压注 + 三种别的卡：凑得出合法 9 张（3 压 + 3 护 + 3 洗码）
 	var many: Array = []
@@ -219,26 +226,34 @@ func _test_deck_fill() -> void:
 		many.append(GameData.make_card("point", 1, ""))
 	Profile.collection = many
 	Profile.active_deck = []
-	check(Profile.ensure_deck_ready(), "12 张收藏能自动凑出一副牌组")
+	check(Profile.ensure_deck_ready(), "12 张收藏能自动凑出牌组")
 	var press_n := 0
 	for c in Profile.active_deck:
 		if GameData.card_id(c) == "press":
 			press_n += 1
-	check(Profile.active_deck.size() == 9, "凑满 9 张（%d）" % Profile.active_deck.size())
+	check(Profile.deck_is_legal(Profile.active_deck), "自动拼出来的是合法牌组")
 	check(press_n == Profile.MAX_SAME_CARD,
 		"第 4 张压注被挡住了（实际 %d 张）" % press_n)
 
-	# 极端情况：收藏只有两种卡（5 + 4），怎么拼都违规 —— 那就退让，但必须能开局
+	print("== 已经违规的牌组会被重拼 ==")
+	Profile.collection = many
+	Profile.active_deck = GameData.normalize_deck([
+		"press", "press", "press", "press", "guard", "guard", "guard", "skim", "skim"])
+	check(not Profile.deck_is_legal(Profile.active_deck), "（构造出的 4 压注牌组确实违规）")
+	check(Profile.ensure_deck_ready(), "重拼成功")
+	check(Profile.deck_is_legal(Profile.active_deck), "重拼之后合法")
+
+	print("== 凑不出合法牌组时不硬拼 ==")
 	Profile.reset()
-	var tight: Array = []
+	var two: Array = []
 	for i in 5:
-		tight.append(GameData.make_card("press", 1, ""))
+		two.append(GameData.make_card("press", 1, ""))
 	for i in 4:
-		tight.append(GameData.make_card("guard", 1, ""))
-	Profile.collection = tight
+		two.append(GameData.make_card("guard", 1, ""))
+	Profile.collection = two
 	Profile.active_deck = []
-	check(Profile.ensure_deck_ready(), "凑不出合法牌组时也要能开局")
-	check(Profile.active_deck.size() == 9, "还是凑满 9 张（%d）" % Profile.active_deck.size())
+	check(not Profile.ensure_deck_ready(),
+		"只有两种卡（每种最多 3 张）→ 返回 false，交给玩家选起始牌组")
 
 
 # ------------------------------------------------------------

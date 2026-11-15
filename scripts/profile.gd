@@ -54,13 +54,27 @@ static func ensure_ready() -> void:
 	pass
 
 
-# 牌组够不够 9 张；不够就从收藏里凑（够 9 张时返回 true）
+# ---------------- 牌组合法性 ----------------
 #
-# 自动凑牌组也要守「同名最多 3 张」—— 以前是 collection.slice(0, 9)，
-# 收藏里只要有 4 张同名就会拼出一副违反规则的牌组（战利品现在更容易给同名卡了）。
-# 但守规则凑不满 9 张时退让：宁可超一张，也不能让玩家开不了局。
+#  「同名最多 3 张」是**全局唯一规则**，三个地方都守：
+#    卡组编辑器（加不进去）/ 自动补牌组（不拼出违规的）/ 起始牌组（本身就合规）。
+#  以前这三处标准不一样：编辑器拦、自动补牌组无视、起始牌组自己就放 4 张同名。
+
+static func deck_is_legal(deck: Array) -> bool:
+	if deck.size() != MAX_DECK:
+		return false
+	var same := {}
+	for c in deck:
+		var cid := GameData.card_id(c)
+		same[cid] = int(same.get(cid, 0)) + 1
+		if int(same[cid]) > MAX_SAME_CARD:
+			return false
+	return true
+
+
+# 牌组够不够 9 张；不够就从收藏里凑（凑得出一副合法的就返回 true）
 static func ensure_deck_ready() -> bool:
-	if active_deck.size() == MAX_DECK:
+	if active_deck.size() == MAX_DECK and deck_is_legal(active_deck):
 		return true
 	if collection.size() < MAX_DECK:
 		return false
@@ -76,18 +90,10 @@ static func ensure_deck_ready() -> bool:
 		if out.size() == MAX_DECK:
 			break
 
+	# 凑不满 9 张合法牌组（比如收藏只有两种卡）→ 不硬拼，
+	# 让玩家去选一套起始牌组，而不是悄悄给他一副违规的牌。
 	if out.size() < MAX_DECK:
-		var used := {}
-		for c in out:
-			used[int(GameData.card_uid(c))] = true
-		for c in collection:
-			if out.size() >= MAX_DECK:
-				break
-			var uid := int(GameData.card_uid(c))
-			if used.has(uid):
-				continue
-			used[uid] = true
-			out.append(c)
+		return false
 
 	active_deck = out
 	return true

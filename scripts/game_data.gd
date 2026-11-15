@@ -751,10 +751,12 @@ const STARTER_DECKS := [
 	},
 ]
 
+# 基准牌组（测试和「标准一副牌」用）。必须遵守「同名最多 3 张」——
+# 原来这里是 4 张压注，游戏自己的牌组违反自己的规则，规则就不算规则。
 const PLAYER_STARTING_DECK := [
-	"press", "press", "press", "press",
+	"press", "press", "press",
 	"guard", "guard", "guard",
-	"skim", "skim",
+	"skim", "skim", "skim",
 ]
 
 # ---------------- 敌人 ----------------
