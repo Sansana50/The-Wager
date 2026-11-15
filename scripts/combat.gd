@@ -46,6 +46,13 @@ var bust_saves_card := false
 var first_round_double := false
 var stage_index := 0        # 这一场属于第几个阶段（0 基），深口袋按它算
 
+# 最近一次「玩家押注」的判定 —— 给骰子演出用。
+# 骰子不是装饰：UI 先掷出 forced_bet_roll，战斗就用这个值判定，两边永远一致。
+var last_bet_chance := 0.0     # 这一次的爆率（含卡牌修正）
+var last_bet_roll := 0.0       # 掷出的 0..1
+var last_bet_busted := false
+var forced_bet_roll := -1.0    # >= 0 时代替随机（UI 掷出来的就是它）
+
 
 func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 		augments: Array = [], depth: int = 0) -> void:
@@ -339,11 +346,20 @@ func _resolve_bet(side: Gambler, card: Dictionary, bet: int) -> bool:
 	side.next_bust_reduction = 0.0  # 铺路是一次性的，用掉就清
 	side.bets_this_turn += 1
 
-	var would_bust := side.can_bust and rng.randf() < chance
+	var roll := rng.randf()
+	if side == player and forced_bet_roll >= 0.0:
+		roll = forced_bet_roll
+		forced_bet_roll = -1.0
+	var would_bust := side.can_bust and roll < chance
 	if would_bust and side.bust_immune > 0:
 		side.bust_immune -= 1
 		message.emit("%s「绝境」生效，这次没有爆。" % side.display_name)
 		would_bust = false
+
+	if side == player:
+		last_bet_chance = chance
+		last_bet_roll = roll
+		last_bet_busted = would_bust
 
 	if would_bust:
 		side.multiplier = 1.0

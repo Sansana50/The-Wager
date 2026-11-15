@@ -86,6 +86,11 @@ var multiplier_label: Label
 var insurance_label: Label
 var bet_hint_label: Label
 var bet_cards: Array = []       # 三档押注的小卡片 [{panel, style, gain, rate, cum, hovered}]
+var dice_box: VBoxContainer
+var dice_tray: PanelContainer
+var dice_tens: Label
+var dice_units: Label
+var dice_result: Label
 var end_turn_button: Button
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
@@ -101,7 +106,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
 		_capture_and_quit()
 
 
@@ -171,6 +176,15 @@ func _capture_and_quit() -> void:
 		overlays.show_extract()
 		_continue_run()
 		_shot_delay = 0.35
+	elif "shotdice" in args:
+		# 骰子落定那一刻
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		selected_bet = 3
+		_refresh_bar()
+		_play_card_at(0)
+		_shot_delay = 0.55
 	elif "shotplay" in args:
 		# 出牌飞行：抓到卡片飞在半路的画面
 		if starter_choices.size() > 0:
@@ -231,6 +245,27 @@ func _apply_theme() -> void:
 # 这两个留在 main 里是因为它们带 main 的颜色语义；实现都转发给 ui_theme
 func _make_box(bg: Color, border: Color, radius: int, border_w: int) -> StyleBoxFlat:
 	return UiTheme.make_box(bg, border, radius, border_w)
+
+
+# 一颗骰子（十面骰只显示一位数字）
+func _make_die(parent: Control) -> Label:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(62, 62)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var st := _make_box(Color("#12201A"), C_GOLD_DIM, 12, 2)
+	st.set_content_margin_all(4)
+	panel.add_theme_stylebox_override("panel", st)
+	parent.add_child(panel)
+
+	var lbl := Label.new()
+	lbl.text = "0"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 34)
+	lbl.add_theme_color_override("font_color", C_GOLD)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(lbl)
+	return lbl
 
 
 func _style_bar(bar: ProgressBar, fill_color: Color) -> void:
@@ -445,6 +480,42 @@ func _build_ui() -> void:
 	# ---- 特效层（在手牌之上、遮罩层之下）----
 	juice.setup(self)
 
+	# ---- 骰子判定层（每次押注都掷一次，两个十位骰）----
+	var dice_layer := CenterContainer.new()
+	dice_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dice_layer.offset_top = -40.0      # 稍微上移，落在牌桌上
+	dice_layer.offset_bottom = -40.0
+	dice_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dice_layer)
+
+	# 垫一块暗底，别让骰子糊在日志和手牌上
+	dice_tray = PanelContainer.new()
+	dice_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tray_style := _make_box(Color(0.03, 0.06, 0.05, 0.96), C_GOLD_DIM, 18, 2)
+	tray_style.set_content_margin_all(14)
+	dice_tray.add_theme_stylebox_override("panel", tray_style)
+	dice_tray.visible = false
+	dice_layer.add_child(dice_tray)
+
+	dice_box = VBoxContainer.new()
+	dice_box.add_theme_constant_override("separation", 6)
+	dice_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dice_tray.add_child(dice_box)
+
+	var dice_row := HBoxContainer.new()
+	dice_row.add_theme_constant_override("separation", 12)
+	dice_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	dice_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dice_box.add_child(dice_row)
+	dice_tens = _make_die(dice_row)
+	dice_units = _make_die(dice_row)
+
+	dice_result = Label.new()
+	dice_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dice_result.add_theme_font_size_override("font_size", 16)
+	dice_result.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dice_box.add_child(dice_result)
+
 	# ---- 覆盖层 ----
 	overlay = PanelContainer.new()
 	add_child(overlay)
@@ -535,7 +606,8 @@ func _start_battle() -> void:
 	combat = Combat.new()
 	combat.state_changed.connect(_refresh_ui)
 	combat.message.connect(_on_combat_message)
-	combat.busted.connect(_on_player_busted)
+	# 爆牌的演出和 continue_after_bust 现在由 _play_card_at 在骰子之后驱动，
+	# 不再接 busted 信号 —— 否则闪屏会盖在还没落定的骰子上。
 	combat.won.connect(_on_combat_won)
 	combat.lost.connect(_on_combat_lost)
 	combat.card_degraded.connect(_on_card_degraded)
@@ -632,16 +704,6 @@ func _on_card_degraded(uid: int, new_lv: int) -> void:
 # ------------------------------------------------------------
 #  爆牌反馈：让玩家看见发生了什么
 # ------------------------------------------------------------
-func _on_player_busted() -> void:
-	input_locked = true
-	_flash(Color("#C0392B"))
-	_shake()
-	_big_text("爆 了")
-	await get_tree().create_timer(0.95).timeout
-	input_locked = false
-	if combat != null and not combat.finished:
-		combat.continue_after_bust()
-
 
 func _flash(color: Color) -> void:
 	var rect := ColorRect.new()
@@ -1187,7 +1249,65 @@ func _play_card_at(index: int) -> void:
 	# 出牌：先把这张卡「抄」出来飞出去，再让战斗结算。
 	# 反过来的话手牌已经被重建了，那张卡早就不在了，飞不出来。
 	_spawn_play_fx(index)
+	# 骰子判定：先掷出这一手的值，战斗用它来判 —— 所以屏幕上的点数和结果一定一致。
+	# 判定概率含卡牌修正（例如「加倍」会额外降成功率），所以骰子读的是 combat 的实算值。
+	combat.forced_bet_roll = randf()
+	input_locked = true
 	combat.play_card(index, bet)
+	if combat == null:
+		input_locked = false
+		return
+	await _dice_check()
+	if combat != null and combat.last_bet_busted:
+		await _play_bust_fx()
+	input_locked = false
+	if combat != null:
+		_refresh_ui()
+
+
+# 两个十位骰：十位 + 个位 = 0..99。掷出值 ≤ 成功率就是成功。
+func _dice_check() -> void:
+	if dice_tray == null or combat == null:
+		return
+	var chance: float = combat.last_bet_chance
+	var roll: float = combat.last_bet_roll
+	var busted: bool = combat.last_bet_busted
+	var rate := clampf(1.0 - chance, 0.0, 1.0)
+	var target := int(round(rate * 100.0))
+	# roll ∈ [0,1) 是爆率，翻成「掷出值」：越小越成功，正好和成功率对齐
+	var value := GameData.dice_point(roll)
+
+	dice_tray.visible = true
+	dice_tray.modulate = Color(1, 1, 1, 0)
+	var fade := create_tween()
+	fade.tween_property(dice_tray, "modulate:a", 1.0, 0.06)
+	dice_result.text = ""
+	for i in 6:
+		dice_tens.text = str(randi() % 10)
+		dice_units.text = str(randi() % 10)
+		await get_tree().create_timer(0.03).timeout
+	dice_tens.text = str(value / 10)
+	dice_units.text = str(value % 10)
+	juice.kick(dice_tens, 1.18)
+	juice.kick(dice_units, 1.18)
+	var color := Color("#D2685A") if busted else Color("#7ED8A0")
+	dice_result.text = "掷出 %d ／ 需要 ≤ %d　%s" % [value, target, "爆 了" if busted else "成 功"]
+	dice_result.add_theme_color_override("font_color", color)
+	await get_tree().create_timer(0.22).timeout
+	var out := create_tween()
+	out.tween_property(dice_tray, "modulate:a", 0.0, 0.10)
+	await out.finished
+	dice_tray.visible = false
+
+
+# 爆牌反馈：让玩家看见发生了什么
+func _play_bust_fx() -> void:
+	_flash(Color("#C0392B"))
+	_shake()
+	_big_text("爆 了")
+	await get_tree().create_timer(0.75).timeout
+	if combat != null and not combat.finished:
+		combat.continue_after_bust()
 
 
 # 卡片从手牌位置飞向牌桌

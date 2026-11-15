@@ -1087,6 +1087,13 @@ static func mode_tiers(id: String = MODE_NORMAL) -> Array:
 	return mode(id)["tiers"]
 
 
+# 骰子：把 0..1 的掷出值翻成 1..99 的「掷出点数」。
+# 翻法是取反 —— 这样「点数 ≤ 成功率」就是成功，和押注卡片上写的百分比同向。
+# 两个十位骰显示它的十位和个位（例如 27 → 骰面 2 和 7）。
+static func dice_point(roll: float) -> int:
+	return clampi(int(ceil((1.0 - roll) * 100.0)), 1, 99)
+
+
 # ---------------- 名词解释（图鉴用） ----------------
 const GLOSSARY := [
 	{

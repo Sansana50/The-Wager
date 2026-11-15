@@ -382,6 +382,38 @@ func _test_pawn() -> void:
 	check(Profile.collection.size() == 1, "回到收藏里了")
 	check(Profile.bank == bank0 - price, "扣了 %d（%d → %d）" % [price, bank0, Profile.bank])
 
+	print("== 骰子判定：骰面点数决定结果，不是装饰 ==")
+	check(GameData.dice_point(0.999) == 1, "掷出接近 1.0 → 骰面 01")
+	check(GameData.dice_point(0.0) == 99, "掷出 0.0 → 骰面 99")
+	check(GameData.dice_point(0.35) == 65, "掷出 0.35 → 骰面 65")
+	# 三档：骰面 ≤ 成功率 就是成功，和押注卡片上的百分比同向
+	for bet in [1, 2, 3]:
+		var rate := 1.0 - float(Combat.BASE_BET_BUST[bet - 1])
+		check(GameData.dice_point(rate) <= int(round(rate * 100.0)),
+			"押 %d：骰面 %d ≤ %d%% → 成功" % [bet, GameData.dice_point(rate), int(round(rate * 100.0))])
+
+	var d1 := Combat.new()
+	d1.setup(GameData.normalize_deck(GameData.PLAYER_STARTING_DECK), 100, GameData.OPPONENTS[0], [])
+	d1.player.can_bust = true
+	d1.player.chips = 9
+	d1.player.hand = [GameData.make_card("press", 1, "")]
+	d1.forced_bet_roll = 0.999
+	d1.play_card(0, 3)
+	check(not d1.last_bet_busted, "掷出 0.999 → 没爆")
+	check(absf(d1.last_bet_roll - 0.999) < 0.0001, "战斗记录的掷出值和骰子一致")
+	check(d1.last_bet_chance > 0.0, "记录了这一手的爆率（%.2f）" % d1.last_bet_chance)
+
+	var d2 := Combat.new()
+	d2.setup(GameData.normalize_deck(GameData.PLAYER_STARTING_DECK), 100, GameData.OPPONENTS[0], [])
+	d2.player.can_bust = true
+	d2.player.chips = 9
+	d2.player.hand = [GameData.make_card("press", 1, "")]
+	d2.forced_bet_roll = 0.0
+	d2.play_card(0, 3)
+	check(d2.last_bet_busted, "掷出 0.0 → 必爆")
+	check(absf(d2.last_bet_roll) < 0.0001, "记录的掷出值是 0.0")
+	check(d2.forced_bet_roll < 0.0, "用掉之后就把强制值清掉了")
+
 	print("== 钱不够赎不回来 ==")
 	Profile.bank = 0
 	check(not Profile.can_redeem(0), "0 金赎不了")
