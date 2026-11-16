@@ -30,6 +30,16 @@ const C_TEXT := Color("#EDE4CF")
 const C_TEXT_DIM := Color("#8F968C")
 const C_DEALER := Color("#D2685A")
 const C_DANGER := Color("#C0392B")
+const C_OK := Color("#7ED8A0")     # 成功线以内（和押注卡片上的 90% 同一个绿）
+const C_BAD := Color("#D2685A")    # 越过成功线
+
+# ---- 骰子：01 → 结果，缓出计数（彩票摇奖那种，越来越慢）----
+# 合计 1.8 秒。逐帧算「已经过了多久」而不是攒计时器，掉帧也不会把动画拖长。
+const DICE_FADE_IN := 0.10
+const DICE_ROLL := 1.20
+const DICE_HOLD := 0.35
+const DICE_FADE_OUT := 0.15
+const DICE_SKIP_AFTER := 0.30      # 滚动这么久之后，点一下就直接落定
 
 # ============================================================
 #  v5：牌桌对决 + 海克斯
@@ -51,6 +61,9 @@ var used_augments: Array = []
 var _continues := 0          # 本局按过几次「继续」（加码用）
 var _log_hold := false       # 演出期间先把日志攒起来
 var _log_buffer: Array[String] = []
+var _dice_rolling := false   # 骰子正在滚动（这期间点击 = 直接落定）
+var _dice_skip := false
+var _dice_start_ms := 0
 var starter_choices: Array = []
 var combat: Combat = null
 var _loot_shown := 0
@@ -261,7 +274,7 @@ func _capture_and_quit() -> void:
 		selected_bet = 3
 		_refresh_bar()
 		_play_card_at(0)
-		_shot_delay = 0.55
+		_shot_delay = 1.62
 	elif "shotplay" in args:
 		# 出牌飞行：抓到卡片飞在半路的画面
 		if starter_choices.size() > 0:
@@ -574,6 +587,8 @@ func _build_ui() -> void:
 	dice_layer.offset_top = -40.0      # 稍微上移，落在牌桌上
 	dice_layer.offset_bottom = -40.0
 	dice_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 手牌 slot 的 z 是 0..n（抬起来是 100），骰子托盘要压在手牌上面
+	dice_layer.z_index = Z_TOOLTIP
 	add_child(dice_layer)
 
 	# 垫一块暗底，别让骰子糊在日志和手牌上
@@ -1706,11 +1721,18 @@ func _play_card_at(index: int) -> void:
 
 
 # 两个十位骰：十位 + 个位 = 0..99。掷出值 ≤ 成功率就是成功。
+#
+# 演出顺序：
+#   1. 托盘淡入，「需要 ≤ 65」先亮出来 —— 目标必须在数字之前，玩家才有得猜
+#   2. 数字从 00 一路数到结果，缓出（前快后慢），途中越过 65 的瞬间变红
+#   3. 落定：数字踢一下、补上结果文字、停 0.35 秒
+#   4. 淡出
+# 判定本身在 play_card 里早就结算完了，这里纯粹是「把已经发生的事演清楚」。
 func _dice_check(bet: int = 1) -> void:
 	if dice_tray == null or combat == null:
 		return
 	if not Settings.dice_enabled(bet):
-		# 关掉动画时判定照常发生，只是不演（战斗在 play_card 里已经结算完了）
+		# 关掉动画时判定照常发生，只是不演
 		return
 	var chance: float = combat.last_bet_chance
 	var roll: float = combat.last_bet_roll
@@ -1723,25 +1745,70 @@ func _dice_check(bet: int = 1) -> void:
 	dice_tray.visible = true
 	dice_tray.modulate = Color(1, 1, 1, 0)
 	var fade := create_tween()
-	fade.tween_property(dice_tray, "modulate:a", 1.0, Settings.t(0.06))
-	dice_result.text = ""
-	var frames := maxi(2, int(round(6.0 / maxf(0.4, Settings.speed_mult()))))
-	for i in frames:
-		dice_tens.text = str(randi() % 10)
-		dice_units.text = str(randi() % 10)
-		await get_tree().create_timer(Settings.t(0.03)).timeout
-	dice_tens.text = str(value / 10)
-	dice_units.text = str(value % 10)
+	fade.tween_property(dice_tray, "modulate:a", 1.0, Settings.t(DICE_FADE_IN))
+
+	# 目标先上屏
+	dice_result.text = "需要 ≤ %d" % target
+	dice_result.add_theme_color_override("font_color", C_GOLD)
+	_dice_paint(0, target)
+
+	# 逐帧缓出计数
+	_dice_rolling = true
+	_dice_skip = false
+	_dice_start_ms = Time.get_ticks_msec()
+	var dur := maxf(Settings.t(DICE_ROLL) * 1000.0, 1.0)
+	var shown := 0
+	while true:
+		var p := clampf(float(Time.get_ticks_msec() - _dice_start_ms) / dur, 0.0, 1.0)
+		# 三次缓出：开头就窜，尾巴一格一格挪
+		var eased := 1.0 - pow(1.0 - p, 2.6)
+		var now := int(round(float(value) * eased))
+		if now != shown:
+			shown = now
+			_dice_paint(now, target)
+		if p >= 1.0 or _dice_skip:
+			break
+		await get_tree().process_frame
+	_dice_rolling = false
+	_dice_skip = false
+
+	# 落定：摆正数字、踢一下、写结果
+	_dice_paint(value, target)
 	juice.kick(dice_tens, 1.18)
 	juice.kick(dice_units, 1.18)
-	var color := Color("#D2685A") if busted else Color("#7ED8A0")
 	dice_result.text = "掷出 %d ／ 需要 ≤ %d　%s" % [value, target, "爆 了" if busted else "成 功"]
-	dice_result.add_theme_color_override("font_color", color)
-	await get_tree().create_timer(Settings.t(0.22)).timeout
+	dice_result.add_theme_color_override("font_color", C_BAD if busted else C_OK)
+	await get_tree().create_timer(Settings.t(DICE_HOLD)).timeout
 	var out := create_tween()
-	out.tween_property(dice_tray, "modulate:a", 0.0, Settings.t(0.10))
+	out.tween_property(dice_tray, "modulate:a", 0.0, Settings.t(DICE_FADE_OUT))
 	await out.finished
 	dice_tray.visible = false
+
+
+# 把当前数画到两个骰面上，并按「有没有越过成功线」上色
+func _dice_paint(now: int, target: int) -> void:
+	dice_tens.text = str(now / 10)
+	dice_units.text = str(now % 10)
+	var c := C_BAD if now > target else C_OK
+	dice_tens.add_theme_color_override("font_color", c)
+	dice_units.add_theme_color_override("font_color", c)
+
+
+# 滚动中途点击 / 空格 = 直接落定（不点就看完整 1.8 秒）
+func _input(event: InputEvent) -> void:
+	if not _dice_rolling:
+		return
+	var clicked: bool = event is InputEventMouseButton and event.pressed \
+		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
+	var keyed: bool = event is InputEventKey and event.pressed \
+		and not (event as InputEventKey).echo \
+		and ((event as InputEventKey).keycode == KEY_SPACE or (event as InputEventKey).keycode == KEY_ENTER)
+	if not (clicked or keyed):
+		return
+	# 吞掉这一下，别让同一个点击再去打牌
+	get_viewport().set_input_as_handled()
+	if Time.get_ticks_msec() - _dice_start_ms >= int(Settings.t(DICE_SKIP_AFTER) * 1000.0):
+		_dice_skip = true
 
 
 # 爆牌反馈：让玩家看见发生了什么

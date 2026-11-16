@@ -29,6 +29,7 @@ func _init() -> void:
 	Profile.disable_persistence()
 	Settings.lock_disk()
 	await _test_battle_ui()
+	await _test_dice_roll()
 	await _test_settings_panel()
 
 	print("")
@@ -178,6 +179,74 @@ func _test_battle_ui() -> void:
 
 	main.queue_free()
 	await self.process_frame
+
+
+# ------------------------------------------------------------
+#  骰子动画：00 → 结果，前快后慢
+# ------------------------------------------------------------
+func _test_dice_roll() -> void:
+	print("== 骰子：从 00 数到结果，前快后慢 ==")
+	var scene: PackedScene = load("res://main.tscn")
+	main = scene.instantiate()
+	root.add_child(main)
+	await self.process_frame
+	await self.process_frame
+	main._on_mode_picked("normal")
+	await self.process_frame
+	if main.starter_choices.size() > 0:
+		main._on_deck_selected(0)
+	main._on_augment_clicked("iron_grip")
+	main.selected_bet = 3
+	main._refresh_bar()
+	await self.process_frame
+
+	# 直接喂给演出层：不需要真的打一张牌（第一张可能是「点数」这种不押注的牌）
+	main.combat.last_bet_chance = 0.35   # 成功率 65% → 需要 ≤ 65
+	main.combat.last_bet_roll = 0.35     # dice_point(0.35) = 65，正好落在线上
+	main.combat.last_bet_busted = false
+	main._dice_check(3)
+	var waited := 0.0
+	while not main._dice_rolling and waited < 3.0:
+		await create_timer(0.02).timeout
+		waited += 0.02
+	check(main._dice_rolling, "骰子开始滚了（等了 %.2f 秒）" % waited)
+	if not main._dice_rolling:
+		main.queue_free()
+		await self.process_frame
+		return
+
+	var t0 := Time.get_ticks_msec()
+	var samples: Array[int] = []
+	for i in 4:
+		await create_timer(0.25).timeout
+		samples.append(_dice_value())
+	while main._dice_rolling and Time.get_ticks_msec() - t0 < 6000:
+		await create_timer(0.02).timeout
+	var roll_ms := Time.get_ticks_msec() - t0
+
+	var increasing := true
+	for i in range(1, samples.size()):
+		if samples[i] < samples[i - 1]:
+			increasing = false
+	check(increasing, "数字只增不减（%s）" % str(samples))
+	check(samples[0] < 65, "0.25 秒时还在半路（%d < 65），不是直接跳结果" % samples[0])
+	check(samples[1] - samples[0] >= samples[3] - samples[1],
+		"前 0.5 秒走得比后 0.5 秒多（%d vs %d）" % [samples[1] - samples[0], samples[3] - samples[1]])
+	check(roll_ms >= 1100, "滚动够长，看得清（%d ms）" % roll_ms)
+	check(_dice_value() == 65, "落定在 65（实际 %d）" % _dice_value())
+	check(main.dice_tray.visible, "落定后先停一会儿，不急着收")
+	await create_timer(0.8).timeout
+	check(not main.dice_tray.visible, "停完淡出收起")
+
+	main.queue_free()
+	await self.process_frame
+
+
+# 当前两个骰面拼成的数（00..99）
+func _dice_value() -> int:
+	if main == null or main.dice_tens == null:
+		return -1
+	return int(main.dice_tens.text) * 10 + int(main.dice_units.text)
 
 
 # ------------------------------------------------------------
