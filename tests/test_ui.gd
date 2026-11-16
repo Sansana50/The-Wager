@@ -58,6 +58,13 @@ func _test_battle_ui() -> void:
 	await self.process_frame
 	await self.process_frame
 
+	# 全屏死循环的回归护栏：切窗口模式会触发 size_changed，
+	# 所以 resize 只能调「缩放」，绝不能调会切模式的 apply_display。
+	check(root.size_changed.is_connected(Settings.apply_scale),
+		"窗口 resize 接的是 apply_scale")
+	check(not root.size_changed.is_connected(Settings.apply_display),
+		"窗口 resize 没有接 apply_display（否则全屏会自己套自己）")
+
 	print("== 战斗界面的骨架 ==")
 	check(main.combat != null, "进入了战斗")
 	check(main.bet_cards.size() == 3, "三档押注各有一张卡片（%d）" % main.bet_cards.size())
@@ -201,6 +208,8 @@ func _test_settings_panel() -> void:
 	var toggles := _count_type(overlay_panel, "CheckButton")
 	check(sliders == 1, "1 个滑块（爆牌暂停），实际 %d" % sliders)
 	check(toggles == 3, "3 个开关（悬停预览 / 成功率图标 / 全屏），实际 %d" % toggles)
+	# 「设计基准」是自动的，不该再出现在面板上（玩家没法选错，也少一个概念）
+	check(_count_button(overlay_panel, "1280×720") == 0, "面板上没有手动设计基准选项")
 	overlay_panel.queue_free()
 	await self.process_frame
 

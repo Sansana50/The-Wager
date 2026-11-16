@@ -142,19 +142,15 @@ func _build() -> void:
 			Settings.save_to_disk())
 
 	_section("画面")
-	_segment("设计基准", "界面按这个尺寸画，再等比缩放到窗口。大屏用 1080p 基准：同样的窗口下字更小、一屏看得更多。",
-		Settings.BASE_SIZES.keys(), Settings.BASE_NAMES, Settings.ui_base,
-		func(v: String) -> void:
-			Settings.ui_base = v
-			Settings.save_to_disk()
-			Settings.apply_display())
+	# 「设计基准」不给手动选项：大屏自动换 1080p 基准就够了，
+	# 摆一个三选一反而让玩家去猜「选错会不会糊」。逻辑留在 Settings.base_for()。
 	_segment("界面缩放", "窗口变大时引擎已经按分辨率等比放大整体界面（任意比例都铺满，不留黑边）；这里只叠个人偏好。",
 		Settings.UI_SCALES.keys(), Settings.UI_NAMES, Settings.ui_scale,
 		func(v: String) -> void:
 			Settings.ui_scale = v
 			Settings.save_to_disk()
 			Settings.apply_display())
-	_toggle("全屏", "1280×720 的界面在笔记本上可能偏小。",
+	_toggle("全屏", "按桌面分辨率铺满；远程桌面/虚拟机里如果切了没画面，关掉即可回到窗口。",
 		Settings.fullscreen,
 		func(v: bool) -> void:
 			Settings.fullscreen = v

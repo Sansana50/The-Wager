@@ -20,7 +20,8 @@ func _ready() -> void:
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
 
-	if "shot" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "shot" in args or "shotsettings" in args:
 		_capture()
 
 

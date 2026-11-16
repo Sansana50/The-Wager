@@ -47,6 +47,8 @@ static var ui_base := "auto"
 static var default_mode := GameData.MODE_NORMAL
 
 static var _loaded := false
+# apply_display 的重入锁（见 apply_display 里的说明）
+static var _applying := false
 # 测试/截图时不碰玩家的真实设置文件（和 Profile 的 _persist_locked 同一个思路）
 static var _disk_locked := false
 
@@ -62,6 +64,11 @@ static func ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
+	# 截图 / 自动化跑（-- shotxxx）不读写玩家的真实设置，和 Profile 的截图守卫一致
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("shot"):
+			_disk_locked = true
+			return
 	load_from_disk()
 
 
@@ -169,11 +176,27 @@ static func base_size() -> Vector2i:
 static func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(
-		DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	# 互斥：window_set_mode 会触发 root.size_changed，而 main/menu 把 size_changed
+	# 连到了 apply_display —— 不挡住就是「切模式 → resize → 再切模式」的死循环
+	# （现场表现：画面没了、进程还在跑、满屏 "Index p_screen = 0 is out of bounds"）。
+	if _applying:
+		return
+	_applying = true
+	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	# 只在真的要变的时候调；模式没变还调一次，引擎仍会重排窗口
+	if DisplayServer.get_screen_count() > 0 and DisplayServer.window_get_mode() != want:
+		DisplayServer.window_set_mode(want)
+	apply_scale()
+	_applying = false
+
+
+# 只改缩放，不碰窗口模式。resize 时调这个（切模式绝不能挂在 resize 上）。
+static func apply_scale() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	var tree := Engine.get_main_loop()
 	if tree is SceneTree:
-		var win := (tree as SceneTree).root
+		var win: Window = (tree as SceneTree).root
 		if win != null:
 			win.content_scale_size = base_size()
 			win.content_scale_factor = ui_factor()

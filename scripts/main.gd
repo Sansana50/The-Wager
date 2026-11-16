@@ -132,8 +132,8 @@ func _ready() -> void:
 	Settings.ensure_loaded()
 	Profile.enable_persistence()
 	# 窗口大小变了要重新套界面缩放（全屏 / 拖窗口 / 换显示器都走这里）
-	if not get_tree().root.size_changed.is_connected(Settings.apply_display):
-		get_tree().root.size_changed.connect(Settings.apply_display)
+	if not get_tree().root.size_changed.is_connected(Settings.apply_scale):
+		get_tree().root.size_changed.connect(Settings.apply_scale)
 	cards = CardView.new(self)
 	overlays = Overlays.new(self)
 	juice = Juice.new()
