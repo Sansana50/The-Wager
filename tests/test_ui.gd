@@ -238,6 +238,29 @@ func _test_dice_roll() -> void:
 	await create_timer(0.8).timeout
 	check(not main.dice_tray.visible, "停完淡出收起")
 
+	# 滚动满 0.3 秒之后，点一下就直接落定
+	print("== 骰子：滚动 0.3 秒后点击立即落定 ==")
+	main.combat.last_bet_chance = 0.10   # 需要 ≤ 90，掷 65 必成功
+	main.combat.last_bet_roll = 0.35
+	main.combat.last_bet_busted = false
+	main._dice_check(3)
+	var guard := 0.0
+	while not main._dice_rolling and guard < 3.0:
+		await create_timer(0.02).timeout
+		guard += 0.02
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	Input.parse_input_event(click)
+	await create_timer(0.05).timeout
+	check(main._dice_skip == false and main._dice_rolling, "0.3 秒内的点击不算数（还在滚）")
+	await create_timer(0.35).timeout
+	Input.parse_input_event(click)
+	await create_timer(0.08).timeout
+	check(not main._dice_rolling, "0.3 秒后点击立刻落定")
+	check(_dice_value() == 65, "落定的还是那个数（%d）" % _dice_value())
+	await create_timer(0.8).timeout
+
 	main.queue_free()
 	await self.process_frame
 
