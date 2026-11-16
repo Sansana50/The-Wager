@@ -86,23 +86,51 @@ func _test_battle_ui() -> void:
 	check(plain < shown, "去掉深口袋乘区之后伤害变低（%d → %d）" % [shown, plain])
 	main.run_augments = []
 
-	print("== 手牌抬起：抬起来的那张变大、上移、倾斜，邻居让位 ==")
+	print("== 扇形手牌：叠放 / 弧度 / 旋转（像捏着一手扑克牌）==")
 	check(main.hand_slots.size() == main.combat.player.hand.size(),
 		"每张手牌都有自己的 slot（%d）" % main.hand_slots.size())
-	if main.hand_slots.size() >= 2:
-		var slot_rect: Rect2 = (main.hand_slots[1]["slot"] as Control).get_global_rect()
+	if main.hand_slots.size() >= 3:
+		var s0 := main.hand_slots[0]["slot"] as Control
+		var s1 := main.hand_slots[1]["slot"] as Control
+		var s2 := main.hand_slots[2]["slot"] as Control
+		var c0 := main.hand_slots[0]["card"] as Control
+		var c1 := main.hand_slots[1]["card"] as Control
+		var c2 := main.hand_slots[2]["card"] as Control
+		var cw := c0.custom_minimum_size.x
+		var ch := c0.custom_minimum_size.y
+		var step := s1.position.x - s0.position.x
+		check(step < cw - 4.0, "牌是叠着的（间距 %.0f < 卡宽 %.0f）" % [step, cw])
+		check(absf((s2.position.x - s1.position.x) - step) < 0.5, "叠放间距均匀")
+		check(c0.rotation < -0.01 and c2.rotation > 0.01,
+			"最边上两张朝两边斜（%.1f° / %.1f°）" % [rad_to_deg(c0.rotation), rad_to_deg(c2.rotation)])
+		check(absf(c1.rotation) < 0.01, "中间那张是正的（%.2f°）" % rad_to_deg(c1.rotation))
+		check(s1.position.y < s0.position.y, "中间比两边高，是弧线不是直线（%.0f < %.0f）" % [s1.position.y, s0.position.y])
+		check(s0.position.y + ch <= main.hand_row.size.y + 0.5,
+			"牌堆底边没超出自己的区域（%.0f ≤ %.0f）" % [s0.position.y + ch, main.hand_row.size.y])
+		check(int(s2.z_index) > int(s0.z_index), "右边的牌压住左边的（和真手牌一样）")
+
+	print("== 手牌抬起：抬起来的那张变大、上移、倾斜，整排散开让位 ==")
+	if main.hand_slots.size() >= 3:
+		var slot := main.hand_slots[1]["slot"] as Control
+		var base0: Vector2 = (main.hand_slots[0]["slot"] as Control).get_meta("base")
+		var base2: Vector2 = (main.hand_slots[2]["slot"] as Control).get_meta("base")
+		var slot_rect: Rect2 = slot.get_global_rect()
 		main._set_hand_lift(1, slot_rect.position + slot_rect.size * Vector2(0.25, 0.4))
 		await create_timer(0.4).timeout   # 等缓动跑完
 		var lifted := main.hand_slots[1]["card"] as Control
 		var left := main.hand_slots[0]["card"] as Control
+		var left_slot := main.hand_slots[0]["slot"] as Control
+		var right_slot := main.hand_slots[2]["slot"] as Control
 		check(lifted.scale.x > left.scale.x + 0.2,
 			"抬起的卡放大了（%.2f vs %.2f）" % [lifted.scale.x, left.scale.x])
 		check(lifted.position.y < -8.0, "抬起的卡往上了（%.1f px）" % lifted.position.y)
 		check(absf(lifted.rotation) > 0.005,
 			"跟手倾斜非零（%.3f rad）" % lifted.rotation)
-		check(left.position.x < -1.0, "左边邻居让位了（%.1f px）" % left.position.x)
-		check(int((main.hand_slots[1]["slot"] as Control).z_index) > int((main.hand_slots[0]["slot"] as Control).z_index),
-			"抬起的卡画在邻居上面")
+		check(left_slot.position.x < base0.x - 10.0,
+			"左边的牌散开了（%.0f → %.0f）" % [base0.x, left_slot.position.x])
+		check(right_slot.position.x > base2.x + 10.0,
+			"右边的牌也散开了（%.0f → %.0f）" % [base2.x, right_slot.position.x])
+		check(int(slot.z_index) > int(left_slot.z_index), "抬起的卡画在邻居上面")
 		# 同一张牌换鼠标位置 = 只改倾斜，不该再重播一次抬起
 		var before_scale := lifted.scale.x
 		main._set_hand_lift(1, slot_rect.position + slot_rect.size * Vector2(0.85, 0.4))
@@ -114,7 +142,8 @@ func _test_battle_ui() -> void:
 		await create_timer(0.4).timeout
 		check(is_equal_approx(lifted.scale.x, 1.0), "移开后回到原尺寸（%.2f）" % lifted.scale.x)
 		check(absf(lifted.position.y) < 0.5, "移开后回到底部（%.2f px）" % lifted.position.y)
-		check(absf(left.position.x) < 0.5, "邻居归位（%.2f px）" % left.position.x)
+		check(absf(left_slot.position.x - base0.x) < 0.5, "左边的牌归位（%.2f px）" % (left_slot.position.x - base0.x))
+		check(absf(right_slot.position.x - base2.x) < 0.5, "右边的牌归位（%.2f px）" % (right_slot.position.x - base2.x))
 
 	main.queue_free()
 	await self.process_frame
