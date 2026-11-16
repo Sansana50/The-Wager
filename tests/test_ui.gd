@@ -86,6 +86,36 @@ func _test_battle_ui() -> void:
 	check(plain < shown, "去掉深口袋乘区之后伤害变低（%d → %d）" % [shown, plain])
 	main.run_augments = []
 
+	print("== 手牌抬起：抬起来的那张变大、上移、倾斜，邻居让位 ==")
+	check(main.hand_slots.size() == main.combat.player.hand.size(),
+		"每张手牌都有自己的 slot（%d）" % main.hand_slots.size())
+	if main.hand_slots.size() >= 2:
+		var slot_rect: Rect2 = (main.hand_slots[1]["slot"] as Control).get_global_rect()
+		main._set_hand_lift(1, slot_rect.position + slot_rect.size * Vector2(0.25, 0.4))
+		await create_timer(0.4).timeout   # 等缓动跑完
+		var lifted := main.hand_slots[1]["card"] as Control
+		var left := main.hand_slots[0]["card"] as Control
+		check(lifted.scale.x > left.scale.x + 0.2,
+			"抬起的卡放大了（%.2f vs %.2f）" % [lifted.scale.x, left.scale.x])
+		check(lifted.position.y < -8.0, "抬起的卡往上了（%.1f px）" % lifted.position.y)
+		check(absf(lifted.rotation) > 0.005,
+			"跟手倾斜非零（%.3f rad）" % lifted.rotation)
+		check(left.position.x < -1.0, "左边邻居让位了（%.1f px）" % left.position.x)
+		check(int((main.hand_slots[1]["slot"] as Control).z_index) > int((main.hand_slots[0]["slot"] as Control).z_index),
+			"抬起的卡画在邻居上面")
+		# 同一张牌换鼠标位置 = 只改倾斜，不该再重播一次抬起
+		var before_scale := lifted.scale.x
+		main._set_hand_lift(1, slot_rect.position + slot_rect.size * Vector2(0.85, 0.4))
+		await create_timer(0.05).timeout
+		check(is_equal_approx(lifted.scale.x, before_scale), "同一张牌只更新倾斜，不重播缩放")
+		check(lifted.rotation > 0.005, "鼠标移到右半边，倾斜翻向另一边（%.3f rad）" % lifted.rotation)
+
+		main._set_hand_lift(-1, Vector2.ZERO)
+		await create_timer(0.4).timeout
+		check(is_equal_approx(lifted.scale.x, 1.0), "移开后回到原尺寸（%.2f）" % lifted.scale.x)
+		check(absf(lifted.position.y) < 0.5, "移开后回到底部（%.2f px）" % lifted.position.y)
+		check(absf(left.position.x) < 0.5, "邻居归位（%.2f px）" % left.position.x)
+
 	main.queue_free()
 	await self.process_frame
 

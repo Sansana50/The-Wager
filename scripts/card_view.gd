@@ -188,6 +188,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	style.shadow_size = int(round(6 * sc))
 	style.shadow_offset = Vector2(0, 3)
 	panel.add_theme_stylebox_override("panel", style)
+	# 手牌抬起时要加深阴影，得能拿到这个 stylebox（它每张卡各自一份，可以安全改）
+	panel.set_meta("card_style", style)
 
 	# 唯一子节点：PanelContainer 会把它撑成整张卡的大小
 	var body := Control.new()

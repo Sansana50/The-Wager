@@ -58,6 +58,20 @@ var _preview_blocked := -1       # 打不了的牌：记住它，别每帧重试
 var _preview_forced := false   # 截图用：跳过轮询，手动锁住预览
 var overlays = null
 
+# ---------- 手牌抬起（悬停时把卡从手牌里"抽"出来） ----------
+# HBoxContainer 会覆写子节点的 position，所以每张卡外面套一层固定尺寸的 slot：
+# 容器管 slot，卡片在 slot 里自由位移/缩放/倾斜，互不干扰。
+const HAND_LIFT := 24.0        # 抬起多少像素
+const HAND_LIFT_SC := 1.25     # 放大到多少
+const HAND_SHIFT := 6.0        # 相邻卡让位
+const HAND_TILT_DEG := 4.0     # 跟手倾斜的最大角度
+const HAND_TWEEN := 0.12       # 缓动时长（秒，会乘设置里的演出速度）
+const HAND_SHADOW_ON := 20.0   # 抬起时的阴影大小
+const HAND_SHADOW_OFF := 6.0   # 平时的阴影大小
+var hand_slots: Array = []     # [{slot, card, style}]
+var _hand_hover := -1
+var _hand_tweens: Array = []
+
 # ---------- 手感层用的「上一帧看得见的值」 ----------
 # 战斗层是同步算完的，界面靠对比这些值才知道"刚刚发生了什么"
 var _shown_mult := 1.0
@@ -113,7 +127,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args:
 		_capture_and_quit()
 
 
@@ -143,6 +157,17 @@ func _capture_and_quit() -> void:
 		_refresh_bar()
 		_preview_forced = true
 		_show_preview(0)
+	elif "shothover" in args:
+		# 手牌抬起：手动把第 2 张抽出来，鼠标位置取它的左上象限（能看到跟手倾斜）
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		await get_tree().create_timer(0.25).timeout
+		_preview_forced = true
+		if hand_slots.size() > 1:
+			var r: Rect2 = (hand_slots[1]["slot"] as Control).get_global_rect()
+			_set_hand_lift(1, r.position + Vector2(r.size.x * 0.22, r.size.y * 0.35))
+			await get_tree().create_timer(0.45).timeout
 	elif "shotloot" in args:
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)
@@ -1109,6 +1134,8 @@ func _refresh_multiplier_display() -> void:
 func _refresh_hand() -> void:
 	_preview_index = -1
 	_preview_blocked = -1
+	_cancel_hand_lift()
+	hand_slots.clear()
 	for child in hand_row.get_children():
 		hand_row.remove_child(child)
 		child.queue_free()
@@ -1118,14 +1145,110 @@ func _refresh_hand() -> void:
 		var card: Dictionary = combat.player.hand[i]
 		# 预览不靠鼠标信号驱动（enter/exit 的到达顺序不可靠），改成每帧轮询，见 _process
 		var widget := cards.make_card(card, _play_card_at.bind(i))
+		widget.position = Vector2.ZERO
+		widget.pivot_offset = widget.custom_minimum_size * 0.5   # 从卡片中心放大/倾斜
+
+		# slot：容器只认它的尺寸，卡片在它里面怎么动都不会被布局拉回去
+		var slot := Control.new()
+		slot.custom_minimum_size = widget.custom_minimum_size
+		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(widget)
 		if not can_act or (combat.player.chips < 1 and not combat.player.next_free):
-			widget.modulate = Color(1, 1, 1, 0.45)
-		hand_row.add_child(widget)
+			# 灰掉画在 slot 上：juice.settle 会按 modulate.a 跳过灰牌，画的层级要统一
+			slot.modulate = Color(1, 1, 1, 0.45)
+		hand_row.add_child(slot)
+		hand_slots.append({
+			"slot": slot,
+			"card": widget,
+			"style": widget.get_meta("card_style", null),
+		})
 
 	# 手牌张数变了才做落位淡入：否则每次刷新整排手牌都在闪
 	if combat.player.hand.size() != _shown_hand_size:
 		_shown_hand_size = combat.player.hand.size()
 		juice.settle(hand_row.get_children())
+
+
+# ------------------------------------------------------------
+#  手牌抬起：鼠标压在哪张，哪张就抽出来放大、往前倾
+#
+#  驱动只有一个：_process 每帧算一次「鼠标现在压着谁」，
+#  和悬停预览共用同一个数据源，所以不会出现两张牌同时抬着。
+# ------------------------------------------------------------
+func _cancel_hand_lift() -> void:
+	for tw in _hand_tweens:
+		if tw != null and tw is Tween and tw.is_valid():
+			tw.kill()
+	_hand_tweens.clear()
+	_hand_hover = -1
+
+
+func _set_hand_lift(index: int, mouse: Vector2) -> void:
+	if index == _hand_hover:
+		if index >= 0:
+			_apply_hand_tilt(index, mouse)   # 同一张牌：只更新倾斜角
+		return
+	_hand_hover = index
+	for i in hand_slots.size():
+		_animate_hand_slot(i, i == index)
+	if index >= 0:
+		_apply_hand_tilt(index, mouse)
+
+
+func _animate_hand_slot(i: int, lifted: bool) -> void:
+	if i < 0 or i >= hand_slots.size():
+		return
+	var s: Dictionary = hand_slots[i]
+	var card := s["card"] as Control
+	var slot := s["slot"] as Control
+	if card == null or slot == null:
+		return
+
+	# 相邻让位：被抬起那张的左右邻居各后退 HAND_SHIFT
+	var side := 0.0
+	if not lifted and _hand_hover >= 0:
+		if i == _hand_hover - 1:
+			side = -HAND_SHIFT
+		elif i == _hand_hover + 1:
+			side = HAND_SHIFT
+
+	var target_scale := HAND_LIFT_SC if lifted else 1.0
+	var target_pos := Vector2(side, -HAND_LIFT if lifted else 0.0)
+	var dur := Settings.t(HAND_TWEEN)
+	slot.z_index = 100 if lifted else i   # 抬起来的那张画在整排前面
+
+	if i < _hand_tweens.size() and _hand_tweens[i] != null and _hand_tweens[i] is Tween and _hand_tweens[i].is_valid():
+		_hand_tweens[i].kill()
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(card, "scale", Vector2.ONE * target_scale, dur) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "position", target_pos, dur) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	var style := s["style"] as StyleBoxFlat
+	if style != null:
+		tw.tween_property(style, "shadow_size", HAND_SHADOW_ON if lifted else HAND_SHADOW_OFF, dur)
+		tw.tween_property(style, "shadow_offset", Vector2(0, 9) if lifted else Vector2(0, 3), dur)
+
+	while _hand_tweens.size() <= i:
+		_hand_tweens.append(null)
+	_hand_tweens[i] = tw
+
+
+# 跟手倾斜：鼠标停在卡的左半边就左边往下压，右半边就右边压
+func _apply_hand_tilt(index: int, mouse: Vector2) -> void:
+	if index < 0 or index >= hand_slots.size():
+		return
+	var s: Dictionary = hand_slots[index]
+	var card := s["card"] as Control
+	var slot := s["slot"] as Control
+	if card == null or slot == null:
+		return
+	# 用 slot 的矩形算相对位置 —— 卡片自己抬起来后 rect 会变大，用它算会抖
+	var r := slot.get_global_rect()
+	var t := clampf((mouse.x - r.position.x) / maxf(r.size.x, 1.0), 0.0, 1.0)
+	card.rotation = deg_to_rad(HAND_TILT_DEG) * (t - 0.5) * 2.0
 
 
 # ------------------------------------------------------------
@@ -1179,6 +1302,7 @@ func _show_preview(index: int) -> void:
 func _end_preview() -> void:
 	_preview_index = -1
 	_preview_blocked = -1
+	_set_hand_lift(-1, Vector2.ZERO)
 	_refresh_bar()
 
 
@@ -1207,19 +1331,23 @@ func _cancel_pulse() -> void:
 func _process(_delta: float) -> void:
 	if _preview_forced or combat == null or hand_row == null:
 		return
-	# 设置里可以关掉悬停预览（有人不适应整排数字一直闪）
-	if not Settings.hover_preview:
-		if _preview_index >= 0:
-			_end_preview()
-		return
-
 	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
 	if not combat.player_turn_active or combat.finished or input_locked:
 		if _preview_index >= 0:
 			_end_preview()
+		_set_hand_lift(-1, Vector2.ZERO)
 		return
 
-	_update_preview_at(get_global_mouse_position())
+	var mouse := get_global_mouse_position()
+	# 设置里可以关掉悬停预览（有人不适应整排数字一直闪）——
+	# 但「把卡抽出来」这层手感不吃这个开关，它不闪数字，只是卡在动。
+	if not Settings.hover_preview:
+		if _preview_index >= 0:
+			_end_preview()
+		_set_hand_lift(_preview_hit(mouse), mouse)
+		return
+
+	_update_preview_at(mouse)
 
 
 # 把预览会改写的那几行还原成「当前真实值」。
@@ -1388,8 +1516,15 @@ func _preview_hit(mouse: Vector2) -> int:
 		var c := hand_row.get_child(i) as Control
 		if c == null:
 			continue
+		# slot 是静止的落位框；被抽出来的卡会跑出这个框，所以两者取并集，
+		# 否则鼠标跟着卡往上走时卡片会掉回去。
+		var r := c.get_global_rect()
+		if c.get_child_count() > 0:
+			var card := c.get_child(0) as Control
+			if card != null:
+				r = r.merge(card.get_global_rect())
 		# 左右各放 8px，盖住卡片之间的缝，免得横着划过去时预览一闪一灭
-		if c.get_global_rect().grow_individual(8.0, 0.0, 8.0, 0.0).has_point(mouse):
+		if r.grow_individual(8.0, 0.0, 8.0, 0.0).has_point(mouse):
 			return i
 	return -1
 
@@ -1398,6 +1533,7 @@ func _update_preview_at(mouse: Vector2) -> void:
 	if combat == null or hand_row == null:
 		return
 	var hit := _preview_hit(mouse)
+	_set_hand_lift(hit, mouse)
 	if hit == _preview_index:
 		return
 	if hit < 0:
@@ -1503,9 +1639,15 @@ func _spawn_play_fx(index: int) -> void:
 		return
 	if index >= combat.player.hand.size():
 		return
-	var widget := hand_row.get_child(index) as Control
-	if widget == null:
+	# 手牌外面套了一层 slot，真正的卡在 slot 里面
+	var slot := hand_row.get_child(index) as Control
+	if slot == null:
 		return
+	var widget := slot
+	if slot.get_child_count() > 0:
+		var inner := slot.get_child(0) as Control
+		if inner != null:
+			widget = inner
 	var from := widget.global_position + widget.size * 0.5
 	# 几乎不位移：手牌上下都是别的界面，往上抬就会压住日志或庄家。
 	# 改成就地朝观众放大一下再化掉 —— 一样是「打出去了」，但不挡任何东西。

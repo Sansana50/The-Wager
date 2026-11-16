@@ -183,6 +183,11 @@
   - 伤害：飘 `-N`、血条**延迟 0.14 秒**再追上来
   - 收手：`倍率 ×7.0` 变形成 `20` 砸向庄家（0.68 秒，期间锁输入）
   - 同一帧爆发的多个飘字按 110ms 依次出场，不会叠在一起
+- **手牌抽出**：鼠标压在哪张手牌上，哪张就从牌堆里抽出来——抬起 24px、放大 1.25 倍、跟手倾斜 ±4°、阴影加深，左右两张各让位 6px，抬起来的那张画在整排前面（0.12 秒缓动，吃设置里的演出速度）
+  - 每张卡外面套一层固定尺寸的 `slot`：`HBoxContainer` 会覆写子节点的 `position`，容器只管 slot，卡片在 slot 里自由位移/缩放/倾斜，互不干扰
+  - 判定用「slot 的落位框 ∪ 抬起后的卡面矩形」，否则鼠标跟着卡往上走时卡片会掉回去
+  - 和悬停预览共用同一个每帧轮询的数据源，所以同一时刻只会有一张牌抬着
+  - 不吃「悬停预览」开关——那个关的是数字闪动，卡在动是另一回事
 - **悬停预览**：鼠标停在**自己的手牌**上，底部数值直接显示「打之前的数 → 打之后的数」（筹码 / 保险 / 本金 / 倍率 / 收手伤害），变化的那一项会一直闪到你移开
   - 由 `_process` 每帧轮询驱动，**不接 `mouse_entered` / `mouse_exited`**：那两个信号的到达顺序不可靠，上一张卡的 `mouse_exited` 迟到会把下一张刚亮起来的预览清掉
 - **悬停查看**：鼠标停在对手手牌上，显示详细描述
@@ -363,6 +368,7 @@ godot --path . res://main.tscn     -- shotdice      # 骰子判定（两个十�
 godot --path . res://main.tscn     -- shotsettings   # 局内设置覆盖层
 godot --path . res://main.tscn     -- shotabandon   # 设置里点「返回主页」后的确认框
 godot --path . res://main.tscn     -- shotpreview   # 悬停预览
+godot --path . res://main.tscn     -- shothover     # 手牌抽出（悬停抬起）
 godot --path . res://main.tscn     -- shotplay      # 出牌飞行（半路）
 godot --path . res://main.tscn     -- shotcash      # 收手结算（倍率→伤害）
 godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追赶
