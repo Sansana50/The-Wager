@@ -3,7 +3,7 @@ extends SceneTree
 # 设置的自检：默认值 / 落盘 / 读回 / 非法值兜底 / 各个取值函数
 #   godot --headless --path . --script res://tests/test_settings.gd
 #
-# 注意：测试会真的写 user://settings.cfg，跑完会把原来的文件还原。
+# 注意：测试写到临时文件 user://_test_settings.cfg，不碰玩家真实的 settings.cfg。
 
 const Settings = preload("res://scripts/settings.gd")
 const GameData = preload("res://scripts/game_data.gd")
@@ -20,11 +20,9 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _init() -> void:
-	# ---- 备份玩家真实的设置文件 ----
-	var backup := PackedByteArray()
-	var had_file := FileAccess.file_exists(Settings.PATH)
-	if had_file:
-		backup = FileAccess.get_file_as_bytes(Settings.PATH)
+	# 把路径指到临时文件：测试随便写，玩家真实的 settings.cfg 一行都不动
+	Settings.PATH = "user://_test_settings.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 
 	print("== 默认值 ==")
 	Settings.reset_to_defaults()
@@ -110,15 +108,23 @@ func _init() -> void:
 	check(is_equal_approx(fast, 0.62) and is_equal_approx(slow, 1.45), "系数是 0.62 / 1.45")
 	Settings.speed = "normal"
 
-	# ---- 还原玩家真实的设置文件 ----
-	if had_file:
-		var f := FileAccess.open(Settings.PATH, FileAccess.WRITE)
-		if f != null:
-			f.store_buffer(backup)
-			f.close()
-	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
-	Settings.load_from_disk()
+	print("== 界面缩放 ==")
+	Settings.ui_scale = "small"
+	var s_small := Settings.ui_factor()
+	Settings.ui_scale = "normal"
+	var s_normal := Settings.ui_factor()
+	Settings.ui_scale = "large"
+	var s_large := Settings.ui_factor()
+	check(s_small < s_normal and s_normal < s_large,
+		"小三档递增（%.2f / %.2f / %.2f）" % [s_small, s_normal, s_large])
+	check(is_equal_approx(s_normal, 1.0), "正常档不额外缩放（%.2f）" % s_normal)
+	Settings.ui_scale = "nonsense"
+	check(is_equal_approx(Settings.ui_factor(), 1.0), "乱写的档位回落到 1.0")
+	Settings.ui_scale = "normal"
+
+	# ---- 收拾临时文件 ----
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	Settings.PATH = "user://settings.cfg"
 
 	if fails == 0:
 		print("\nALL PASS")

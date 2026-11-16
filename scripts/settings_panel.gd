@@ -142,6 +142,12 @@ func _build() -> void:
 			Settings.save_to_disk())
 
 	_section("画面")
+	_segment("界面缩放", "窗口变大时引擎已经按分辨率等比放大整体界面（任意比例都铺满，不留黑边）；这里只叠个人偏好。",
+		Settings.UI_SCALES.keys(), Settings.UI_NAMES, Settings.ui_scale,
+		func(v: String) -> void:
+			Settings.ui_scale = v
+			Settings.save_to_disk()
+			Settings.apply_display())
 	_toggle("全屏", "1280×720 的界面在笔记本上可能偏小。",
 		Settings.fullscreen,
 		func(v: bool) -> void:

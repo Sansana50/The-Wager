@@ -26,6 +26,7 @@ func check(cond: bool, msg: String) -> void:
 
 func _init() -> void:
 	Profile.disable_persistence()
+	Settings.lock_disk()
 	var scene: PackedScene = load("res://main.tscn")
 	main = scene.instantiate()
 	root.add_child(main)

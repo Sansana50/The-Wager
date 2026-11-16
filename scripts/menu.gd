@@ -11,6 +11,8 @@ func _ready() -> void:
 	UiTheme.add_background(self)
 	Settings.ensure_loaded()
 	Settings.apply_display()
+	if not get_tree().root.size_changed.is_connected(Settings.apply_display):
+		get_tree().root.size_changed.connect(Settings.apply_display)
 	Profile.enable_persistence()
 	Profile.mode = Settings.default_mode
 	_build()

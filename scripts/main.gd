@@ -14,6 +14,14 @@ const SettingsPanel = preload("res://scripts/settings_panel.gd")
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
 const C_BG_BOTTOM := Color("#060E0B")
+
+# ---- 绘制层级 ----
+# Godot 的 z_index 先按父链累加，再全局比较 —— 树里的先后顺序只在同 z 时才生效。
+# 所以手牌 slot 的「右边压住左边」会让 slot 的 z 高过后面加的覆盖层，
+# 出现「设置开着、手牌还浮在上面」的残留。凡是覆盖在牌桌之上的，都得显式给 z。
+const Z_CARD_LIFTED := 100   # 抬起来的那张牌
+const Z_TOOLTIP := 200       # 卡牌说明气泡
+const Z_OVERLAY := 300       # 设置 / 撤离 / 战利品 / 选牌等整屏覆盖层
 const C_PANEL := Color("#0E1A15")
 const C_PANEL_EDGE := Color("#2C4438")
 const C_GOLD := Color("#E0B453")
@@ -123,6 +131,9 @@ var overlay_box: VBoxContainer
 func _ready() -> void:
 	Settings.ensure_loaded()
 	Profile.enable_persistence()
+	# 窗口大小变了要重新套界面缩放（全屏 / 拖窗口 / 换显示器都走这里）
+	if not get_tree().root.size_changed.is_connected(Settings.apply_display):
+		get_tree().root.size_changed.connect(Settings.apply_display)
 	cards = CardView.new(self)
 	overlays = Overlays.new(self)
 	juice = Juice.new()
@@ -597,6 +608,7 @@ func _build_ui() -> void:
 	var ov_style := StyleBoxFlat.new()
 	ov_style.bg_color = Color(0.02, 0.05, 0.04, 0.975)
 	overlay.add_theme_stylebox_override("panel", ov_style)
+	overlay.z_index = Z_OVERLAY          # 压过手牌（slot 的 z 有 0..n，抬起是 100）
 	overlay.visible = false
 
 	var center := CenterContainer.new()
@@ -608,6 +620,7 @@ func _build_ui() -> void:
 	center.add_child(overlay_box)
 
 	cards.build_tooltip()
+	cards.tooltip.z_index = Z_TOOLTIP
 
 
 # ------------------------------------------------------------
@@ -714,10 +727,12 @@ func _open_settings_overlay() -> void:
 	if input_locked or settings_panel != null:
 		return
 	input_locked = true
+	_set_hand_lift(-1, Vector2.ZERO)      # 收手牌：不然鼠标停在牌上点齿轮，那张牌会一直抬着
 	settings_panel = SettingsPanel.new()
 	# 先 setup 再入树：_ready 会用空回调把界面建好，那样「关闭」按钮就不会出现
 	settings_panel.setup(_close_settings, func() -> void: _ask_abandon())
 	settings_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	settings_panel.z_index = Z_OVERLAY
 	add_child(settings_panel)
 
 
@@ -1290,7 +1305,7 @@ func _animate_hand_slot(i: int, lifted: bool) -> void:
 	var target_scale := HAND_LIFT_SC if lifted else 1.0
 	var target_pos := Vector2(0.0, -HAND_LIFT if lifted else 0.0)
 	var dur := Settings.t(HAND_TWEEN)
-	slot.z_index = 100 if lifted else i   # 抬起来的那张画在整排前面
+	slot.z_index = Z_CARD_LIFTED if lifted else i   # 抬起来的那张画在整排前面
 
 	if i < _hand_tweens.size() and _hand_tweens[i] != null and _hand_tweens[i] is Tween and _hand_tweens[i].is_valid():
 		_hand_tweens[i].kill()

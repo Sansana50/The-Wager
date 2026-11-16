@@ -23,6 +23,8 @@ config/features=PackedStringArray("4.7")
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
+; keep 会在非 16:9 的窗口上下留黑边；expand 让多出来的空间直接给画面用
+window/stretch/aspect="expand"
 
 [rendering]
 

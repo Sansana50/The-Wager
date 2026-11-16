@@ -9,7 +9,8 @@ extends RefCounted
 
 const GameData = preload("res://scripts/game_data.gd")
 
-const PATH := "user://settings.cfg"
+# 用 var 而不是 const：测试把它指到临时文件，绝不碰玩家真实的设置
+static var PATH := "user://settings.cfg"
 
 # 演出速度：乘在「重复性演出」上（骰子 / 飞卡 / 飘字 / 落位 / 爆牌暂停）。
 # 一次性演出（收手结算 / 撤离点 / 破产）不吃这个系数 —— 那是节奏点，加速就没意义了。
@@ -18,6 +19,10 @@ const SPEED_NAMES := {"slow": "慢", "normal": "正常", "fast": "快"}
 
 const DICE_MODES := ["always", "risky", "off"]
 const DICE_NAMES := {"always": "每次都掷", "risky": "只押 2/3 时", "off": "不播动画"}
+
+# 界面缩放：引擎已经会按窗口分辨率等比铺满（16:9 基准），这里只叠个人偏好。
+const UI_SCALES := {"small": 0.85, "normal": 1.0, "large": 1.2}
+const UI_NAMES := {"small": "小", "normal": "正常", "large": "大"}
 
 const LOG_MODES := ["all", "brief"]
 const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
@@ -32,9 +37,16 @@ static var rate_icons := false
 static var fullscreen := false
 static var hover_preview := true
 static var bust_pause := 0.75
+static var ui_scale := "normal"
 static var default_mode := GameData.MODE_NORMAL
 
 static var _loaded := false
+# 测试/截图时不碰玩家的真实设置文件（和 Profile 的 _persist_locked 同一个思路）
+static var _disk_locked := false
+
+
+static func lock_disk() -> void:
+	_disk_locked = true
 
 
 # ------------------------------------------------------------
@@ -48,6 +60,8 @@ static func ensure_loaded() -> void:
 
 
 static func load_from_disk() -> void:
+	if _disk_locked:
+		return
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return
@@ -58,11 +72,14 @@ static func load_from_disk() -> void:
 	hover_preview = bool(cfg.get_value("feel", "hover_preview", hover_preview))
 	bust_pause = clampf(float(cfg.get_value("feel", "bust_pause", bust_pause)), 0.2, 1.5)
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
+	ui_scale = _pick(str(cfg.get_value("video", "ui_scale", ui_scale)), UI_SCALES.keys(), ui_scale)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
 
 
 static func save_to_disk() -> void:
+	if _disk_locked:
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("feel", "speed", speed)
 	cfg.set_value("feel", "dice", dice)
@@ -71,6 +88,7 @@ static func save_to_disk() -> void:
 	cfg.set_value("feel", "hover_preview", hover_preview)
 	cfg.set_value("feel", "bust_pause", bust_pause)
 	cfg.set_value("video", "fullscreen", fullscreen)
+	cfg.set_value("video", "ui_scale", ui_scale)
 	cfg.set_value("run", "default_mode", default_mode)
 	cfg.save(PATH)
 
@@ -83,6 +101,7 @@ static func reset_to_defaults() -> void:
 	hover_preview = true
 	bust_pause = 0.75
 	fullscreen = false
+	ui_scale = "normal"
 	default_mode = GameData.MODE_NORMAL
 	save_to_disk()
 
@@ -117,11 +136,20 @@ static func log_allows(text: String) -> bool:
 	return false
 
 
+static func ui_factor() -> float:
+	return float(UI_SCALES.get(ui_scale, 1.0))
+
+
 static func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_mode(
 		DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var tree := Engine.get_main_loop()
+	if tree is SceneTree:
+		var win := (tree as SceneTree).root
+		if win != null:
+			win.content_scale_factor = ui_factor()
 
 
 static func _pick(value: String, keys: Array, fallback: String) -> String:

@@ -27,6 +27,7 @@ func check(cond: bool, msg: String) -> void:
 
 func _init() -> void:
 	Profile.disable_persistence()
+	Settings.lock_disk()
 	await _test_battle_ui()
 	await _test_settings_panel()
 
@@ -144,6 +145,29 @@ func _test_battle_ui() -> void:
 		check(absf(lifted.position.y) < 0.5, "移开后回到底部（%.2f px）" % lifted.position.y)
 		check(absf(left_slot.position.x - base0.x) < 0.5, "左边的牌归位（%.2f px）" % (left_slot.position.x - base0.x))
 		check(absf(right_slot.position.x - base2.x) < 0.5, "右边的牌归位（%.2f px）" % (right_slot.position.x - base2.x))
+
+	# z_index 会按父链累加再全局比较，手牌 slot 的 0..n 会盖住后加的覆盖层 ——
+	# 之前就是这个原因：设置开着，手牌还浮在上面。
+	print("== 覆盖层必须压住手牌，不能留残留 ==")
+	check(main.overlay.z_index > 100, "整屏覆盖层压过抬起的牌（z=%d）" % main.overlay.z_index)
+	check(int(main.cards.tooltip.z_index) > 100 and int(main.cards.tooltip.z_index) < main.overlay.z_index,
+		"卡片气泡在牌之上、覆盖层之下（z=%d）" % main.cards.tooltip.z_index)
+	main._open_settings_overlay()
+	await create_timer(0.05).timeout
+	check(main.settings_panel != null, "设置覆盖层打开了")
+	if main.settings_panel != null:
+		var max_z := 0
+		for s in main.hand_slots:
+			max_z = maxi(max_z, int((s["slot"] as Control).z_index))
+		check(main.settings_panel.z_index > max_z,
+			"设置覆盖层压过所有手牌（%d > %d）" % [main.settings_panel.z_index, max_z])
+		var any_lifted := false
+		for s in main.hand_slots:
+			if (s["card"] as Control).position.y < -1.0:
+				any_lifted = true
+		check(not any_lifted, "打开设置时手牌已经收回去，没有卡在半空")
+	main._close_settings()
+	await create_timer(0.05).timeout
 
 	main.queue_free()
 	await self.process_frame
