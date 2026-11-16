@@ -20,6 +20,11 @@ const SPEED_NAMES := {"slow": "慢", "normal": "正常", "fast": "快"}
 const DICE_MODES := ["always", "risky", "off"]
 const DICE_NAMES := {"always": "每次都掷", "risky": "只押 2/3 时", "off": "不播动画"}
 
+# 设计基准：界面按这个尺寸画，然后等比缩放到窗口。
+# 1080p 基准 = 同样的窗口下界面画得更小、一屏看得更多（4K 屏上字不会大到发慌）。
+const BASE_SIZES := {"auto": Vector2i.ZERO, "hd": Vector2i(1280, 720), "fhd": Vector2i(1920, 1080)}
+const BASE_NAMES := {"auto": "自动", "hd": "1280×720", "fhd": "1920×1080"}
+
 # 界面缩放：引擎已经会按窗口分辨率等比铺满（16:9 基准），这里只叠个人偏好。
 const UI_SCALES := {"small": 0.85, "normal": 1.0, "large": 1.2}
 const UI_NAMES := {"small": "小", "normal": "正常", "large": "大"}
@@ -38,6 +43,7 @@ static var fullscreen := false
 static var hover_preview := true
 static var bust_pause := 0.75
 static var ui_scale := "normal"
+static var ui_base := "auto"
 static var default_mode := GameData.MODE_NORMAL
 
 static var _loaded := false
@@ -73,6 +79,7 @@ static func load_from_disk() -> void:
 	bust_pause = clampf(float(cfg.get_value("feel", "bust_pause", bust_pause)), 0.2, 1.5)
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 	ui_scale = _pick(str(cfg.get_value("video", "ui_scale", ui_scale)), UI_SCALES.keys(), ui_scale)
+	ui_base = _pick(str(cfg.get_value("video", "ui_base", ui_base)), BASE_SIZES.keys(), ui_base)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
 
@@ -89,6 +96,7 @@ static func save_to_disk() -> void:
 	cfg.set_value("feel", "bust_pause", bust_pause)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "ui_scale", ui_scale)
+	cfg.set_value("video", "ui_base", ui_base)
 	cfg.set_value("run", "default_mode", default_mode)
 	cfg.save(PATH)
 
@@ -102,6 +110,7 @@ static func reset_to_defaults() -> void:
 	bust_pause = 0.75
 	fullscreen = false
 	ui_scale = "normal"
+	ui_base = "auto"
 	default_mode = GameData.MODE_NORMAL
 	save_to_disk()
 
@@ -140,6 +149,23 @@ static func ui_factor() -> float:
 	return float(UI_SCALES.get(ui_scale, 1.0))
 
 
+# 窗口 ≥ 2 倍基准（也就是 2560×1440 以上）就换成 1080p 基准，一屏看得更多
+static func base_for(w: int, h: int) -> Vector2i:
+	if ui_base == "hd":
+		return BASE_SIZES["hd"]
+	if ui_base == "fhd":
+		return BASE_SIZES["fhd"]
+	var big := mini(w * 100 / 1280, h * 100 / 720) >= 200
+	return BASE_SIZES["fhd"] if big else BASE_SIZES["hd"]
+
+
+static func base_size() -> Vector2i:
+	var win := DisplayServer.window_get_size()
+	if win.x <= 0 or win.y <= 0:
+		win = Vector2i(1280, 720)
+	return base_for(win.x, win.y)
+
+
 static func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -149,6 +175,7 @@ static func apply_display() -> void:
 	if tree is SceneTree:
 		var win := (tree as SceneTree).root
 		if win != null:
+			win.content_scale_size = base_size()
 			win.content_scale_factor = ui_factor()
 
 

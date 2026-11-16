@@ -122,6 +122,18 @@ func _init() -> void:
 	check(is_equal_approx(Settings.ui_factor(), 1.0), "乱写的档位回落到 1.0")
 	Settings.ui_scale = "normal"
 
+	print("== 设计基准 ==")
+	Settings.ui_base = "auto"
+	check(Settings.base_for(1280, 720) == Vector2i(1280, 720), "1280×720 用 720p 基准")
+	check(Settings.base_for(1920, 1080) == Vector2i(1280, 720), "1080p 还是 720p 基准（1.5 倍刚好）")
+	check(Settings.base_for(2560, 1440) == Vector2i(1920, 1080), "2560×1440 自动换 1080p 基准")
+	check(Settings.base_for(3840, 2160) == Vector2i(1920, 1080), "4K 也是 1080p 基准（2 倍，不会 3 倍）")
+	Settings.ui_base = "fhd"
+	check(Settings.base_for(1280, 720) == Vector2i(1920, 1080), "手动锁 1080p 基准后小窗口也照办")
+	Settings.ui_base = "hd"
+	check(Settings.base_for(3840, 2160) == Vector2i(1280, 720), "手动锁 720p 基准后 4K 也照办")
+	Settings.ui_base = "auto"
+
 	# ---- 收拾临时文件 ----
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.PATH = "user://settings.cfg"

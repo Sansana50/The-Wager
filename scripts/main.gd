@@ -150,6 +150,9 @@ func _ready() -> void:
 # 开发用：截一张图然后退出（godot --path . -- shot）
 func _capture_and_quit() -> void:
 	await get_tree().process_frame
+	# 鼠标默认停在窗口正中，换分辨率后会正好压在中间那张手牌上，截图就带上悬停效果了。
+	# 截图统一把鼠标挪到左上角，保证每次抓到的都是「静止状态」。
+	Input.warp_mouse(Vector2(2, 2))
 	var args := OS.get_cmdline_user_args()
 	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
 	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。

@@ -142,6 +142,12 @@ func _build() -> void:
 			Settings.save_to_disk())
 
 	_section("画面")
+	_segment("设计基准", "界面按这个尺寸画，再等比缩放到窗口。大屏用 1080p 基准：同样的窗口下字更小、一屏看得更多。",
+		Settings.BASE_SIZES.keys(), Settings.BASE_NAMES, Settings.ui_base,
+		func(v: String) -> void:
+			Settings.ui_base = v
+			Settings.save_to_disk()
+			Settings.apply_display())
 	_segment("界面缩放", "窗口变大时引擎已经按分辨率等比放大整体界面（任意比例都铺满，不留黑边）；这里只叠个人偏好。",
 		Settings.UI_SCALES.keys(), Settings.UI_NAMES, Settings.ui_scale,
 		func(v: String) -> void:
