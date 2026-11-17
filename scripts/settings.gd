@@ -32,12 +32,6 @@ const UI_NAMES := {"small": "小", "normal": "正常", "large": "大"}
 const LOG_MODES := ["all", "brief"]
 const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
 
-# 卡面镭射：数值直接进 shader 的 holo uniform（见 shaders/card_holo.gdshader）。
-# 「关」不是把 shader 拆掉，是把强度打到 0 —— 少一个代码分支，就少一处会不同步的地方。
-const HOLO_MODES := {"off": 0.0, "low": 0.45, "mid": 1.0, "high": 1.55}
-const HOLO_NAMES := {"off": "关", "low": "低", "mid": "中", "high": "高"}
-const HOLO_ORDER := ["off", "low", "mid", "high"]
-
 # 精简日志保留哪些行（按关键字）
 const LOG_KEYWORDS := ["爆", "撤离", "破产", "海克斯", "腐蚀", "降级", "Boss"]
 
@@ -50,7 +44,6 @@ static var hover_preview := true
 static var bust_pause := 0.75
 static var ui_scale := "normal"
 static var ui_base := "auto"
-static var holo := "mid"
 static var default_mode := GameData.MODE_NORMAL
 
 static var _loaded := false
@@ -94,7 +87,6 @@ static func load_from_disk() -> void:
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
 	ui_scale = _pick(str(cfg.get_value("video", "ui_scale", ui_scale)), UI_SCALES.keys(), ui_scale)
 	ui_base = _pick(str(cfg.get_value("video", "ui_base", ui_base)), BASE_SIZES.keys(), ui_base)
-	holo = _pick(str(cfg.get_value("video", "holo", holo)), HOLO_MODES.keys(), holo)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
 
@@ -112,7 +104,6 @@ static func save_to_disk() -> void:
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("video", "ui_scale", ui_scale)
 	cfg.set_value("video", "ui_base", ui_base)
-	cfg.set_value("video", "holo", holo)
 	cfg.set_value("run", "default_mode", default_mode)
 	cfg.save(PATH)
 
@@ -127,7 +118,6 @@ static func reset_to_defaults() -> void:
 	fullscreen = false
 	ui_scale = "normal"
 	ui_base = "auto"
-	holo = "mid"
 	default_mode = GameData.MODE_NORMAL
 	save_to_disk()
 
@@ -164,11 +154,6 @@ static func log_allows(text: String) -> bool:
 
 static func ui_factor() -> float:
 	return float(UI_SCALES.get(ui_scale, 1.0))
-
-
-# 卡面镭射强度，直接喂 shader 的 holo uniform（0 = 关）
-static func holo_amount() -> float:
-	return float(HOLO_MODES.get(holo, 1.0))
 
 
 # 窗口 ≥ 2 倍基准（也就是 2560×1440 以上）就换成 1080p 基准，一屏看得更多

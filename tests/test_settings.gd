@@ -134,27 +134,6 @@ func _init() -> void:
 	check(Settings.base_for(3840, 2160) == Vector2i(1280, 720), "手动锁 720p 基准后 4K 也照办")
 	Settings.ui_base = "auto"
 
-	print("== 卡面镭射 ==")
-	Settings.holo = "mid"
-	check(is_equal_approx(Settings.holo_amount(), 1.0), "默认「中」= 1.0")
-	var lo := float(Settings.HOLO_MODES["low"])
-	Settings.holo = "low"
-	check(is_equal_approx(Settings.holo_amount(), lo), "低档 %.2f" % lo)
-	Settings.holo = "off"
-	check(is_equal_approx(Settings.holo_amount(), 0.0), "关 = 0（不是很小的值）")
-	Settings.holo = "high"
-	check(Settings.holo_amount() > 1.0, "高档超过 1.0（%.2f）" % Settings.holo_amount())
-	Settings.holo = "mid"
-	check(is_equal_approx(Settings.holo_amount(), 1.0), "切回中档")
-
-	# 落盘/读回：镭射档位要能存住，否则每次开游戏都被打回默认
-	Settings.holo = "high"
-	Settings.save_to_disk()
-	Settings.holo = "mid"
-	Settings.load_from_disk()
-	check(Settings.holo == "high", "镭射档位存得住（读回 %s）" % Settings.holo)
-	Settings.holo = "mid"
-
 	# ---- 收拾临时文件 ----
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	Settings.PATH = "user://settings.cfg"
