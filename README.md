@@ -397,6 +397,23 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 
 ---
 
+## 镭射卡面原型（3D，未进游戏）
+
+`holo_proto.tscn` 是一张独立的 3D 卡：有厚度、银色侧边、鼠标驱动的倾斜。
+卡面文字仍由 `CardView` 渲染后烘成纹理贴上去 —— 文字永远不进 shader。
+
+```bash
+godot --path godot-m0 holo_proto.tscn                            # 鼠标扫过看反光
+godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
+```
+
+- `shaders/card_foil_3d.gdshader` —— `spatial` 版箔面：双层交叉光栅 + 光谱 + 四芒星。
+  8 种效果各一个 uniform（`fx_smooth/brush/cylinder/cross/ice/glitter/water/cateye`），第 1 阶段只开 `fx_smooth`。
+- `shaders/card_side_3d.gdshader` —— 卡缘银色。
+- `scripts/holo_card3d.gd` —— SubViewport + 透视相机 + WorldEnvironment（3D 自己的 glow）。
+  `hdr_2d=false` 下这是唯一能出真 HDR 高光的路径；战斗界面不用改。
+- 战斗手牌照旧是 2D 的 `shaders/card_foil.gdshader`，`CardView.use_foil` 默认 `false`。
+
 ## 数值现状（贪心 AI，每张押 3，25 次）
 
 | 敌人 | 胜率 |

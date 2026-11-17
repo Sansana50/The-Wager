@@ -1,30 +1,33 @@
 extends Control
 
 # ============================================================
-#  镭射卡面「原型卡」—— 只用来判断观感，不进游戏主线
+#  镭射卡「原型卡」—— 只用来判断观感，不进游戏主线
+#
+#  现在是 3D 版：一张真的、有厚度的卡（银色侧边），
+#  卡面文字仍由 CardView 渲染后烘成纹理贴上去，所以中文永远清晰。
 #
 #  跑法：
-#    godot --path godot-m0 holo_proto.tscn                      # 手动玩：鼠标扫，光跟着走
-#    godot --path godot-m0 holo_proto.tscn -- shotproto          # 截图（默认 4° 倾斜）
-#    godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12  # 截图（12° 倾斜，看"更立体"是什么样）
+#    godot --path godot-m0 holo_proto.tscn                        # 手动玩：鼠标扫，卡跟着倾、光跟着走
+#    godot --path godot-m0 holo_proto.tscn -- shotproto           # 截图（默认 12° 倾斜）
+#    godot --path godot-m0 holo_proto.tscn -- shotproto tilt=4    # 截图（4° 倾斜）
 #    godot --path godot-m0 holo_proto.tscn -- shotproto light=0.25,0.30
 #
-#  这个场景是**唯一**会打开 CardView.use_foil 的地方；游戏其余部分仍然走
-#  烘贴图那条路，原型不认可就直接删这个场景。
+#  这个场景是**唯一**会打开 CardView.use_foil / 3D 卡的地方；游戏其余部分
+#  仍然走烘贴图那条路，原型不认可就直接删这两个文件。
 # ============================================================
 
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
-const FoilDriver = preload("res://scripts/card_foil_driver.gd")
+const HoloCard3D = preload("res://scripts/holo_card3d.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 
 const CARD_ID := "guard"     # 护盘：有词条、蓝框，最容易看出镭射是不是盖住了流派色
-const SC := 1.8
+const SC := 1.0              # 卡面纹理按 1 倍布局烘，3D 里由相机放大
 
 var card_control: Control
-var style: StyleBoxFlat
-var tilt_deg := 4.0
+var card3d: Control
 var forced_light := Vector2(-1.0, -1.0)
+var forced_tilt := -1.0
 var captured := false
 
 
@@ -36,14 +39,13 @@ func _ready() -> void:
 		if s == "shotproto":
 			want_shot = true
 		elif s.begins_with("tilt="):
-			tilt_deg = float(s.substr(5))
+			forced_tilt = float(s.substr(5))
 		elif s.begins_with("light="):
 			var parts := s.substr(6).split(",")
 			if parts.size() == 2:
 				forced_light = Vector2(float(parts[0]), float(parts[1]))
 
 	_build_backdrop()
-	_add_glow()
 	_build_card()
 	_build_hint()
 
@@ -59,40 +61,22 @@ func _build_backdrop() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-# 2D 的 glow：WorldEnvironment + Environment(BG_CANVAS) + hdr_2d。
-# 没有这一步，shader 里那些 >1.0 的高光只是被削平成一坨白。
-func _add_glow() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
-	env.glow_intensity = 0.95
-	env.glow_strength = 1.0
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 0.93
-	env.glow_hdr_scale = 1.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	for lv in [2, 3, 4, 5]:
-		env.set_glow_level(lv, 0.8)
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-
 func _build_card() -> void:
-	CardView.use_foil = true
+	CardView.use_foil = false      # 2D 箔面不进这条管线；这里只看 3D 材质
 	var view := CardView.new(self)
 	var card := GameData.make_card(CARD_ID, 1, "")
-	card["affix"] = "tight"          # 给个词条，看词条区的排版会不会被高光影响
+	card["affix"] = "tight"        # 给个词条，看词条区在高光下还读不读得清
 	card_control = view.make_card(card, Callable(), Callable(), SC)
-	add_child(card_control)
-	card_control.pivot_offset = card_control.size * 0.5
-	style = card_control.get_meta("card_style", null)
+
+	card3d = HoloCard3D.new()
+	add_child(card3d)
+	card3d.bake(card_control, Vector2(CardView.CARD_W, CardView.CARD_H) * SC, 560)
 	_center_card()
 
 
 func _build_hint() -> void:
 	var l := Label.new()
-	l.text = "原型卡：镭射 + 真光晕（Forward+ / hdr_2d）+ 倾斜 %s°" % str(int(tilt_deg))
+	l.text = "原型卡（3D）：箔面 + 双层交叉光栅 + 四芒星 · 鼠标扫过观察反光与倾斜"
 	l.add_theme_font_override("font", UiTheme.make_font())
 	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", Color("#8FA79B"))
@@ -102,52 +86,40 @@ func _build_hint() -> void:
 
 
 func _center_card() -> void:
-	if card_control == null:
+	if card3d == null:
 		return
-	card_control.position = (size - card_control.size) * 0.5
+	var w := 430.0
+	var h := w / (200.0 / 279.0)
+	card3d.size = Vector2(w, h)
+	card3d.position = (size - card3d.size) * 0.5
 
 
 func _process(_delta: float) -> void:
-	if card_control == null:
+	if card3d == null:
 		return
 	if forced_light.x >= 0.0:
-		# 截图时钉死光向，别让鼠标位置（截图那一下在窗口角落）决定结果
-		if not captured:
-			_center_card()
-			_apply_tilt(1.0)
-		return
-
-	var c := card_control.get_global_rect().get_center()
-	var mouse := get_global_mouse_position()
-	var span := maxf(1.0, card_control.size.x * 0.5)
-	var nx := clampf((mouse.x - c.x) / span, -1.0, 1.0)
-	var ny := clampf((mouse.y - c.y) / maxf(1.0, card_control.size.y * 0.5), -1.0, 1.0)
-	_apply_tilt(nx)
-	# 阴影往反方向偏，卡片才像"从桌面上抬起来"而不是一张平面图
-	if style != null:
-		style.shadow_offset = Vector2(-nx * 6.0, 3.0 - ny * 3.0)
-		style.shadow_size = int(round(10 * SC + absf(nx) * 6.0))
-
-
-# 2D 里没有真透视：±4° 的真实缩短只有 0.24%（cos 4°），肉眼看不到。
-# 所以这里用「面内小旋转 + 横向压缩」做近似 —— 角度越大人越能看出"歪了"。
-func _apply_tilt(nx: float) -> void:
-	card_control.rotation = deg_to_rad(tilt_deg * 0.35) * nx
-	card_control.scale = Vector2(1.0 - absf(nx) * 0.035 * (tilt_deg / 4.0), 1.0)
+		card3d.follow_mouse = false
+		card3d.set_light_uv(forced_light)
+		var t := forced_tilt if forced_tilt >= 0.0 else 12.0
+		card3d.set_tilt(Vector2(t / card3d.MAX_TILT_DEG, 0.0))
+		_center_card()
 
 
 func _shot() -> void:
 	if forced_light.x < 0.0:
-		forced_light = Vector2(0.30, 0.34)
-	FoilDriver.force_uv = forced_light
+		forced_light = Vector2(0.25, 0.30)
+	if forced_tilt < 0.0:
+		forced_tilt = 12.0
 	_center_card()
-	_apply_tilt(1.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	await get_tree().create_timer(0.06).timeout
+	await get_tree().create_timer(0.10).timeout
+	# 3D 是异步画的：不等到本帧画完，抓到的还是上一帧
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var path := "user://shot.png"
 	var err := img.save_png(path)
-	print("SHOT_SAVED err=", err)
+	print("SHOT_SAVED err=", err, " tilt=", forced_tilt, " light=", forced_light)
 	captured = true
 	get_tree().quit()
