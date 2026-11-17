@@ -33,11 +33,11 @@ uniform float dir1 = 38.0;
 uniform float dir2 = -64.0;
 uniform float spacing1 : hint_range(0.0, 1.0) = 0.62;
 uniform float spacing2 : hint_range(0.0, 1.0) = 0.48;
-uniform float grating2 : hint_range(0.0, 1.0) = 0.18;
+uniform float grating2 : hint_range(0.0, 1.0) = 0.08;
 uniform float angle_spread : hint_range(0.0, 1.0) = 0.42;
 // 光栅线的锐度。参考站用 64..14（很锐，适合没有文字的 3D 展示）；
 // 这张卡上有中文，太锐就成了一张彩虹方格纸，所以默认压到 9。
-uniform float grating_k : hint_range(2.0, 64.0) = 14.0;
+uniform float grating_k : hint_range(2.0, 64.0) = 30.0;
 
 // 星点
 uniform float star_intensity : hint_range(0.0, 3.0) = 0.55;
@@ -237,7 +237,9 @@ void fragment() {
 	// ??????????????????????
 	float t_axis = uv.x * 0.55 + uv.y * 0.45;
 	float lt_axis = light_uv.x * 0.55 + light_uv.y * 0.45;
-	float band_mask = exp(-pow((t_axis - lt_axis) * 4.6, 2.0));
+	float band_mask = exp(-pow((t_axis - lt_axis) * 3.2, 2.0));
+	// ????????????????????????????
+	float band_narrow = exp(-pow((t_axis - lt_axis) * 6.5, 2.0));
 	// 带内的细纹：读起来是箔面的褶皱，不是一条抹开的光
 	band_mask *= 0.90 + 0.10 * sin((t_axis - lt_axis) * 300.0);
 	// 整条光带都显色（宽谱），光栅线只在带里做细节 —— 只靠光栅线会变成
@@ -258,7 +260,7 @@ void fragment() {
 	// 通道调制：底色（流派色 + 文字）整体保住，只被光谱"反射"轻推
 	vec3 modulated = 1.0 + (band_col - vec3(0.5)) * band_mask * 0.42 * foil_strength * text_guard;
 	// 光栅线只做点缀：权重高了就是一张彩虹方格纸
-	modulated += (spectral - vec3(0.5)) * lineGate * band_mask * band_mask * 0.34 * foil_strength * text_guard;
+	modulated += (spectral - vec3(0.5)) * lineGate * band_narrow * band_narrow * 0.22 * foil_strength * text_guard;
 	vec3 col = clamp(base * modulated, 0.0, 1.0);
 	col += fx * exposure * dark_guard * text_guard * 0.75 * foil_strength;
 

@@ -11,6 +11,17 @@ extends RefCounted
 const GameData = preload("res://scripts/game_data.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Profile = preload("res://scripts/profile.gd")
+const HoloCard3D = preload("res://scripts/holo_card3d.gd")
+
+# 战利品三选一是唯一用 3D 卡的地方（手牌、图鉴仍然是 2D 烘贴图）。
+# 3D 卡会自己建 CardView 并烘纹理，所以这里拿到的仍然是一张"真卡"。
+# 出问题就把这个开关改 false，一行退回旧的表现。
+# 暂时关掉：多个「代码创建」的 SubViewport 在同一父节点下会互相串纹理
+# （节点没有 owner，ViewportTexture 的 viewport_path 全是空的）。
+# 单卡的 holo_proto 是好的；要真正接进来，得把 HoloCard3D 做成 .tscn
+# 让节点有 owner。这里留一行开关，改回 true 就能再试。
+var loot_3d := false
+const LOOT_CARD_W := 190.0
 
 var m
 
@@ -318,7 +329,14 @@ func show_loot_select(choices: Array) -> void:
 
 	var row := _row(18)
 	for i in choices.size():
-		row.add_child(m.cards.make_card(choices[i], m._on_loot_picked.bind(i)))
+		if loot_3d:
+			var holo := HoloCard3D.new()
+			row.add_child(holo)
+			holo.fit_width(LOOT_CARD_W)
+			holo.set_card(choices[i])
+			holo.clicked.connect(m._on_loot_picked.bind(i))
+		else:
+			row.add_child(m.cards.make_card(choices[i], m._on_loot_picked.bind(i)))
 
 	var skip := Button.new()
 	skip.text = "都不要"

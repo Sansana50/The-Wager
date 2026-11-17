@@ -924,6 +924,15 @@ func _on_combat_won() -> void:
 # ------------------------------------------------------------
 func _show_loot_select(big_boss: bool) -> void:
 	loot_choices = []
+	if "shotloot" in OS.get_cmdline_user_args():
+		# 截图用：固定三张不同稀有度/流派的卡，方便一次看清 3D 卡在三种底色下的表现
+		loot_choices = [
+			GameData.make_card("press", 1, ""),
+			GameData.make_card("guard", 1, "tight"),
+			GameData.make_card("double", 2, ""),
+		]
+		overlays.show_loot_select(loot_choices)
+		return
 	for i in GameData.LOOT_CHOICES:
 		# 大 Boss 保底至少一张带词条；卡名按这一局牌组的流派加权；阶段越深质量越好
 		loot_choices.append(GameData.roll_loot_card(

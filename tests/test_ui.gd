@@ -12,6 +12,7 @@ const GameData = preload("res://scripts/game_data.gd")
 const Profile = preload("res://scripts/profile.gd")
 const Settings = preload("res://scripts/settings.gd")
 const SettingsPanel = preload("res://scripts/settings_panel.gd")
+const HoloCard3D = preload("res://scripts/holo_card3d.gd")
 
 var fails := 0
 var main = null
@@ -31,6 +32,7 @@ func _init() -> void:
 	await _test_battle_ui()
 	await _test_dice_roll()
 	await _test_settings_panel()
+	await _test_loot_3d()
 
 	print("")
 	if fails == 0:
@@ -304,6 +306,66 @@ func _test_settings_panel() -> void:
 	check(_count_button(overlay_panel, "1280×720") == 0, "面板上没有手动设计基准选项")
 	overlay_panel.queue_free()
 	await self.process_frame
+
+
+# ------------------------------------------------------------
+#  战利品三选一：用的是 3D 卡，而且点得动
+# ------------------------------------------------------------
+func _test_loot_3d() -> void:
+	var scene: PackedScene = load("res://main.tscn")
+	main = scene.instantiate()
+	root.add_child(main)
+	await self.process_frame
+	await self.process_frame
+
+	main._on_mode_picked("normal")
+	await self.process_frame
+	if main.starter_choices.size() > 0:
+		main._on_deck_selected(0)
+	main._on_augment_clicked("iron_grip")
+	await self.process_frame
+
+	print("== 战利品三选一用 3D 卡 ==")
+	var cards := [
+		GameData.make_card("press", 1, ""),
+		GameData.make_card("guard", 1, "tight"),
+	]
+	main.loot_choices = cards
+	main.overlays.loot_3d = true   # 默认关着（见 overlays.gd 的注释），这里强制打开来验接线
+	main.overlays.show_loot_select(cards)
+	await self.process_frame
+	await self.process_frame
+
+	var holos: Array = []
+	_collect_holo(main.overlay_box, holos)
+	check(holos.size() == 2, "两张卡就该有两个 3D 控件（实际 %d）" % holos.size())
+	if holos.size() == 2:
+		var c: HoloCard3D = holos[0]
+		check(c.mouse_filter == Control.MOUSE_FILTER_STOP,
+			"3D 卡必须能接鼠标（mouse_filter 不能是 IGNORE）")
+		check(c.size.x > 100.0 and absf(c.size.y / c.size.x - 279.0 / 200.0) < 0.02,
+			"3D 卡尺寸按 200:279 推（实际 %.1f×%.1f）" % [c.size.x, c.size.y])
+		check(c._card_view != null, "3D 卡要自己建 CardView（不靠调用方传控件）")
+		# headless 是空渲染器，烘不出图，纹理那条只能在真窗口下验
+		if DisplayServer.get_name() != "headless":
+			check(c.face_mat != null and c.face_mat.get_shader_parameter("card_tex") != null,
+				"3D 卡正面材质要拿到烘好的卡面纹理")
+		var before: int = main.run_loot_cards.size()
+		c.clicked.emit()
+		await self.process_frame
+		check(main.run_loot_cards.size() == before + 1,
+			"点 3D 卡要算选中（战利品 %d → %d）" % [before, main.run_loot_cards.size()])
+
+	root.remove_child(main)
+	main.queue_free()
+	await self.process_frame
+
+
+func _collect_holo(node: Node, out: Array) -> void:
+	for ch in node.get_children():
+		if ch is HoloCard3D:
+			out.append(ch)
+		_collect_holo(ch, out)
 
 
 func _count_button(node: Node, text: String) -> int:
