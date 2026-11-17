@@ -41,7 +41,7 @@ const THICK := 0.045            # 卡片厚度（占卡高比例）—— 有侧
 const MAX_TILT_DEG := 12.0
 const TILT_LERP := 9.0
 
-const BAKE_PX := 480            # 卡面纹理宽度（贴到 3D 面上的那张"印刷稿"）
+const BAKE_PX := 768            # 卡面纹理宽度（贴到 3D 面上的那张"印刷稿"）
 const HOT_LINGER := 0.45        # 鼠标离开后还保持高质量多久
 
 var viewport: SubViewport
@@ -213,6 +213,29 @@ func set_light_uv(v: Vector2) -> void:
 	light_uv = v
 	face_mat.set_shader_parameter("light_uv", v)
 	key_light.rotation_degrees = Vector3(-28.0 + (v.y - 0.5) * 26.0, 34.0 - (v.x - 0.5) * 34.0, 0.0)
+	_push_light_uniforms()
+
+
+## 把相机位置、光源位置、时间喂给箔面 shader（它是 unshaded 的，全靠这些算颜色）
+func _push_light_uniforms() -> void:
+	if face_mat == null or cam == null:
+		return
+	face_mat.set_shader_parameter("uTime", Time.get_ticks_msec() / 1000.0)
+	face_mat.set_shader_parameter("cam_pos", cam.global_position)
+	# 光源当成相机前上方的一个点：这样"光扫过卡面"和视角变化都能被 shader 看见
+	var c := _card_center_world()
+	face_mat.set_shader_parameter("light_pos", c + Vector3(
+		(light_uv.x - 0.5) * 2.6,
+		(0.5 - light_uv.y) * 2.0 + 0.6,
+		2.4
+	))
+
+
+## 卡面在世界坐标里的中心（倾斜后会动）
+func _card_center_world() -> Vector3:
+	if card_root != null:
+		return card_root.global_transform * Vector3(0.0, 0.0, THICK * 0.5)
+	return Vector3.ZERO
 
 
 # ------------------------------------------------------------
@@ -228,6 +251,7 @@ func _process(delta: float) -> void:
 			_set_hot(false)
 	if _hot or not _settled:
 		_tick_pose(delta)
+	_push_light_uniforms()
 
 
 func _tick_pose(delta: float) -> void:
