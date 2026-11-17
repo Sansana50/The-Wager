@@ -84,7 +84,10 @@ vec2 rot(vec2 p, float a) {
 // 平滑光谱：比 2D 版的 hue2rgb 更容易做出「金属反射」的连续色带
 vec3 spectrum(float t) {
 	vec3 c = 0.5 + 0.5 * cos(TAU * (t + vec3(0.0, 0.333, 0.667)));
-	return c * c * (3.0 - 2.0 * c);
+	c = c * c * (3.0 - 2.0 * c);
+	// 拉对比=提饱和。不拉的话光谱中段是 (0.5,0.5,0.5) 的灰，
+	// 叠到深色卡面上就是一层脏绿。
+	return clamp((c - 0.5) * 1.85 + 0.5, 0.0, 1.0);
 }
 
 // 一层衍射光栅：窄带 + 光谱分离。k 越小条纹越宽（angle_spread 控制）
@@ -237,7 +240,7 @@ void fragment() {
 	// ??????????????????????
 	float t_axis = uv.x * 0.55 + uv.y * 0.45;
 	float lt_axis = light_uv.x * 0.55 + light_uv.y * 0.45;
-	float band_mask = exp(-pow((t_axis - lt_axis) * 3.2, 2.0));
+	float band_mask = exp(-pow((t_axis - lt_axis) * 5.6, 2.0));
 	// ????????????????????????????
 	float band_narrow = exp(-pow((t_axis - lt_axis) * 6.5, 2.0));
 	// 带内的细纹：读起来是箔面的褶皱，不是一条抹开的光
@@ -255,14 +258,16 @@ void fragment() {
 	float foil_strength = 0.4 + 0.48 * intensity;
 
 	// 文字保护：卡名/描述是亮的，箔面在亮字上要收住，否则字就被光谱糊掉了
-	float text_guard = 1.0 - smoothstep(0.55, 0.88, lum);
+	float text_guard = 1.0 - smoothstep(0.42, 0.72, lum);
 
 	// 通道调制：底色（流派色 + 文字）整体保住，只被光谱"反射"轻推
-	vec3 modulated = 1.0 + (band_col - vec3(0.5)) * band_mask * 0.42 * foil_strength * text_guard;
+	vec3 col = base;
+	col += band_col * band_mask * 0.40 * foil_strength * text_guard;
+	col += spectral * lineGate * band_narrow * band_narrow * 0.26 * foil_strength * text_guard;
 	// 光栅线只做点缀：权重高了就是一张彩虹方格纸
-	modulated += (spectral - vec3(0.5)) * lineGate * band_narrow * band_narrow * 0.22 * foil_strength * text_guard;
-	vec3 col = clamp(base * modulated, 0.0, 1.0);
-	col += fx * exposure * dark_guard * text_guard * 0.75 * foil_strength;
+
+	col += fx * exposure * dark_guard * text_guard * 0.55 * foil_strength;
+	col = clamp(col, 0.0, 1.0);
 
 	// ????????????????????????????????
 	// ??? EMISSION ??? 1.0 ??? + 3D ? glow??? METALLIC?
@@ -273,7 +278,7 @@ void fragment() {
 
 	// 星点与箔带高光写进 EMISSION 并推到 1.0 以上，交给 3D 的 glow 晕开
 	vec3 sparkle = star_col * star_amount * (0.42 + 0.58 * ink) * 0.85 * text_guard;
-	vec3 foil_glow = (band_col * 0.45 + spectral * 0.55) * band_mask * dark_guard * text_guard * 0.34 * foil_strength;
+	vec3 foil_glow = (band_col * 0.45 + spectral * 0.55) * band_mask * dark_guard * text_guard * 0.26 * foil_strength;
 	// ?????????????????????????????????
 	EMISSION = (sparkle + foil_glow) * hdr_boost * exposure + base * 0.38;
 }

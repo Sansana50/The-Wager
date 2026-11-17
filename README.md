@@ -414,6 +414,22 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
   `hdr_2d=false` 下这是唯一能出真 HDR 高光的路径；战斗界面不用改。
 - 战斗手牌照旧是 2D 的 `shaders/card_foil.gdshader`，`CardView.use_foil` 默认 `false`。
 
+## 镭射卡面（3D，已进图鉴详情）
+
+图鉴点开一张卡时，左边那张大卡是**真 3D** 的：有厚度、有银色卡缘、鼠标扫过会倾斜，
+箔面跟着光源走。手牌与列表里的卡仍然是 2D 烘贴图（一屏十几张，没必要每张挂一个 3D 视口）。
+
+- 入口：`godot-m0/holo_card.tscn`（`scripts/holo_card3d.gd`）。**必须用场景实例化**，
+  `HoloCard3D.new()` 也能用，但同一时刻只能存在一个（见下）。
+- 单独看原型卡：双击 `看原型卡.bat`，或 `godot --path godot-m0 holo_proto.tscn`；
+  截图 `holo_proto.tscn -- shotproto [tilt=N] [light=x,y] [back]`。
+- 三张 shader：`card_foil_3d.gdshader`（箔面）、`card_side_3d.gdshader`（卡缘）、
+  `card_back_3d.gdshader`（卡背）。
+- 已知限制：同一父节点下**不能同时**放多个 3D 卡。`ViewportTexture` 按节点路径解析，
+  两个实例会指到同一个 `SubViewport`（表现：三张卡显示成同一张）。
+  所以战利品三选一仍是 2D（`overlays.gd` 的 `loot_3d = false`）。
+- 相机 z = 2.2：fov 26° 时这个距离正好让卡高 1.0 填满视口，改 fov 记得同步改它。
+
 ## 数值现状（贪心 AI，每张押 3，25 次）
 
 | 敌人 | 胜率 |

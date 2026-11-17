@@ -17,13 +17,13 @@ extends Control
 # ============================================================
 
 const GameData = preload("res://scripts/game_data.gd")
-const HoloCard3D = preload("res://scripts/holo_card3d.gd")
+const HoloCardScene = preload("res://holo_card.tscn")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 
 const CARD_ID := "guard"     # 护盘：有词条、蓝框，最容易看出镭射是不是盖住了流派色
 const CARD_W := 430.0
 
-var card3d: HoloCard3D
+var card3d
 var forced_light := Vector2(-1.0, -1.0)
 var forced_tilt := -1.0
 var want_back := false
@@ -65,7 +65,7 @@ func _build_card() -> void:
 	var card := GameData.make_card(CARD_ID, 1, "")
 	card["affix"] = "tight"        # 给个词条，看词条区在高光下还读不读得清
 
-	card3d = HoloCard3D.new()
+	card3d = HoloCardScene.instantiate()
 	add_child(card3d)
 	card3d.fit_width(CARD_W)
 	card3d.set_card(card)

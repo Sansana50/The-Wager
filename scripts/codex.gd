@@ -3,6 +3,10 @@ extends Control
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
+# 图鉴的大卡详情用 3D 卡（同一时刻只显示一张，不存在多视口串纹理的问题）。
+# 改 false 就退回 2D 烘贴图。
+const CODEX_3D := true
+const HOLO_CARD_SCENE = preload("res://holo_card.tscn")
 
 # 网格里卡面的缩放：一屏 6 列 × 3 行，36 张卡两屏看完
 const GRID_SC := 0.72
@@ -216,7 +220,17 @@ func _fill_detail() -> void:
 	body.alignment = BoxContainer.ALIGNMENT_CENTER
 	detail_box.add_child(body)
 
-	body.add_child(cards.make_card(card, func() -> void: pass, Callable(), BIG_SC))
+	# 大卡用 3D 版（图鉴里永远只有这一张，不存在"多张视口串纹理"的问题）。
+	# 关掉的话就退回烘贴图的 2D 卡，一行开关。
+	if CODEX_3D:
+		var holo = HOLO_CARD_SCENE.instantiate()
+		body.add_child(holo)
+		holo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		holo.fit_width(CardView.CARD_W * BIG_SC)
+		holo.set_card(card)
+		holo.snap_tilt(Vector2(0.06, -0.04))
+	else:
+		body.add_child(cards.make_card(card, func() -> void: pass, Callable(), BIG_SC))
 
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
