@@ -139,7 +139,7 @@ func _apply_tilt(nx: float) -> void:
 func _shot() -> void:
 	if forced_light.x < 0.0:
 		forced_light = Vector2(0.30, 0.34)
-	FoilDriver.force_light = forced_light
+	FoilDriver.force_uv = forced_light
 	_center_card()
 	_apply_tilt(1.0)
 	await get_tree().process_frame

@@ -173,7 +173,7 @@ func _foil_face(tint: Color, w: int, h: int, radius: int) -> ColorRect:
 	mat.set_shader_parameter("tint", tint)
 	mat.set_shader_parameter("card_size", Vector2(w, h))
 	mat.set_shader_parameter("corner", float(radius))
-	mat.set_shader_parameter("light", Vector2(0.5, 0.5))
+	mat.set_shader_parameter("light_uv", Vector2(0.5, 0.5))
 	mat.set_shader_parameter("strength", 1.0)
 	rect.material = mat
 

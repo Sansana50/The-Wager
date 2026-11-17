@@ -13,7 +13,10 @@ extends Node
 #     鼠标、强度、尺寸、force_light 都得进 key。
 # ============================================================
 
-# 截图/测试用：钉死光向，不跟鼠标
+# 截图/测试用。两个不同粒度，别混：
+#   force_uv    = 卡面局部 uv（同一张卡固定一处反光，原型图用）
+#   force_light = 屏幕坐标（整排卡共享同一个光源，游戏截图用 —— 和鼠标一个语义）
+static var force_uv := Vector2(-1.0, -1.0)
 static var force_light := Vector2(-1.0, -1.0)
 
 var owner_rect: Control
@@ -35,22 +38,24 @@ func _process(_delta: float) -> void:
 
 	var amount := 1.0
 	var mouse := owner_rect.get_global_mouse_position()
+	if force_light.x >= 0.0:
+		mouse = force_light
 	var uv := Vector2(
 		(mouse.x - r.position.x) / r.size.x,
 		(mouse.y - r.position.y) / r.size.y
 	)
-	if force_light.x >= 0.0:
-		uv = force_light
+	if force_uv.x >= 0.0:
+		uv = force_uv
 	# 夹在 0..1 会让全场卡顶同一个光斑；放宽才能表现「光在卡外面」
 	uv = uv.clamp(Vector2(-1.6, -1.6), Vector2(2.6, 2.6))
 
 	if _last_mouse.is_equal_approx(uv) and is_equal_approx(_last_amount, amount) \
-			and _last_size.is_equal_approx(r.size) and _last_force.is_equal_approx(force_light):
+			and _last_size.is_equal_approx(r.size) and _last_force.is_equal_approx(force_uv):
 		return
 
 	_last_mouse = uv
 	_last_amount = amount
 	_last_size = r.size
-	_last_force = force_light
-	mat.set_shader_parameter("light", uv)
+	_last_force = force_uv
+	mat.set_shader_parameter("light_uv", uv)
 	mat.set_shader_parameter("strength", amount)

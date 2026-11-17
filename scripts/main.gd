@@ -5,6 +5,7 @@ const Combat = preload("res://scripts/combat.gd")
 const Gambler = preload("res://scripts/gambler.gd")
 const Profile = preload("res://scripts/profile.gd")
 const CardView = preload("res://scripts/card_view.gd")
+const CardFoilDriver = preload("res://scripts/card_foil_driver.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Overlays = preload("res://scripts/overlays.gd")
 const Juice = preload("res://scripts/juice.gd")
@@ -144,6 +145,10 @@ var overlay_box: VBoxContainer
 func _ready() -> void:
 	Settings.ensure_loaded()
 	Profile.enable_persistence()
+	# 试用开关：命令行带 foil 时，整局卡面都换成镭射（默认走烘贴图）
+	if "foil" in OS.get_cmdline_user_args():
+		CardView.use_foil = true
+		_add_glow()
 	# 窗口大小变了要重新套界面缩放（全屏 / 拖窗口 / 换显示器都走这里）
 	if not get_tree().root.size_changed.is_connected(Settings.apply_scale):
 		get_tree().root.size_changed.connect(Settings.apply_scale)
@@ -167,6 +172,10 @@ func _capture_and_quit() -> void:
 	# 截图统一把鼠标挪到左上角，保证每次抓到的都是「静止状态」。
 	Input.warp_mouse(Vector2(2, 2))
 	var args := OS.get_cmdline_user_args()
+	if "foil" in args:
+		# 镭射截图要看得见光带：等布局出来，把鼠标压到中间那张牌上
+		await get_tree().process_frame
+		_warp_mouse_to_middle_card()
 	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
 	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。
 	if not ("shot" in args or "shotmode" in args):
@@ -307,6 +316,13 @@ func _capture_and_quit() -> void:
 		_on_end_turn_pressed()
 		_shot_delay = 0.80
 	await get_tree().create_timer(_shot_delay).timeout
+	if "foil" in args:
+		# 这时候手牌才建好；镭射截图要把「光」钉在中间那张牌上，否则抓到的是平面
+		_warp_mouse_to_middle_card()
+		# get_viewport().get_texture() 拿到的是上一帧的画面：
+		# 不等到本帧画完，抓到的还是光没打上去的那一帧。
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("user://shot.png")
 	print("SHOT_SAVED:", ProjectSettings.globalize_path("user://shot.png"))
@@ -360,6 +376,41 @@ func _make_die(parent: Control) -> Label:
 
 func _style_bar(bar: ProgressBar, fill_color: Color) -> void:
 	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill_color, Color(0, 0, 0, 0), 8, 0))
+
+
+# 截图用：把「光源」钉在中间那张手牌的中心（warp_mouse 在自动化跑里不可靠，
+# 窗口没焦点时根本不生效），整排卡就会像真有一盏灯在旁边那样依次反光。
+func _warp_mouse_to_middle_card() -> void:
+	if hand_slots.size() == 0:
+		return
+	var i := hand_slots.size() / 2
+	var slot: Control = hand_slots[i]["slot"] as Control
+	var c := slot.get_global_rect().get_center()
+	Input.warp_mouse(c)
+	CardFoilDriver.force_light = c
+
+
+# ------------------------------------------------------------
+#  试用：卡面镭射的柔光（只在 -- foil 时挂上，默认游戏里没有）
+#
+#  阈值 0.93 是为了「只让卡面高光过线」：真开 hdr_2d 会把整个 2D 画面压暗
+#  （实测深色背景的绿色通道 12 → 0.8），那条路走过一次，不能再用。
+# ------------------------------------------------------------
+func _add_glow() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CANVAS
+	env.glow_enabled = true
+	env.glow_intensity = 0.95
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 0.93
+	env.glow_hdr_scale = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	for lv in [2, 3, 4, 5]:
+		env.set_glow_level(lv, 0.8)
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
 
 
 # ------------------------------------------------------------

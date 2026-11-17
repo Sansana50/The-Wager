@@ -15,7 +15,7 @@ render_mode unshaded;
 uniform vec4 tint : source_color = vec4(0.84, 0.33, 0.24, 1.0);
 uniform vec2 card_size = vec2(200.0, 279.0);
 uniform float corner = 12.0;
-uniform vec2 light = vec2(0.5, 0.5);
+uniform vec2 light_uv = vec2(0.5, 0.5);
 uniform float strength : hint_range(0.0, 3.0) = 1.0;
 // source_color 会把 sRGB 归一值转成线性，而底色公式是在 sRGB 空间里定的（和烘贴图那版一致）。
 // 不转回去的话卡面会整体发黑 —— 实测：烘贴图 (46,78,106) vs 直接用 (17,48,74)。
@@ -54,7 +54,7 @@ void fragment() {
 
 	// ---- 光带：沿「左上→右下」的对角线 ----
 	float t = UV.x * 0.55 + UV.y * 0.45;
-	float lt = light.x * 0.55 + light.y * 0.45;
+	float lt = light_uv.x * 0.55 + light_uv.y * 0.45;
 	float d = t - lt;
 	float band = exp(-pow(d * 8.0, 2.0));   // 主光带
 	// 细纹：沿光带垂直方向的密集纹路，读起来像箔面而不是一团光
@@ -62,7 +62,7 @@ void fragment() {
 	float wash = exp(-pow(d * 3.0, 2.0));   // 大范围柔光，给 glow 垫底
 
 	// ---- 三层箔：角度/频率都不同，叠起来才不像一条彩虹带 ----
-	vec2 par = (light - vec2(0.5)) * parallax * card_size;
+	vec2 par = (light_uv - vec2(0.5)) * parallax * card_size;
 	float g1 = sin(dot(px + par, vec2(0.075, 0.042)) + TIME * 0.55 + tint.r * 6.0);
 	float g2 = sin(dot(px + par * 1.8, vec2(-0.050, 0.093)) - TIME * 0.37);
 	float g3 = sin(dot(px + par * 0.6, vec2(0.120, -0.030)) + TIME * 0.22 + 1.7);
