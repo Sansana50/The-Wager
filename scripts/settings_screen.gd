@@ -21,13 +21,26 @@ func _ready() -> void:
 	add_child(panel)
 
 	var args := OS.get_cmdline_user_args()
-	if "shot" in args or "shotsettings" in args:
-		_capture()
+	if "shot" in args or "shotsettings" in args or "shotsettingslow" in args:
+		_capture("shotsettingslow" in args)
 
 
-func _capture() -> void:
+func _capture(scroll_to_bottom: bool) -> void:
 	await get_tree().process_frame
+	if scroll_to_bottom:
+		# 「画面」段在折叠线以下，截全要先把滚动条拉到底
+		for n in _scrolls(self):
+			n.scroll_vertical = 100000
 	await get_tree().create_timer(0.5).timeout
 	get_viewport().get_texture().get_image().save_png("user://shot.png")
 	print("SHOT_SAVED")
 	get_tree().quit()
+
+
+func _scrolls(node: Node) -> Array:
+	var out: Array = []
+	for c in node.get_children():
+		if c is ScrollContainer:
+			out.append(c)
+		out.append_array(_scrolls(c))
+	return out

@@ -7,6 +7,7 @@ extends SceneTree
 # 一个场景只要没被人实例化过，它就可能一直是坏的。
 
 const GameData = preload("res://scripts/game_data.gd")
+const Settings = preload("res://scripts/settings.gd")
 const Profile = preload("res://scripts/profile.gd")
 
 const SCENES := [
@@ -32,6 +33,9 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _initialize() -> void:
+	# ???????? main/menu??? _on_mode_picked ? save_to_disk
+	# ?????????????????? settings.cfg ???
+	Settings.lock_disk()
 	_run()
 
 

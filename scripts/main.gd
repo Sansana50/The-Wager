@@ -5,6 +5,7 @@ const Combat = preload("res://scripts/combat.gd")
 const Gambler = preload("res://scripts/gambler.gd")
 const Profile = preload("res://scripts/profile.gd")
 const CardView = preload("res://scripts/card_view.gd")
+const HOLO_DRIVER = preload("res://scripts/card_holo_driver.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Overlays = preload("res://scripts/overlays.gd")
 const Juice = preload("res://scripts/juice.gd")
@@ -156,7 +157,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotholo" in cli_args:
 		_capture_and_quit()
 
 
@@ -212,6 +213,21 @@ func _capture_and_quit() -> void:
 			var r: Rect2 = (hand_slots[1]["slot"] as Control).get_global_rect()
 			_set_hand_lift(1, r.position + Vector2(r.size.x * 0.22, r.size.y * 0.35))
 			await get_tree().create_timer(0.45).timeout
+	elif "shotholo" in args:
+		# 镭射材质：三种流派各一张，光取屏幕中间偏上（每张卡算自己的光向，
+		# 所以同一束光在三张卡上的入射角是不一样的 —— 这张图就是用来验这点的）
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		combat.player.hand = [
+			GameData.make_card("press", 1, ""),
+			GameData.make_card("guard", 2, "lone"),
+			GameData.make_card("skim", 3, ""),
+		]
+		_refresh_hand()
+		await get_tree().create_timer(0.2).timeout
+		Input.warp_mouse(Vector2(640, 430))
+		await get_tree().create_timer(0.45).timeout
 	elif "shotloot" in args:
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)

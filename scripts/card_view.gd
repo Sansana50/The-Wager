@@ -9,6 +9,9 @@ extends RefCounted
 
 const GameData = preload("res://scripts/game_data.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
+const Settings = preload("res://scripts/settings.gd")
+const HOLO_SHADER = preload("res://shaders/card_holo.gdshader")
+const HOLO_DRIVER = preload("res://scripts/card_holo_driver.gd")
 
 var host: Control
 var tooltip: PanelContainer
@@ -84,60 +87,28 @@ const CARD_PAD := 10
 const DESC_H := 58                       # 13px × 3 行
 const AFFIX_H := 54                      # 标题 1 行 + 效果 2 行
 
-# 每个流派的卡图占位渐变按需生成一次就够了（手牌会频繁重建）
-var _art_cache := {}
-
-
-# 卡图占位：圆角矩形 + 上下渐变，整张卡就是一张「图」。
+# 卡面：一块挂镭射 shader 的 ColorRect。圆角、底色渐变、箔面、衍射、星点全在
+# shaders/card_holo.gdshader 里算 —— 以前这里是逐像素烘一张 ImageTexture。
 #
-# 为什么是逐像素生成而不是用 GradientTexture2D：
-# 渐变纹理是方的，贴上去四个角会露在圆角边框外面 —— 就是「边框是圆的、卡是方的」。
-# 这里把圆角的 alpha 直接烘进图片，卡面本身就是圆的。
-func _art_texture(tint: Color, w: int, h: int, radius: int) -> ImageTexture:
-	var key := "%s|%d|%d|%d" % [tint.to_html(), w, h, radius]
-	if _art_cache.has(key):
-		return _art_cache[key]
+# 为什么每张卡一份 ShaderMaterial 而不是共享一份：光向是按「鼠标相对这张卡的位置」
+# 算的，每张卡都不一样。共享的话整排会同时朝同一个方向亮，看着像贴纸。
+func _holo_face(tint: Color, w: int, h: int, radius: int) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.color = Color.WHITE
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	g.colors = PackedColorArray([
-		Color(tint.r * 0.50 + 0.04, tint.g * 0.50 + 0.06, tint.b * 0.50 + 0.05, 1.0),
-		Color(tint.r * 0.26 + 0.03, tint.g * 0.26 + 0.04, tint.b * 0.26 + 0.03, 1.0),
-		Color(tint.r * 0.13 + 0.02, tint.g * 0.13 + 0.025, tint.b * 0.13 + 0.02, 1.0),
-	])
+	var mat := ShaderMaterial.new()
+	mat.shader = HOLO_SHADER
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("card_size", Vector2(w, h))
+	mat.set_shader_parameter("corner", float(radius))
+	mat.set_shader_parameter("holo", Settings.holo_amount())
+	rect.material = mat
 
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for y in h:
-		var row := g.sample(float(y) / float(maxi(1, h - 1)))
-		img.fill_rect(Rect2i(0, y, w, 1), row)
-
-	# 只处理四个角，其余像素不动
-	var r := mini(radius, mini(w, h) / 2)
-	var corners := [
-		Vector2i(0, 0), Vector2i(w - r, 0),
-		Vector2i(0, h - r), Vector2i(w - r, h - r),
-	]
-	var centers := [
-		Vector2(r - 0.5, r - 0.5), Vector2(w - r - 0.5, r - 0.5),
-		Vector2(r - 0.5, h - r - 0.5), Vector2(w - r - 0.5, h - r - 0.5),
-	]
-	for ci in corners.size():
-		var origin: Vector2i = corners[ci]
-		var center: Vector2 = centers[ci]
-		for dy in r:
-			for dx in r:
-				var px := Vector2(origin.x + dx + 0.5, origin.y + dy + 0.5)
-				var d := center.distance_to(px) - float(r)
-				if d <= -1.0:
-					continue
-				var a := clampf(0.5 - d, 0.0, 1.0)   # 1px 抗锯齿
-				var c := img.get_pixel(origin.x + dx, origin.y + dy)
-				c.a = a
-				img.set_pixel(origin.x + dx, origin.y + dy, c)
-
-	var tex := ImageTexture.create_from_image(img)
-	_art_cache[key] = tex
-	return tex
+	var driver := HOLO_DRIVER.new()
+	driver.mat = mat
+	rect.add_child(driver)
+	return rect
 
 
 # 压在卡图上的字：加一圈黑影，否则遇到亮色卡图就看不清了
@@ -196,12 +167,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(body)
 
-	# ---- 层 1：卡图（铺满整张卡，四角已经烘成圆的）----
-	var art := TextureRect.new()
-	art.texture = _art_texture(tint, w, h, int(round(12 * sc)))
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_SCALE
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# ---- 层 1：卡面（镭射材质铺满整张卡，圆角在 shader 里出）----
+	var art := _holo_face(tint, w, h, int(round(12 * sc)))
 	body.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# PanelContainer 会把子节点内缩一个边框宽度，这里扩回去让卡图贴到卡片边缘

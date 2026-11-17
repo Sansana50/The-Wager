@@ -150,6 +150,11 @@ func _build() -> void:
 			Settings.ui_scale = v
 			Settings.save_to_disk()
 			Settings.apply_display())
+	_segment("卡面镭射", "卡面跟鼠标反光。远处低、近处高；卡越多越吃显卡，弱机可以关。",
+		Settings.HOLO_ORDER, Settings.HOLO_NAMES, Settings.holo,
+		func(v: String) -> void:
+			Settings.holo = v
+			Settings.save_to_disk())
 	_toggle("全屏", "按桌面分辨率铺满；远程桌面/虚拟机里如果切了没画面，关掉即可回到窗口。",
 		Settings.fullscreen,
 		func(v: bool) -> void:
