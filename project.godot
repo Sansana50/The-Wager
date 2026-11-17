@@ -28,5 +28,9 @@ window/stretch/aspect="expand"
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="forward_plus"
+; Vulkan 不可用（老显卡 / 部分远程桌面）时退回 OpenGL，不会崩
+rendering_device/fallback_to_opengl3=true
+; 2D 也要 HDR：卡面 shader 会写 >1.0 的高光，glow 靠它才有得晕
+viewport/hdr_2d=false

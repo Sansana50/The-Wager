@@ -9,6 +9,12 @@ extends RefCounted
 
 const GameData = preload("res://scripts/game_data.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
+const FoilShader = preload("res://shaders/card_foil.gdshader")
+const FoilDriver = preload("res://scripts/card_foil_driver.gd")
+
+## 原型开关：true 时卡面改成镭射 shader（不再烘贴图）。
+## 默认 false —— 没验证好之前，游戏里走的一直是烘贴图那条路。
+static var use_foil := false
 
 var host: Control
 var tooltip: PanelContainer
@@ -153,6 +159,31 @@ func _stack_label(text: String, font_size: int, color: Color) -> Label:
 	return label
 
 
+# 镭射卡面：ColorRect + 每张卡一份 ShaderMaterial（共享一份的话，
+# 光向是全卡统一的，看起来像贴纸而不是「各自反光」）。
+#
+# 材质不能共享还有第二个原因：驱动会往材质里写 light / strength，
+# 共享就是后建的卡把前面的覆盖掉。
+func _foil_face(tint: Color, w: int, h: int, radius: int) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.color = Color.WHITE          # 颜色全在 shader 里算
+	rect.clip_contents = false
+	var mat := ShaderMaterial.new()
+	mat.shader = FoilShader
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("card_size", Vector2(w, h))
+	mat.set_shader_parameter("corner", float(radius))
+	mat.set_shader_parameter("light", Vector2(0.5, 0.5))
+	mat.set_shader_parameter("strength", 1.0)
+	rect.material = mat
+
+	var driver := FoilDriver.new()
+	driver.owner_rect = rect
+	driver.mat = mat
+	rect.add_child(driver)
+	return rect
+
+
 ## sc: 缩放（1.0 = 手牌大小）。卡组页、卡店会用不同尺寸，但版式完全一致。
 func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 1.0) -> Control:
 	var tint := UiTheme.archetype_color(GameData.card_tags(card))
@@ -197,10 +228,16 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	panel.add_child(body)
 
 	# ---- 层 1：卡图（铺满整张卡，四角已经烘成圆的）----
-	var art := TextureRect.new()
-	art.texture = _art_texture(tint, w, h, int(round(12 * sc)))
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_SCALE
+	var radius := int(round(12 * sc))
+	var art: Control
+	if use_foil:
+		art = _foil_face(tint, w, h, radius)
+	else:
+		var tex := TextureRect.new()
+		tex.texture = _art_texture(tint, w, h, radius)
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_SCALE
+		art = tex
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
