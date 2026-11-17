@@ -54,7 +54,7 @@ void fragment() {
 	float t = uv.x * 0.55 + uv.y * 0.45;
 	float lt = light.x * 0.55 + light.y * 0.45;
 	float dist = abs(t - lt);
-	float sheen = exp(-pow(dist * 11.0, 2.0));
+	float sheen = exp(-pow(dist * 13.0, 2.0));
 	// 离光点越近越亮：一圈同心高光，像箔面把光聚成一点
 	float core = exp(-pow(distance(uv, light) * 3.4, 2.0));
 
@@ -80,13 +80,13 @@ void fragment() {
 	// 镭射只叠在光带上，不整面染彩虹 —— 整面染会吃掉流派色，
 	// 六列红卡全变成紫绿，卡就认不出是哪一类了。
 	// 带子要窄：宽了就是「整张卡糊了一层彩」，窄了才像箔面上扫过的一条。
-	col *= 1.0 + 0.08 * sheen * holo;
-	col += vec3(1.0, 0.99, 0.95) * pow(sheen, 3.0) * 0.12 * holo;
-	col += rainbow * sheen * 0.34 * holo;
+	col *= 1.0 + 0.05 * sheen * holo;
+	col += vec3(1.0, 0.99, 0.95) * pow(sheen, 3.0) * 0.07 * holo;
+	col += rainbow * sheen * 0.28 * holo;
 	// 第二层光栅：往光带外侧错开半格，色相翻半圈 —— 真镭射卡是两层叠出来的，
 	// 只有一层时看起来像一条抹开的荧光笔。
 	float sheen2 = exp(-pow((dist - 0.30) * 8.0, 2.0)) * 0.5;
-	col += hue2rgb(fract(hue + 0.42)) * sheen2 * 0.20 * holo;
+	col += hue2rgb(fract(hue + 0.42)) * sheen2 * 0.14 * holo;
 	col += vec3(0.62, 0.60, 0.68) * core * 0.10 * holo;
 	col += vec3(1.0, 0.97, 0.88) * sparkle * 0.85 * holo;
 

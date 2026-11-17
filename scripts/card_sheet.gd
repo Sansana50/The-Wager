@@ -9,6 +9,7 @@ extends Control
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 const GAP := 16
 const PAD := 26
@@ -21,6 +22,9 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var kind := "tier1"
 	var out_name := "sheet"
+	# 说明书里的卡面图要「能读字」，所以关掉镭射：
+	# 镭射跟着鼠标/时间走，同一张卡每次生成都不一样，文档图会不稳定。
+	Settings.holo = "off"
 	if args.size() > 0:
 		kind = args[0]
 	if args.size() > 1:
