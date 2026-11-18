@@ -43,9 +43,17 @@ var _tweens: Dictionary = {}
 var combat: Combat
 var _gen := 0
 var bet := 1
+var _rng := RandomNumberGenerator.new()
+# 截图模式下把骰子动画压成 0 秒，否则抓图时动画还在跑
+var _fast_anim := false
+var _dice_rolling := false
 
 
 func _ready() -> void:
+	_rng.randomize()
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("shot"):
+			_fast_anim = true
 	RenderingServer.set_default_clear_color(Color(0.015, 0.03, 0.028))
 	_build_env()
 	_build_table()
@@ -157,6 +165,61 @@ func _build_hud() -> void:
 	cash.pressed.connect(func() -> void: _cash_out())
 	layer.add_child(cash)
 
+	# 押注档位：1/2/3 各一颗按钮，显示倍率涨幅与成功率
+	var bet_row := HBoxContainer.new()
+	bet_row.name = "Bets"
+	bet_row.position = Vector2(28, 600)
+	bet_row.add_theme_constant_override("separation", 10)
+	layer.add_child(bet_row)
+	for b in [1, 2, 3]:
+		var btn := Button.new()
+		btn.name = "Bet%d" % b
+		btn.custom_minimum_size = Vector2(150, 54)
+		btn.pressed.connect(_select_bet.bind(b))
+		bet_row.add_child(btn)
+
+	# 骰子托盘（默认隐藏）：需要 ≤ N、十位、个位、结果
+	var dice := PanelContainer.new()
+	dice.name = "Dice"
+	dice.position = Vector2(490, 250)
+	dice.custom_minimum_size = Vector2(300, 120)
+	dice.visible = false
+	dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dsb := StyleBoxFlat.new()
+	dsb.bg_color = Color(0.045, 0.07, 0.06, 0.94)
+	dsb.border_color = Color("#3A5F4C")
+	dsb.set_border_width_all(1)
+	dsb.set_corner_radius_all(8)
+	dsb.set_content_margin_all(10)
+	dice.add_theme_stylebox_override("panel", dsb)
+	var dv := VBoxContainer.new()
+	dv.name = "VBoxContainer"
+	dv.add_theme_constant_override("separation", 2)
+	dice.add_child(dv)
+	var need := Label.new()
+	need.name = "Need"
+	need.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	need.add_theme_font_size_override("font_size", 17)
+	need.add_theme_color_override("font_color", Color("#B9D6C6"))
+	dv.add_child(need)
+	var digits := HBoxContainer.new()
+	digits.name = "HBoxContainer"
+	digits.alignment = BoxContainer.ALIGNMENT_CENTER
+	digits.add_theme_constant_override("separation", 8)
+	dv.add_child(digits)
+	for n in ["Tens", "Units"]:
+		var d := Label.new()
+		d.name = n
+		d.text = "0"
+		d.add_theme_font_size_override("font_size", 44)
+		digits.add_child(d)
+	var verdict := Label.new()
+	verdict.name = "Verdict"
+	verdict.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	verdict.add_theme_font_size_override("font_size", 17)
+	dv.add_child(verdict)
+	layer.add_child(dice)
+
 	var hint := Label.new()
 	hint.name = "Hint"
 	hint.text = "手牌（3）· 鼠标移到牌上会抬起"
@@ -230,23 +293,102 @@ func _refresh_hud() -> void:
 	var top := layer.get_node_or_null("Top") as Label
 	if top != null:
 		top.text = "阶段 1   |   第 %d/6 场   |   回合 %d" % [1, combat.round_index]
+	var bets := layer.get_node_or_null("Bets")
+	if bets != null:
+		for b in [1, 2, 3]:
+			var btn := bets.get_node_or_null("Bet%d" % b) as Button
+			if btn == null:
+				continue
+			var gain: int = [1, 3, 6][b - 1]
+			btn.text = "押 %d  倍率 +%d  成功率 %d%%%s" % [b, gain, _bet_success(b), "   ◀" if b == bet else ""]
 	var stats := layer.get_node_or_null("Stats") as Label
 	if stats != null:
-		stats.text = "本金 %d/%d    筹码 %d    倍率 ×%s    庄家本金 %d" % [
+		stats.text = "本金 %d/%d    筹码 %d    倍率 ×%s    庄家本金 %d    押注 %d" % [
 			combat.player.bankroll, combat.player.max_bankroll,
 			combat.player.chips,
 			str(snapped(combat.player.multiplier, 0.1)),
 			combat.dealer.bankroll,
+			bet,
 		]
 
 
 func _play(index: int) -> void:
 	if combat == null or not combat.player_turn_active or combat.finished:
 		return
+	if _dice_rolling:
+		return
+	# UI 先掷骰、把同一个点数交给战斗判定 —— 骰子不是陪演
+	var roll := _rng.randf()
+	combat.forced_bet_roll = roll
 	combat.play_card(index, bet)
 	if combat.finished:
 		return
+	print("BET bet=", bet, " chance=", combat.last_bet_chance,
+		" roll=", combat.last_bet_roll, " busted=", combat.last_bet_busted)
+	var target := int(round((1.0 - combat.last_bet_chance) * 100.0))
+	await _dice_anim(roll, target)
 	await _refresh()
+
+
+# 押注档位：切换后刷新按钮文字与底栏提示
+func _select_bet(b: int) -> void:
+	bet = b
+	_refresh_hud()
+
+
+func _bet_success(b: int) -> int:
+	if combat == null:
+		return 0
+	return int(round((1.0 - combat.player.next_bust_chance(b)) * 100.0))
+
+
+func _paint_dice(value: int, target: int, busted: bool) -> void:
+	var root := hud.get_node_or_null("HUDRoot/Dice") as Control
+	if root == null:
+		return
+	var v := clampi(value, 0, 99)
+	(root.get_node("VBoxContainer/HBoxContainer/Tens") as Label).text = str(v / 10)
+	(root.get_node("VBoxContainer/HBoxContainer/Units") as Label).text = str(v % 10)
+	var col := Color("#D2685A") if v > target else Color("#7ED8A0")
+	(root.get_node("VBoxContainer/HBoxContainer/Tens") as Label).add_theme_color_override("font_color", col)
+	(root.get_node("VBoxContainer/HBoxContainer/Units") as Label).add_theme_color_override("font_color", col)
+	var verdict := root.get_node("VBoxContainer/Verdict") as Label
+	if busted:
+		verdict.text = "爆了"
+		verdict.add_theme_color_override("font_color", Color("#D2685A"))
+	else:
+		verdict.text = "成功" if value <= target else "???"
+
+
+# 缓出计数（和 2D 版同一条曲线：1 - pow(1-p, 2.6)）
+func _dice_anim(roll: float, target: int) -> void:
+	var root := hud.get_node_or_null("HUDRoot/Dice") as Control
+	if root == null:
+		return
+	_dice_rolling = true
+	root.visible = true
+	(root.get_node("VBoxContainer/Need") as Label).text = "需要 ≤ %d" % target
+	(root.get_node("VBoxContainer/Verdict") as Label).text = ""
+	var dur := 0.0 if _fast_anim else 1150.0
+	var t0 := Time.get_ticks_msec()
+	var shown := -1
+	while true:
+		var p := 1.0 if dur <= 0.0 else clampf(float(Time.get_ticks_msec() - t0) / dur, 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - p, 2.6)
+		var now := int(round(roll * 100.0 * eased))
+		if now != shown:
+			shown = now
+			_paint_dice(now, target, false)
+		if p >= 1.0:
+			break
+		await get_tree().process_frame
+	_paint_dice(int(round(roll * 100.0)), target, combat.last_bet_busted)
+	_dice_rolling = false
+	if "dicehold" in OS.get_cmdline_user_args():
+		return
+	if not _fast_anim:
+		await get_tree().create_timer(Settings.t(0.35)).timeout
+	root.visible = false
 
 
 func _cash_out() -> void:
