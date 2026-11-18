@@ -104,18 +104,6 @@ func _process(_delta: float) -> void:
 
 
 func _shot() -> void:
-	if forced_light.x < 0.0:
-		forced_light = Vector2(0.25, 0.30)
-	if forced_tilt < 0.0:
-		forced_tilt = 12.0
-	_center_card()
-	# 截图前直接摆到位：靠 _process 的缓动会抓到"正在转"的半路帧
-	if want_back:
-		card3d.base_yaw_deg = 180.0
-		card3d.snap_tilt(Vector2.ZERO)
-	else:
-		card3d.set_light_uv(forced_light)
-		card3d.snap_tilt(Vector2(forced_tilt / card3d.MAX_TILT_DEG, 0.0))
 
 	await get_tree().process_frame
 	await get_tree().process_frame

@@ -38,6 +38,8 @@ const CARD_W := 0.715909        # 和 200:279 一致（高 = 1）
 const CARD_H := 1.0
 const SRC := Vector2(200.0, 279.0)   # CardView 的基准卡面尺寸
 const THICK := 0.045            # 卡片厚度（占卡高比例）—— 有侧边才像实物
+## 和 2D 卡面一致的圆角：12px @200px 宽 = 6%
+const CARD_RADIUS_RATIO := 0.06
 const MAX_TILT_DEG := 12.0
 const TILT_LERP := 9.0
 
@@ -53,6 +55,7 @@ var side_mat: ShaderMaterial
 var back_mat: ShaderMaterial
 var cam: Camera3D
 var key_light: DirectionalLight3D
+var world_env: WorldEnvironment
 
 var tilt_target := Vector2.ZERO
 var tilt_now := Vector2.ZERO
@@ -154,6 +157,11 @@ func _capture_bake(bv: SubViewport) -> void:
 	if img != null and not img.is_empty():
 		_bake_tex = ImageTexture.create_from_image(img)
 		face_mat.set_shader_parameter("card_tex", _bake_tex)
+		# ?????????????????????? UPDATE_ONCE ???
+		# "?????"????????????????
+		_set_hot(true)
+		_linger = HOT_LINGER
+
 	bv.queue_free()
 
 
@@ -245,9 +253,12 @@ func _card_center_world() -> Vector3:
 func _process(delta: float) -> void:
 	if face_mat == null:
 		return
-	if _linger > 0.0:
+	if _hot and not _hovering and not follow_mouse:
+		# 卡片摆稳后就该降档：否则 SubViewport 每帧 UPDATE_ALWAYS + MSAA + glow，
+		# 就是"看着看着偶尔卡一下"的来源。
 		_linger -= delta
-		if _linger <= 0.0 and not _hovering:
+		if _linger <= 0.0:
+			_settled = true
 			_set_hot(false)
 	if _hot or not _settled:
 		_tick_pose(delta)
@@ -286,6 +297,9 @@ func _set_hot(hot: bool) -> void:
 ## 静止后关 MSAA 并只画一帧：一排三张卡不该常驻 UPDATE_ALWAYS。
 ## （分辨率分档做不到：SubViewportContainer 的 stretch 会接管视口尺寸。）
 func _apply_view_quality(hot: bool) -> void:
+	var environment := world_env.environment if world_env != null else null
+	if environment != null:
+		environment.glow_enabled = hot
 	viewport.msaa_3d = Viewport.MSAA_4X if hot else Viewport.MSAA_DISABLED
 	viewport.render_target_update_mode = (
 		SubViewport.UPDATE_ALWAYS if hot else SubViewport.UPDATE_ONCE
@@ -301,6 +315,7 @@ func _bind_scene_nodes() -> void:
 	holder = get_node("Hold") as SubViewportContainer
 	viewport = get_node("Hold/SubViewport") as SubViewport
 	world = get_node("Hold/SubViewport/World") as Node3D
+	world_env = get_node_or_null("Hold/SubViewport/World/Env") as WorldEnvironment
 	card_root = get_node("Hold/SubViewport/World/CardRoot") as Node3D
 	cam = get_node("Hold/SubViewport/World/Camera3D") as Camera3D
 	key_light = get_node("Hold/SubViewport/World/Key") as DirectionalLight3D
@@ -410,21 +425,34 @@ func _wire_materials() -> void:
 ## 用 BoxMesh 的话，卡面圆角被 discard 掉之后会露出方形盖面 —— 看上去"圆角没了"。
 ## 墙往里缩 2%，让圆角处的直角藏在卡面后面。
 func _side_wall_mesh() -> ArrayMesh:
-	var inset := CARD_W * 0.02
-	var half_w := CARD_W * 0.5 - inset
-	var half_h := CARD_H * 0.5 - inset
+	# 沿"圆角矩形"轮廓挤出的侧墙。原来用四个直角的墙，站在侧面看四个角是方的，
+	# 卡面的圆角等于白做了（这就是"圆角半径太小"的实际来源）。
+	var half_w := CARD_W * 0.5
+	var half_h := CARD_H * 0.5
 	var half_t := THICK * 0.5
-	var corners := [
-		Vector3(-half_w, -half_h, 0.0),
-		Vector3(half_w, -half_h, 0.0),
-		Vector3(half_w, half_h, 0.0),
-		Vector3(-half_w, half_h, 0.0),
+	var r := CARD_W * CARD_RADIUS_RATIO          # 和 2D 卡一致：宽度的 6%
+	var seg := 10
+	var outline: Array[Vector3] = []
+
+	var corner_centers := [
+		Vector2(half_w - r, half_h - r),
+		Vector2(-half_w + r, half_h - r),
+		Vector2(-half_w + r, -half_h + r),
+		Vector2(half_w - r, -half_h + r),
 	]
+	var angle_from := [0.0, PI * 0.5, PI, PI * 1.5]
+	for ci in 4:
+		var c: Vector2 = corner_centers[ci]
+		var a0: float = angle_from[ci]
+		for k in seg + 1:
+			var a := a0 + (PI * 0.5) * (float(k) / float(seg))
+			outline.append(Vector3(c.x + cos(a) * r, c.y + sin(a) * r, 0.0))
+
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 4:
-		var a: Vector3 = corners[i]
-		var b: Vector3 = corners[(i + 1) % 4]
+	for i in outline.size():
+		var a: Vector3 = outline[i]
+		var b: Vector3 = outline[(i + 1) % outline.size()]
 		var mid := (a + b) * 0.5
 		var n := Vector3(mid.x, mid.y, 0.0).normalized()
 		_add_quad(st, a + Vector3(0, 0, half_t), b + Vector3(0, 0, half_t),

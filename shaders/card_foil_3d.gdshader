@@ -26,10 +26,13 @@ uniform float dir1 = 28.0;
 uniform float dir2 = -54.0;
 uniform float grating2 : hint_range(0.0, 1.0) = 0.48;
 uniform float angle_spread : hint_range(0.0, 1.0) = 0.56;
+// 光栅锐度。参考站的 mix(64,14) 是给大尺寸 3D 展示调的；到卡片尺寸上
+// 就是一堆细线，只剩两条线交叉的地方看得见（"只有一部分有彩虹"的直接原因）。
+uniform float grating_k : hint_range(2.0, 64.0) = 12.0;
 uniform float mask_feather : hint_range(0.0, 1.0) = 0.30;
 uniform vec4 art_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float scope = 0.0;
-uniform float dark_floor : hint_range(0.0, 1.0) = 0.35;   // 0 = 整张卡，1 = 只在插画区，2 = 只在插画外
+uniform float dark_floor : hint_range(0.0, 1.0) = 0.55;   // 0 = 整张卡，1 = 只在插画区，2 = 只在插画外
 
 uniform float fx_smooth : hint_range(0.0, 1.0) = 1.0;
 uniform float fx_brush : hint_range(0.0, 1.0) = 0.0;
@@ -82,7 +85,7 @@ vec3 grating(vec2 p, float angle, float freq, float shift) {
 	float base = dot(p, g) * freq + shift;
 	float spread = 0.03 + angle_spread * 0.11;
 	vec3 phase = base + vec3(-spread, 0.0, spread);
-	float k = mix(64.0, 14.0, clamp(angle_spread, 0.0, 1.0));
+	float k = grating_k;
 	vec3 wave = 0.5 + 0.5 * cos(TAU * phase);
 	return pow(wave, vec3(k)) * 1.1;
 }
@@ -116,7 +119,7 @@ void fragment() {
 	// 卡面局部物理坐标（高度 = 1）
 	vec2 p = (uv - 0.5) * vec2(0.715909, 1.0);
 	vec2 card_p = (uv - 0.5) * vec2(63.0, 88.0);
-	float edge_sd = sdRoundBox(card_p, vec2(31.4, 43.9), 3.5);
+	float edge_sd = sdRoundBox(card_p, vec2(31.4, 43.9), 3.78);
 	float rim = 1.0 - smoothstep(0.0, 1.4, abs(edge_sd));
 
 	vec3 N = normalize(NORMAL);
@@ -305,7 +308,7 @@ void fragment() {
 	float beam = 0.48 + 0.52 * pow(0.5 + 0.5 * cos((p.x * 0.85 - p.y * 1.15) * 2.3 + shift1 * 0.2), 2.0);
 	vec3 diff = (diff1 + diff2 * grating2 * 0.8) * beam;
 	float diff_lum = dot(diff, LUMA);
-	float band_gate = smoothstep(0.045, 0.55, diff_lum);
+	float band_gate = 0.55 + 0.45 * smoothstep(0.02, 0.28, diff_lum);
 	vec3 spectral = diff / max(diff_lum, 0.02);
 	spectral = mix(vec3(0.97, 0.98, 1.0), spectral, 0.9);
 	float foil_strength = 0.4 + 0.48 * intensity;
@@ -313,8 +316,12 @@ void fragment() {
 	foil += (fx * exposure * dark_guard * mask) * 0.82 * foil_strength;
 
 	vec3 col = base;
-	vec3 screened = 1.0 - (1.0 - col) * (1.0 - clamp(foil, 0.0, 1.0));
-	col = mix(col, screened, 0.72);
+	// 不再用"屏幕混合"：我们的卡面是上亮下暗的渐变，screen 在亮的地方被压平，
+	// 于是只有下半张出现彩虹（"只有一半"的真正原因）。改成按底色亮度归一的加色：
+	// 亮底少加一点、暗底多加一点，整张卡都均匀有箔。
+	float base_lum = dot(base, LUMA);
+	float add_gate = mix(1.0, 0.45, smoothstep(0.05, 0.45, base_lum));
+	col += clamp(foil, vec3(0.0), vec3(1.0)) * add_gate;
 
 	// 墨迹底下的金属反射
 	// 银色反射只给「有墨/有边缘」的地方：这张卡的底是暗渐变，参考站那种
