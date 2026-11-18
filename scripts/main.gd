@@ -546,16 +546,12 @@ func _build_ui() -> void:
 	hand_row.resized.connect(_layout_hand)
 	root.add_child(hand_row)
 
-	# ---- 3D 手牌（试验）----
-	# 用 `-- hand3d` 启动才会挂。整排手牌住在一个 3D 视口里（不是每张卡一个），
-	# 卡面照旧由 CardView 烘成贴图；命中判定用投影，点击/悬停走信号。
+	# ---- 3D 手牌 ----
+	# 整排手牌住在一个 3D 视口里（不是每张卡一个），卡面照旧由 CardView 烘成贴图。
+	# 开关在设置里（手牌样式 2D/3D），命令行 `-- hand3d` 只是强制打开的快捷方式。
 	if "hand3d" in OS.get_cmdline_user_args():
-		hand3d = Hand3D.new()
-		hand3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		hand3d.mouse_filter = Control.MOUSE_FILTER_STOP
-		hand_row.add_child(hand3d)
-		hand3d.card_clicked.connect(_play_card_at)
-		hand3d.card_hover.connect(_on_hand3d_hover)
+		Settings.hand3d = true
+	_sync_hand_mode()
 
 	# ---- 底部区 ----
 	var bottom := PanelContainer.new()
@@ -1256,9 +1252,26 @@ func _refresh_multiplier_display() -> void:
 	)
 
 
+# 手牌样式跟随设置：2D -> 拆掉 3D 节点；3D -> 建一个（整排共用一个视口）。
+func _sync_hand_mode() -> void:
+	if hand_row == null:
+		return
+	if Settings.hand3d and hand3d == null:
+		hand3d = Hand3D.new()
+		hand3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hand3d.mouse_filter = Control.MOUSE_FILTER_STOP
+		hand_row.add_child(hand3d)
+		hand3d.card_clicked.connect(_play_card_at)
+		hand3d.card_hover.connect(_on_hand3d_hover)
+	elif not Settings.hand3d and hand3d != null:
+		hand3d.queue_free()
+		hand3d = null
+
+
 func _refresh_hand() -> void:
 	_preview_index = -1
 	_preview_blocked = -1
+	_sync_hand_mode()
 	_cancel_hand_lift()
 	hand_slots.clear()
 	for child in hand_row.get_children():

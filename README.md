@@ -426,7 +426,8 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
 - 悬停时邻牌让位：第一圈往外让 `SPREAD 0.09`、第二圈一半，被指的抬起 + 放大 1.06。
 - 间距自适应：按相机可见宽度算 `spacing = clamp((vis_w*0.86 - CARD_W)/(n-1), 0.14, 0.34)`，
   七张牌也不会跑出视口。
-- 已接进战斗：`godot-m0/main.tscn -- hand3d`（默认仍是 2D）。3D 分支下
+- 开关在**设置 → 画面 → 手牌样式（2D / 3D）**，存进 `settings.cfg`，下一场战斗生效；
+  命令行 `-- hand3d` 只是强制打开的快捷方式。3D 分支下
   `_refresh_hand` 只把手牌交给 `Hand3D`，`_preview_hit` 返回 -1（改由 `card_hover` 信号驱动预览），
   `_spawn_play_fx` 直接返回（没有 2D 卡可飞）。
 ## 镭射卡面（3D，已进图鉴详情）

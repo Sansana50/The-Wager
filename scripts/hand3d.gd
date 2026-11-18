@@ -266,7 +266,10 @@ func _layout_cards() -> void:
 		var t := 0.0 if n == 1 else (float(i) / float(n - 1)) * 2.0 - 1.0
 		var c: Dictionary = cards[i]
 		var root := c["root"] as Node3D
-		var base := Vector3(t * spacing * (n - 1) * 0.5, ARC * (1.0 - t * t) - 0.17, -absf(t) * Z_STAGGER)
+		# z 随序号单调递增：右边的牌压住左边那张（和 2D 手牌一致）。
+		# 加个极小的量避免同 z 抖动。
+		var z := float(i) * Z_STAGGER
+		var base := Vector3(t * spacing * (n - 1) * 0.5, ARC * (1.0 - t * t) - 0.17, z)
 		var rot := Vector3(0.0, -t * FAN_DEG, 0.0)
 		c["base_pos"] = base
 		c["base_rot"] = rot
@@ -360,7 +363,7 @@ func _animate_card(i: int, lifted: bool, shift: float = 0.0) -> void:
 	tw.set_parallel(true)
 	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var dur := maxf(0.02, Settings.t(LIFT_TWEEN))
-	var target := base + Vector3(shift, LIFT if lifted else 0.0, 0.0)
+	var target := base + Vector3(shift, LIFT if lifted else 0.0, 0.02 if lifted else 0.0)
 	tw.tween_property(root, "position", target, dur)
 	tw.tween_property(root, "scale", Vector3.ONE * (LIFT_SCALE if lifted else 1.0), dur)
 	var tilt := rot + Vector3(0.0, 0.0, shift * 12.0)
