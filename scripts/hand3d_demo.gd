@@ -23,6 +23,15 @@ func _ready() -> void:
 		list.append(GameData.make_card(ids[i], 1 + i % 3, ""))
 	hand.set_cards(list)
 
+	# 压力测试：连着换两次手牌（模拟一回合内刷新两次），检查有没有叠在一起
+	if "stress" in OS.get_cmdline_user_args():
+		var list2: Array = [
+			GameData.make_card("guard", 1, ""),
+			GameData.make_card("buffer", 1, ""),
+			GameData.make_card("press", 2, ""),
+		]
+		hand.set_cards(list2)
+
 	for a in OS.get_cmdline_user_args():
 		if str(a).begins_with("hover="):
 			var idx := int(str(a).substr(6))

@@ -37,6 +37,7 @@ var view_vp: SubViewport
 var world: Node3D
 var cards: Array[Dictionary] = []   # [{root, mat, base_pos, base_rot, lifted}]
 var hover_index := -1
+var _gen := 0            # 异步烘焙的代号：过期的 set_cards 直接丢弃
 var follow_mouse := true
 
 var _tweens: Dictionary = {}
@@ -98,12 +99,20 @@ func _build_world() -> void:
 
 
 func set_cards(list: Array) -> void:
+	# 烘焙是异步的（每张卡要等一帧）。两次 set_cards 交错会让 cards 里混进两批节点，
+	# 新卡全叠在同一个位置 —— 所以每次进来记一个代号，过期的这批直接丢弃。
+	_gen += 1
+	var my_gen := _gen
 	for c in cards:
 		(c["root"] as Node).queue_free()
 	cards.clear()
 	hover_index = -1
 	for i in list.size():
-		cards.append(await _make_card(list[i], i))
+		var made: Dictionary = await _make_card(list[i], i)
+		if my_gen != _gen:
+			(made["root"] as Node).queue_free()
+			return
+		cards.append(made)
 	_layout_cards()
 
 
