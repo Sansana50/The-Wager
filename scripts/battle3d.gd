@@ -48,6 +48,7 @@ var _rng := RandomNumberGenerator.new()
 var _fast_anim := false
 var _dice_rolling := false
 var _log_lines: Array[String] = []
+var _shadow_tex: ImageTexture
 
 
 func _ready() -> void:
@@ -275,7 +276,9 @@ func _refresh() -> void:
 		node.position = base
 		node.rotation_degrees = rot
 		hand_root.add_child(node)
-		hand_cards.append({"root": node, "base_pos": base, "base_rot": rot, "data": hand[i]})
+		var sh := _add_shadow(hand_root, base.x, base.z)
+		hand_cards.append({"root": node, "base_pos": base, "base_rot": rot,
+			"data": hand[i], "tex": _last_bake, "shadow": sh})
 	if my != _gen:
 		return
 
@@ -291,6 +294,7 @@ func _refresh() -> void:
 		node.scale = Vector3(0.82, 0.82, 0.82)
 		node.rotation_degrees = Vector3(-30.0, -t * 3.0, -t * 5.0)
 		dealer_root.add_child(node)
+		_add_shadow(dealer_root, t * 0.52, -1.25)
 	if my != _gen:
 		return
 	_refresh_hud()
@@ -341,6 +345,19 @@ func _play(index: int) -> void:
 		return
 	if _dice_rolling:
 		return
+	# 出牌动画：把这张卡从手牌里摘出来，交给 _animate_play 飞出去；
+	# 不摘的话 _refresh() 会把它连同整排一起 queue_free
+	var flyer: Node3D = null
+	var fly_from := Vector3.ZERO
+	var fly_rot := Vector3.ZERO
+	if index < hand_cards.size():
+		var pick: Dictionary = hand_cards[index]
+		flyer = pick["root"] as Node3D
+		fly_from = pick["base_pos"]
+		fly_rot = pick["base_rot"]
+		hand_root.remove_child(flyer)
+		hand_cards.remove_at(index)
+
 	# UI 先掷骰、把同一个点数交给战斗判定 —— 骰子不是陪演
 	var roll := _rng.randf()
 	combat.forced_bet_roll = roll
@@ -352,6 +369,31 @@ func _play(index: int) -> void:
 	var target := int(round((1.0 - combat.last_bet_chance) * 100.0))
 	await _dice_anim(roll, target)
 	await _refresh()
+	if flyer != null:
+		await _animate_play(flyer, fly_from, fly_rot)
+		if not "flyhold" in OS.get_cmdline_user_args():
+			await _dissolve(flyer)
+
+
+# 出牌：飞向桌心、压平、缩一档
+func _animate_play(node: Node3D, from: Vector3, from_rot: Vector3) -> void:
+	hand_root.add_child(node)
+	node.position = from
+	node.rotation_degrees = from_rot
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(node, "position", Vector3(0.0, 0.60, 0.55), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "rotation_degrees", Vector3(-72.0, 0.0, 0.0), 0.24)
+	tw.tween_property(node, "scale", Vector3(0.72, 0.72, 0.72), 0.24)
+	await tw.finished
+
+
+# 消散：缩到 0 再释放（shader 材质不方便直接淡出，用缩放代替）
+func _dissolve(node: Node3D) -> void:
+	var tw := create_tween()
+	tw.tween_property(node, "scale", Vector3(0.02, 0.02, 0.02), 0.12)
+	await tw.finished
+	node.queue_free()
 
 
 # 押注档位：切换后刷新按钮文字与底栏提示
@@ -532,6 +574,9 @@ func _on_card_picked(i: int) -> void:
 #  卡与材质
 # ------------------------------------------------------------
 
+var _last_bake: ImageTexture
+
+
 func _make_card(data: Dictionary) -> Node3D:
 	var root := Node3D.new()
 
@@ -549,7 +594,45 @@ func _make_card(data: Dictionary) -> Node3D:
 	face.material_override = await _foil_mat(data)
 	face.position = Vector3(0.0, 0.0, THICK * 0.5 + 0.0015)
 	root.add_child(face)
+
 	return root
+
+
+# 桌面上的接触阴影。必须挂在根节点上而不是卡节点上：卡是立着的（绕 X -16°），
+# 挂成子节点阴影会跟着立起来，看起来像贴在卡脚上的一团黑。
+func _add_shadow(parent: Node3D, x: float, z: float) -> MeshInstance3D:
+	var sh := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(CARD_W * 1.15, CARD_H * 0.34)
+	sh.mesh = qm
+	var sm := StandardMaterial3D.new()
+	sm.albedo_texture = _shadow_texture()
+	sm.albedo_color = Color(0.0, 0.0, 0.0, 0.5)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sh.material_override = sm
+	sh.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	sh.position = Vector3(x, 0.008, z)
+	parent.add_child(sh)
+	return sh
+
+
+# 64×64 径向渐变（中间不透明、边上透明），只生成一次
+func _shadow_texture() -> ImageTexture:
+	if _shadow_tex != null:
+		return _shadow_tex
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (float(x) + 0.5) / float(n) * 2.0 - 1.0
+			var v := (float(y) + 0.5) / float(n) * 2.0 - 1.0
+			var d := sqrt(u * u + v * v)
+			var a := clampf(1.0 - smoothstep(0.25, 1.0, d), 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	_shadow_tex = ImageTexture.create_from_image(img)
+	return _shadow_tex
 
 
 func _outline() -> Array[Vector2]:

@@ -432,8 +432,13 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
 - 交互：悬停抬起 + 邻牌让位（`_index_at()` 投影命中），点击 = `play_card(i, bet)` 后整场刷新；
   收手按钮 = `end_player_turn()`。烘焙用 `_gen` 代号防止两次刷新交错。
 - 验证：`-- shot3d`（静止）、`-- shot3d hover=1`（悬停）、`-- shot3d play=1`（出一张牌）。
-- 还没做：押注选择（现在固定 `bet = 1`）、骰子演出、战斗日志、出牌动画、接触阴影（卡仍"浮"着）、
-  庄家牌位偏大且和顶栏挤在一起。
+- 押注 1/2/3 三档按钮（显示倍率涨幅与成功率，取自 `player.next_bust_chance`）；
+  骰子托盘：UI 先掷点数写进 `forced_bet_roll`，再用 `1-pow(1-p,2.6)` 缓出；
+  左侧战斗日志（接 `combat.message`，走 `Settings.log_allows`）。
+- 出牌动画：被出的那张先 `remove_child` 摘出手牌（不摘会被 `_refresh` 一起释放），
+  再飞向桌心、压平、缩小后消散。接触阴影是**挂在根节点**上的平面（卡绕 X 立着，
+  挂成子节点阴影会跟着立起来）。
+- 还没做：庄家牌位更像"对面的庄家"的构图、出牌/收手的音效、P3 的九个界面。
 
 ## 3D 手牌（P1 试验，未接进战斗）
 
