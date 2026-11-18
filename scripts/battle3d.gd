@@ -12,6 +12,7 @@ extends Node3D
 const CardView = preload("res://scripts/card_view.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Combat = preload("res://scripts/combat.gd")
 const FOIL_3D = preload("res://shaders/card_foil_3d.gdshader")
 const SIDE_3D = preload("res://shaders/card_side_3d.gdshader")
 
@@ -39,6 +40,9 @@ var follow_mouse := true
 
 var _t := 0.0
 var _tweens: Dictionary = {}
+var combat: Combat
+var _gen := 0
+var bet := 1
 
 
 func _ready() -> void:
@@ -61,6 +65,12 @@ func _ready() -> void:
 	if forced >= 0:
 		follow_mouse = false
 		_set_hover(forced)
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("play="):
+			# 自动出一张牌，验证「点击 -> play_card -> 刷新」这条链路
+			var idx := int(str(a).substr(5))
+			if idx >= 0 and idx < hand_cards.size():
+				_on_card_picked(idx)
 	_shot()
 
 
@@ -119,16 +129,33 @@ func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
 	var layer := Control.new()
+	layer.name = "HUDRoot"
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(layer)
 
 	var top := Label.new()
+	top.name = "Top"
 	top.text = "阶段 1   |   第 1/6 场   |   回合 1"
 	top.add_theme_font_size_override("font_size", 24)
 	top.add_theme_color_override("font_color", Color("#E8D9A8"))
 	top.position = Vector2(28, 18)
 	layer.add_child(top)
+
+	var stats := Label.new()
+	stats.name = "Stats"
+	stats.add_theme_font_size_override("font_size", 16)
+	stats.add_theme_color_override("font_color", Color("#B9D6C6"))
+	stats.position = Vector2(28, 92)
+	layer.add_child(stats)
+
+	var cash := Button.new()
+	cash.name = "CashOut"
+	cash.text = "收手"
+	cash.position = Vector2(1150, 620)
+	cash.custom_minimum_size = Vector2(100, 44)
+	cash.pressed.connect(func() -> void: _cash_out())
+	layer.add_child(cash)
 
 	var hint := Label.new()
 	hint.name = "Hint"
@@ -140,26 +167,93 @@ func _build_hud() -> void:
 
 
 func _deal() -> void:
-	var hand_ids := ["press", "guard", "buffer"]
-	for i in hand_ids.size():
-		var data := GameData.make_card(hand_ids[i], 1, "")
-		var node := await _make_card(data)
-		var t := 0.0 if hand_ids.size() == 1 else (float(i) / float(hand_ids.size() - 1)) * 2.0 - 1.0
+	combat = Combat.new()
+	combat.setup(GameData.PLAYER_STARTING_DECK.duplicate(true),
+		GameData.PLAYER_START_BANKROLL, GameData.OPPONENTS[0])
+	combat.state_changed.connect(func() -> void: _refresh.call_deferred())
+	await _refresh()
+
+
+# 从 combat 的手牌重建 3D 卡（异步烘焙，用代号防止两次刷新交错）
+func _refresh() -> void:
+	_gen += 1
+	var my := _gen
+	if combat == null:
+		return
+	# 清场
+	for c in hand_cards:
+		(c["root"] as Node).queue_free()
+	hand_cards.clear()
+	hover = -1
+	for child in dealer_root.get_children():
+		child.queue_free()
+
+	# 手牌
+	var hand: Array = combat.player.hand
+	for i in hand.size():
+		var node := await _make_card(hand[i])
+		if my != _gen:
+			node.queue_free()
+			return
+		var t := 0.0 if hand.size() == 1 else (float(i) / float(hand.size() - 1)) * 2.0 - 1.0
 		var base := Vector3(t * SPACING, 0.44, 0.85 - absf(t) * 0.05)
 		var rot := Vector3(-16.0, -t * 3.0, -t * 7.0)
 		node.position = base
 		node.rotation_degrees = rot
 		hand_root.add_child(node)
-		hand_cards.append({"root": node, "base_pos": base, "base_rot": rot, "data": data})
+		hand_cards.append({"root": node, "base_pos": base, "base_rot": rot, "data": hand[i]})
+	if my != _gen:
+		return
 
-	var dealer_ids := ["press", "probe"]
-	for i in dealer_ids.size():
-		var data := GameData.make_card(dealer_ids[i], 1, "")
-		var node := await _make_card(data)
-		var t := 0.0 if dealer_ids.size() == 1 else (float(i) / float(dealer_ids.size() - 1)) * 2.0 - 1.0
+	# 庄家（明牌位，这里全显示出来）
+	var dhand: Array = combat.dealer.hand
+	for i in dhand.size():
+		var node := await _make_card(dhand[i])
+		if my != _gen:
+			node.queue_free()
+			return
+		var t := 0.0 if dhand.size() == 1 else (float(i) / float(dhand.size() - 1)) * 2.0 - 1.0
 		node.position = Vector3(t * 0.62, 0.86, -1.35)
 		node.rotation_degrees = Vector3(-30.0, -t * 3.0, -t * 5.0)
 		dealer_root.add_child(node)
+	if my != _gen:
+		return
+	_refresh_hud()
+
+
+func _refresh_hud() -> void:
+	if hud == null or combat == null:
+		return
+	var layer := hud.get_node_or_null("HUDRoot")
+	if layer == null:
+		return
+	var top := layer.get_node_or_null("Top") as Label
+	if top != null:
+		top.text = "阶段 1   |   第 %d/6 场   |   回合 %d" % [1, combat.round_index]
+	var stats := layer.get_node_or_null("Stats") as Label
+	if stats != null:
+		stats.text = "本金 %d/%d    筹码 %d    倍率 ×%s    庄家本金 %d" % [
+			combat.player.bankroll, combat.player.max_bankroll,
+			combat.player.chips,
+			str(snapped(combat.player.multiplier, 0.1)),
+			combat.dealer.bankroll,
+		]
+
+
+func _play(index: int) -> void:
+	if combat == null or not combat.player_turn_active or combat.finished:
+		return
+	combat.play_card(index, bet)
+	if combat.finished:
+		return
+	await _refresh()
+
+
+func _cash_out() -> void:
+	if combat == null or combat.finished:
+		return
+	combat.end_player_turn()
+	await _refresh()
 
 
 # ------------------------------------------------------------
@@ -262,13 +356,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_card_picked(i: int) -> void:
 	var data: Dictionary = hand_cards[i]["data"]
 	print("PICKED ", i, " ", GameData.card_name(data))
-	var hint := hud.get_node_or_null("Control/Hint") as Label
-	if hint == null:
-		for child in hud.get_node("Control").get_children():
-			if child is Label and (child as Label).name == "Hint":
-				hint = child
+	var hint := hud.get_node("HUDRoot").get_node_or_null("Hint") as Label
 	if hint != null:
-		hint.text = "选中：%s" % GameData.card_name(data)
+		hint.text = "出牌：%s" % GameData.card_name(data)
+	_play(i)
 
 
 # ------------------------------------------------------------

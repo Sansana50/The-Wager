@@ -427,7 +427,13 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
 - 卡：`BoxMesh`(厚 0.02) + 圆角正面 mesh（`_rounded_face_mesh()`，UV 与 `CardView` 对齐），
   卡面由 `CardView` 烘成 `ImageTexture` 贴上去（`square_corners = true`），不保留任何常驻视口。
 - 手牌箔面参数与 P1 一致（无格纹、只柔光）；每帧把相机/光的位置推给 shader。
-- 还没做：交互（悬停/点击/押注）、把 `Combat` 数据接进来、出牌动画、阴影（现在卡是"浮"着的）。
+- 已接 `Combat`：`setup(PLAYER_STARTING_DECK, PLAYER_START_BANKROLL, OPPONENTS[0])`，手牌/庄家牌由
+  `player.hand` / `dealer.hand` 生成，HUD 显示本金/筹码/倍率/庄家本金。
+- 交互：悬停抬起 + 邻牌让位（`_index_at()` 投影命中），点击 = `play_card(i, bet)` 后整场刷新；
+  收手按钮 = `end_player_turn()`。烘焙用 `_gen` 代号防止两次刷新交错。
+- 验证：`-- shot3d`（静止）、`-- shot3d hover=1`（悬停）、`-- shot3d play=1`（出一张牌）。
+- 还没做：押注选择（现在固定 `bet = 1`）、骰子演出、战斗日志、出牌动画、接触阴影（卡仍"浮"着）、
+  庄家牌位偏大且和顶栏挤在一起。
 
 ## 3D 手牌（P1 试验，未接进战斗）
 
