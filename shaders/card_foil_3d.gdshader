@@ -307,7 +307,9 @@ void fragment() {
 	float lum = dot(base, LUMA);
 	float ink = smoothstep(0.018, 0.3, lum);
 	float dark_guard = mix(dark_floor, 1.0, ink);
-	float beam = 0.48 + 0.52 * pow(0.5 + 0.5 * cos((p.x * 0.85 - p.y * 1.15) * 2.3 + shift1 * 0.2), 2.0);
+	// beam 决定「箔落在哪」：参考站是 0.48+0.52*pow(...,2)，铺得比较满；
+	// 我们的卡面本身信息多（中文描述），铺满会把字压掉，所以收窄成一条斜带。
+	float beam = 0.14 + 0.86 * pow(0.5 + 0.5 * cos((p.x * 0.85 - p.y * 1.15) * 2.3 + shift1 * 0.2), 6.0);
 	vec3 diff = (diff1 + diff2 * grating2 * 0.8) * beam;
 	float diff_lum = dot(diff, LUMA);
 	float band_gate = smoothstep(0.02, 0.28, diff_lum);
@@ -316,6 +318,10 @@ void fragment() {
 	float foil_strength = 0.4 + 0.48 * intensity;
 	vec3 foil = (spectral * band_gate * exposure * dark_guard * mask) * 0.58 * foil_strength;
 	foil += (fx * exposure * dark_guard * mask) * 0.82 * foil_strength;
+	// 只在一条斜带上显色：参考站整面铺满是因为它的卡面是插画，
+	// 我们这张卡下半截是中文描述，铺满会把字糊掉。
+	float foil_band = pow(0.5 + 0.5 * cos((p.x * 0.85 - p.y * 1.15) * 2.0 + shift1 * 0.18), 3.0);
+	foil *= 0.22 + 0.78 * foil_band;
 
 	vec3 col = base;
 	// 不再用"屏幕混合"：我们的卡面是上亮下暗的渐变，screen 在亮的地方被压平，
