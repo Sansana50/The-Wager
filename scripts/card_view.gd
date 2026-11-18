@@ -15,6 +15,9 @@ const FoilDriver = preload("res://scripts/card_foil_driver.gd")
 ## 原型开关：true 时卡面改成镭射 shader（不再烘贴图）。
 ## 默认 false —— 没验证好之前，游戏里走的一直是烘贴图那条路。
 static var use_foil := false
+# 3D 卡用：烘图时不要圆角。3D 卡的轮廓由几何体（圆角矩形网格）给出，
+# 贴图再带一圈圆角就会和几何边缘差 1–2px，角上叠出亮边。
+static var square_corners := false
 
 var host: Control
 var tooltip: PanelContainer
@@ -99,6 +102,10 @@ var _art_cache := {}
 # 为什么是逐像素生成而不是用 GradientTexture2D：
 # 渐变纹理是方的，贴上去四个角会露在圆角边框外面 —— 就是「边框是圆的、卡是方的」。
 # 这里把圆角的 alpha 直接烘进图片，卡面本身就是圆的。
+func _corner_px(sc: float) -> int:
+	return 0 if square_corners else int(round(16 * sc))
+
+
 func _art_texture(tint: Color, w: int, h: int, radius: int) -> ImageTexture:
 	var key := "%s|%d|%d|%d" % [tint.to_html(), w, h, radius]
 	if _art_cache.has(key):
@@ -213,7 +220,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	style.bg_color = Color("#0B1411")
 	style.border_color = tint.darkened(0.1)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(int(round(16 * sc)))
+	style.set_corner_radius_all(_corner_px(sc))
 	style.set_content_margin_all(0)      # 内容铺满整张卡，不留在边框里
 	style.shadow_color = Color(0, 0, 0, 0.5)
 	style.shadow_size = int(round(6 * sc))
@@ -228,7 +235,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	panel.add_child(body)
 
 	# ---- 层 1：卡图（铺满整张卡，四角已经烘成圆的）----
-	var radius := int(round(16 * sc))
+	var radius := _corner_px(sc)
 	var art: Control
 	if use_foil:
 		art = _foil_face(tint, w, h, radius)
@@ -322,7 +329,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	border.bg_color = Color(0, 0, 0, 0)
 	border.border_color = tint.darkened(0.1)
 	border.set_border_width_all(2)
-	border.set_corner_radius_all(int(round(16 * sc)))
+	border.set_corner_radius_all(_corner_px(sc))
 	border.draw_center = false
 
 	var frame := PanelContainer.new()

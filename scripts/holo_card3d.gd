@@ -82,8 +82,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	# ???????????ViewportTexture ??????????
-	# ????? "HoloCard3D" ??????????????????
+	# 每个实例给唯一节点名：ViewportTexture 是按节点路径解析的，
+	# 三张卡都叫 "HoloCard3D" 时路径一样，就会一起采样同一个视口。
 	name = "HoloCard3D_%d" % get_instance_id()
 	if get_node_or_null("Hold/SubViewport") != null:
 		_bind_scene_nodes()
@@ -122,9 +122,11 @@ func set_card(new_card: Dictionary, tex_w: int = BAKE_PX) -> void:
 
 	var view := CardView.new(null)
 	var was_foil: bool = CardView.use_foil
-	CardView.use_foil = false        # 3D 卡面只要"印刷稿"，2D 箔面叠上去会脏
+	CardView.use_foil = false
+	CardView.square_corners = true   # 圆角交给 3D 几何体，贴图不要自带圆角        # 3D 卡面只要"印刷稿"，2D 箔面叠上去会脏
 	_card_view = view.make_card(card, Callable(), Callable(), 1.0)
 	CardView.use_foil = was_foil
+	CardView.square_corners = false
 
 	var k := float(tex_w) / SRC.x
 	var bv := SubViewport.new()
@@ -157,8 +159,8 @@ func _capture_bake(bv: SubViewport) -> void:
 	if img != null and not img.is_empty():
 		_bake_tex = ImageTexture.create_from_image(img)
 		face_mat.set_shader_parameter("card_tex", _bake_tex)
-		# ?????????????????????? UPDATE_ONCE ???
-		# "?????"????????????????
+		# 贴图是异步烘的。降档太早会让视口停在「贴图还没设」的那一帧，
+		# 整张卡就是白的。所以烘完之后重新点热几帧。
 		_set_hot(true)
 		_linger = HOT_LINGER
 
@@ -402,18 +404,18 @@ func _wire_materials() -> void:
 		side.mesh = _side_wall_mesh()
 		side.material_override = side_mat
 
-	var quad := QuadMesh.new()
-	quad.size = Vector2(CARD_W, CARD_H)
+	# 卡面/卡背都用圆角矩形几何体：轮廓由几何给出，贴图不再需要自带圆角
+	var rounded := _rounded_face_mesh()
 
 	var face := card_root.get_node_or_null("Face") as MeshInstance3D
 	if face != null:
-		face.mesh = quad
+		face.mesh = rounded
 		face.material_override = face_mat
 		face.position = Vector3(0.0, 0.0, THICK * 0.5 + 0.0012)
 
 	var back := card_root.get_node_or_null("Back") as MeshInstance3D
 	if back != null:
-		back.mesh = quad
+		back.mesh = rounded
 		back.material_override = back_mat
 		back.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 		back.position = Vector3(0.0, 0.0, -THICK * 0.5 - 0.0012)
@@ -424,17 +426,35 @@ func _wire_materials() -> void:
 ## 卡的四圈侧墙（不含前后盖面）。
 ## 用 BoxMesh 的话，卡面圆角被 discard 掉之后会露出方形盖面 —— 看上去"圆角没了"。
 ## 墙往里缩 2%，让圆角处的直角藏在卡面后面。
-func _side_wall_mesh() -> ArrayMesh:
-	# 沿"圆角矩形"轮廓挤出的侧墙。原来用四个直角的墙，站在侧面看四个角是方的，
-	# 卡面的圆角等于白做了（这就是"圆角半径太小"的实际来源）。
+## 圆角矩形填充网格：3D 卡的轮廓由几何体给出，不再依赖贴图 alpha。
+## UV 线性映射到整张卡（V 轴翻转，贴图第 0 行在上方）。
+func _rounded_face_mesh() -> ArrayMesh:
+	var outline := _rounded_outline()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector2.ZERO
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		for v in [c, a, b]:
+			st.set_normal(Vector3(0.0, 0.0, 1.0))
+			st.set_uv(_face_uv(v))
+			st.add_vertex(Vector3(v.x, v.y, 0.0))
+	return st.commit()
+
+
+func _face_uv(p: Vector2) -> Vector2:
+	return Vector2(p.x / CARD_W + 0.5, 1.0 - (p.y / CARD_H + 0.5))
+
+
+## 圆角矩形轮廓（逆时针），侧墙和卡面共用
+func _rounded_outline() -> Array[Vector2]:
 	var half_w := CARD_W * 0.5
 	var half_h := CARD_H * 0.5
-	var half_t := THICK * 0.5
-	var r := CARD_W * CARD_RADIUS_RATIO          # 和 2D 卡一致：宽度的 8%
+	var r := CARD_W * CARD_RADIUS_RATIO
 	var seg := 10
-	var outline: Array[Vector3] = []
-
-	var corner_centers := [
+	var pts: Array[Vector2] = []
+	var centers := [
 		Vector2(half_w - r, half_h - r),
 		Vector2(-half_w + r, half_h - r),
 		Vector2(-half_w + r, -half_h + r),
@@ -442,21 +462,29 @@ func _side_wall_mesh() -> ArrayMesh:
 	]
 	var angle_from := [0.0, PI * 0.5, PI, PI * 1.5]
 	for ci in 4:
-		var c: Vector2 = corner_centers[ci]
+		var c: Vector2 = centers[ci]
 		var a0: float = angle_from[ci]
 		for k in seg + 1:
 			var a := a0 + (PI * 0.5) * (float(k) / float(seg))
-			outline.append(Vector3(c.x + cos(a) * r, c.y + sin(a) * r, 0.0))
+			pts.append(Vector2(c.x + cos(a) * r, c.y + sin(a) * r))
+	return pts
 
+
+func _side_wall_mesh() -> ArrayMesh:
+	# 沿"圆角矩形"轮廓挤出的侧墙。原来用四个直角的墙，站在侧面看四个角是方的，
+	# 卡面的圆角等于白做了（这就是"圆角半径太小"的实际来源）。
+	var half_t := THICK * 0.5
+	var outline := _rounded_outline()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in outline.size():
-		var a: Vector3 = outline[i]
-		var b: Vector3 = outline[(i + 1) % outline.size()]
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[(i + 1) % outline.size()]
 		var mid := (a + b) * 0.5
 		var n := Vector3(mid.x, mid.y, 0.0).normalized()
-		_add_quad(st, a + Vector3(0, 0, half_t), b + Vector3(0, 0, half_t),
-			b - Vector3(0, 0, half_t), a - Vector3(0, 0, half_t), n)
+		_add_quad(st,
+			Vector3(a.x, a.y, half_t), Vector3(b.x, b.y, half_t),
+			Vector3(b.x, b.y, -half_t), Vector3(a.x, a.y, -half_t), n)
 	return st.commit()
 
 
