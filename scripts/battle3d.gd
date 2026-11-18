@@ -89,12 +89,12 @@ func _build_env() -> void:
 	cam.fov = 42.0
 	cam.position = Vector3(0.0, 1.62, 3.15)
 	add_child(cam)
-	cam.look_at(Vector3(0.0, 0.30, -0.35))
+	cam.look_at(Vector3(0.0, 0.40, -0.45))
 
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.015, 0.03, 0.028)
+	env.background_color = Color(0.028, 0.045, 0.04)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.42, 0.52, 0.58)
 	env.ambient_light_energy = 0.55
@@ -106,8 +106,8 @@ func _build_env() -> void:
 		env.set_glow_level(i, 0.7)
 	# 雾：桌面在远处淡进背景，不然远边会变成一条硬地平线
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.02, 0.035, 0.032)
-	env.fog_density = 0.05
+	env.fog_light_color = Color(0.028, 0.045, 0.04)
+	env.fog_density = 0.035
 	we.environment = env
 	add_child(we)
 
@@ -125,7 +125,7 @@ func _build_env() -> void:
 func _build_table() -> void:
 	var table := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(30.0, 30.0)
+	pm.size = Vector2(60.0, 60.0)
 	table.mesh = pm
 	var tm := StandardMaterial3D.new()
 	tm.albedo_color = Color(0.055, 0.10, 0.085)
@@ -143,6 +143,46 @@ func _build_hud() -> void:
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(layer)
+
+	# 庄家牌位：名字 + 本金条，放在正上方 —— 3D 里的牌在对面，数字也该在对面
+	var plate := PanelContainer.new()
+	plate.name = "DealerPlate"
+	plate.position = Vector2(400, 14)
+	plate.custom_minimum_size = Vector2(480, 74)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.05, 0.075, 0.065, 0.92)
+	psb.border_color = Color("#3A5F4C")
+	psb.set_border_width_all(1)
+	psb.set_corner_radius_all(8)
+	psb.set_content_margin_all(10)
+	plate.add_theme_stylebox_override("panel", psb)
+	var pv := VBoxContainer.new()
+	pv.name = "VBoxContainer"
+	pv.add_theme_constant_override("separation", 6)
+	plate.add_child(pv)
+	var dname := Label.new()
+	dname.name = "DealerName"
+	dname.text = "庄家"
+	dname.add_theme_font_size_override("font_size", 17)
+	dname.add_theme_color_override("font_color", Color("#E8D9A8"))
+	pv.add_child(dname)
+	var dbar := ProgressBar.new()
+	dbar.name = "DealerBank"
+	dbar.custom_minimum_size = Vector2(0, 12)
+	dbar.show_percentage = false
+	dbar.max_value = 100.0
+	dbar.value = 100.0
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#C9635A")
+	fill.set_corner_radius_all(6)
+	dbar.add_theme_stylebox_override("fill", fill)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.10, 0.13, 0.12)
+	bg.set_corner_radius_all(6)
+	dbar.add_theme_stylebox_override("background", bg)
+	pv.add_child(dbar)
+	layer.add_child(plate)
 
 	var top := Label.new()
 	top.name = "Top"
@@ -290,11 +330,11 @@ func _refresh() -> void:
 			node.queue_free()
 			return
 		var t := 0.0 if dhand.size() == 1 else (float(i) / float(dhand.size() - 1)) * 2.0 - 1.0
-		node.position = Vector3(t * 0.52, 0.78, -1.25)
-		node.scale = Vector3(0.82, 0.82, 0.82)
-		node.rotation_degrees = Vector3(-30.0, -t * 3.0, -t * 5.0)
+		node.position = Vector3(t * 0.46, 0.92, -1.70)
+		node.scale = Vector3(0.70, 0.70, 0.70)
+		node.rotation_degrees = Vector3(-40.0, -t * 4.0, -t * 6.0)
 		dealer_root.add_child(node)
-		_add_shadow(dealer_root, t * 0.52, -1.25)
+		_add_shadow(dealer_root, t * 0.46, -1.70)
 	if my != _gen:
 		return
 	_refresh_hud()
@@ -317,6 +357,16 @@ func _refresh_hud() -> void:
 				continue
 			var gain: int = [1, 3, 6][b - 1]
 			btn.text = "押 %d  倍率 +%d  成功率 %d%%%s" % [b, gain, _bet_success(b), "   ◀" if b == bet else ""]
+	var plate := layer.get_node_or_null("DealerPlate")
+	if plate != null:
+		var dn := plate.get_node_or_null("VBoxContainer/DealerName") as Label
+		if dn != null:
+			dn.text = "%s   本金 %d/%d" % [combat.dealer.display_name,
+				combat.dealer.bankroll, combat.dealer.max_bankroll]
+		var db := plate.get_node_or_null("VBoxContainer/DealerBank") as ProgressBar
+		if db != null:
+			db.max_value = maxf(1.0, float(combat.dealer.max_bankroll))
+			db.value = float(combat.dealer.bankroll)
 	var stats := layer.get_node_or_null("Stats") as Label
 	if stats != null:
 		stats.text = "本金 %d/%d    筹码 %d    倍率 ×%s    庄家本金 %d    押注 %d" % [
