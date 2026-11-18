@@ -414,6 +414,21 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
   `hdr_2d=false` 下这是唯一能出真 HDR 高光的路径；战斗界面不用改。
 - 战斗手牌照旧是 2D 的 `shaders/card_foil.gdshader`，`CardView.use_foil` 默认 `false`。
 
+## 3D 牌桌（P2 试验，独立场景）
+
+`godot-m0/battle3d.tscn` + `scripts/battle3d.gd`：**根节点就是 Node3D**，
+桌面、庄家牌位、手牌全在一个 3D 场景里，HUD 用 `CanvasLayer` 叠在上面。
+这是 P2 的结构验证 —— 之前把 3D 塞进 2D 的手牌容器里怎么都出不了图，
+换成整屏 Node3D 之后一次就通了。
+
+- 跑法：`godot --path godot-m0 battle3d.tscn`；截图 `-- shot3d`。
+- 桌面：`PlaneMesh 30×30` + `Environment.fog`（`fog_density 0.05`）—— 靠雾把远处淡进背景，
+  否则桌面远边会变成一条硬地平线。
+- 卡：`BoxMesh`(厚 0.02) + 圆角正面 mesh（`_rounded_face_mesh()`，UV 与 `CardView` 对齐），
+  卡面由 `CardView` 烘成 `ImageTexture` 贴上去（`square_corners = true`），不保留任何常驻视口。
+- 手牌箔面参数与 P1 一致（无格纹、只柔光）；每帧把相机/光的位置推给 shader。
+- 还没做：交互（悬停/点击/押注）、把 `Combat` 数据接进来、出牌动画、阴影（现在卡是"浮"着的）。
+
 ## 3D 手牌（P1 试验，未接进战斗）
 
 `godot-m0/hand3d.tscn` + `scripts/hand3d.gd`：**一个 3D 视口装全部手牌**，
