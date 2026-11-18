@@ -24,7 +24,7 @@ const BAKE_PX := 512
 const SPACING := 0.44         # ≈ 卡宽的 62%，和 2D 手牌露出比例对齐          # 相邻卡的水平间距（小于卡宽 = 叠放）
 const FAN_DEG := 7.0           # 最外侧的偏转角
 const ARC := 0.05              # 中间比两边高
-const Z_STAGGER := 0.035       # 越靠边越往后，避免闪烁
+const Z_STAGGER := 0.05         # 每张比左边那张更靠前，保证「右压左」
 
 const LIFT := 0.13             # 悬停抬起（世界单位，约卡高的 13%）
 const LIFT_SCALE := 1.06
@@ -283,6 +283,10 @@ func _layout_cards() -> void:
 		root.scale = Vector3.ONE
 	if cam != null:
 		cam.look_at(Vector3(0.0, -0.05, -0.02))
+	if OS.get_cmdline_user_args().has("dbgcards"):
+		for i in n:
+			var r := cards[i]["root"] as Node3D
+			print("DBGCARD ", i, " pos=", r.position)
 	# 重新排位会把悬停状态也抹掉（上面刚把所有节点按 base 摆好），
 	# 所以排完立刻按当前 hover 重新算一遍让位/抬起。
 	if hover_index >= 0 and hover_index < n:

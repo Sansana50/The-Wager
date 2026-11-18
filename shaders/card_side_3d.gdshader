@@ -1,5 +1,7 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
+// 不透明：卡缘若走 blend_mix 会进透明队列、不写深度，
+// 后画的卡缘就可能压到前面那张卡的卡面上。
+render_mode depth_draw_opaque, cull_back, specular_schlick_ggx;
 
 // 卡片侧边：只负责"厚度"，不负责"发光"。
 //
