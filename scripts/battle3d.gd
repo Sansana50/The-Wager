@@ -47,6 +47,7 @@ var _rng := RandomNumberGenerator.new()
 # 截图模式下把骰子动画压成 0 秒，否则抓图时动画还在跑
 var _fast_anim := false
 var _dice_rolling := false
+var _log_lines: Array[String] = []
 
 
 func _ready() -> void:
@@ -220,6 +221,15 @@ func _build_hud() -> void:
 	dv.add_child(verdict)
 	layer.add_child(dice)
 
+	var log := Label.new()
+	log.name = "Log"
+	log.position = Vector2(28, 128)
+	log.custom_minimum_size = Vector2(520, 190)
+	log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	log.add_theme_font_size_override("font_size", 14)
+	log.add_theme_color_override("font_color", Color("#8FB3A2"))
+	layer.add_child(log)
+
 	var hint := Label.new()
 	hint.name = "Hint"
 	hint.text = "手牌（3）· 鼠标移到牌上会抬起"
@@ -234,6 +244,7 @@ func _deal() -> void:
 	combat.setup(GameData.PLAYER_STARTING_DECK.duplicate(true),
 		GameData.PLAYER_START_BANKROLL, GameData.OPPONENTS[0])
 	combat.state_changed.connect(func() -> void: _refresh.call_deferred())
+	combat.message.connect(_on_combat_message)
 	await _refresh()
 
 
@@ -276,7 +287,8 @@ func _refresh() -> void:
 			node.queue_free()
 			return
 		var t := 0.0 if dhand.size() == 1 else (float(i) / float(dhand.size() - 1)) * 2.0 - 1.0
-		node.position = Vector3(t * 0.62, 0.86, -1.35)
+		node.position = Vector3(t * 0.52, 0.78, -1.25)
+		node.scale = Vector3(0.82, 0.82, 0.82)
 		node.rotation_degrees = Vector3(-30.0, -t * 3.0, -t * 5.0)
 		dealer_root.add_child(node)
 	if my != _gen:
@@ -310,6 +322,18 @@ func _refresh_hud() -> void:
 			combat.dealer.bankroll,
 			bet,
 		]
+
+
+func _on_combat_message(text: String) -> void:
+	# 和 2D 版共用同一条过滤规则（设置里的「战斗日志：全部 / 只显示关键」）
+	if not Settings.log_allows(text):
+		return
+	_log_lines.append(text)
+	while _log_lines.size() > 6:
+		_log_lines.pop_front()
+	var log := hud.get_node_or_null("HUDRoot/Log") as Label
+	if log != null:
+		log.text = "\n".join(_log_lines)
 
 
 func _play(index: int) -> void:
