@@ -213,7 +213,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	style.bg_color = Color("#0B1411")
 	style.border_color = tint.darkened(0.1)
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(int(round(12 * sc)))
+	style.set_corner_radius_all(int(round(16 * sc)))
 	style.set_content_margin_all(0)      # 内容铺满整张卡，不留在边框里
 	style.shadow_color = Color(0, 0, 0, 0.5)
 	style.shadow_size = int(round(6 * sc))
@@ -228,7 +228,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	panel.add_child(body)
 
 	# ---- 层 1：卡图（铺满整张卡，四角已经烘成圆的）----
-	var radius := int(round(12 * sc))
+	var radius := int(round(16 * sc))
 	var art: Control
 	if use_foil:
 		art = _foil_face(tint, w, h, radius)
@@ -322,7 +322,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	border.bg_color = Color(0, 0, 0, 0)
 	border.border_color = tint.darkened(0.1)
 	border.set_border_width_all(2)
-	border.set_corner_radius_all(int(round(12 * sc)))
+	border.set_corner_radius_all(int(round(16 * sc)))
 	border.draw_center = false
 
 	var frame := PanelContainer.new()

@@ -22,8 +22,13 @@ void fragment() {
 
 	// 卡缘：只有最外一圈亮，中间保持深色
 	vec2 p = (UV - 0.5) * vec2(63.0, 88.0);
-	vec2 q = abs(p) - vec2(31.4, 43.9) + 3.5;
-	float sd = min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))) - 3.5;
+	vec2 q = abs(p) - vec2(31.4, 43.9) + 5.04;
+	float sd = min(max(q.x, q.y), 0.0) + length(max(q, vec2(0.0))) - 5.04;
+	// 背面也得是圆角：不然翻到背面时四角会探出一块方角，
+	// 看起来像「卡面和卡身不是一个东西」
+	if (sd > 0.0) {
+		discard;
+	}
 	float rim = 1.0 - smoothstep(0.0, 1.4, abs(sd));
 
 	vec3 col = tint_back;

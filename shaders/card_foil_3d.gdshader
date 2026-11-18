@@ -121,7 +121,7 @@ void fragment() {
 	// 卡面局部物理坐标（高度 = 1）
 	vec2 p = (uv - 0.5) * vec2(0.715909, 1.0);
 	vec2 card_p = (uv - 0.5) * vec2(63.0, 88.0);
-	float edge_sd = sdRoundBox(card_p, vec2(31.4, 43.9), 3.78);
+	float edge_sd = sdRoundBox(card_p, vec2(31.4, 43.9), 5.04);
 	float rim = 1.0 - smoothstep(0.0, 1.4, abs(edge_sd));
 
 	vec3 N = normalize(NORMAL);

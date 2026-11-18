@@ -39,7 +39,7 @@ const CARD_H := 1.0
 const SRC := Vector2(200.0, 279.0)   # CardView 的基准卡面尺寸
 const THICK := 0.045            # 卡片厚度（占卡高比例）—— 有侧边才像实物
 ## 和 2D 卡面一致的圆角：12px @200px 宽 = 6%
-const CARD_RADIUS_RATIO := 0.06
+const CARD_RADIUS_RATIO := 0.08
 const MAX_TILT_DEG := 12.0
 const TILT_LERP := 9.0
 
@@ -430,7 +430,7 @@ func _side_wall_mesh() -> ArrayMesh:
 	var half_w := CARD_W * 0.5
 	var half_h := CARD_H * 0.5
 	var half_t := THICK * 0.5
-	var r := CARD_W * CARD_RADIUS_RATIO          # 和 2D 卡一致：宽度的 6%
+	var r := CARD_W * CARD_RADIUS_RATIO          # 和 2D 卡一致：宽度的 8%
 	var seg := 10
 	var outline: Array[Vector3] = []
 
