@@ -339,7 +339,8 @@ void fragment() {
 
 	// 闪点压最上面
 	col += star_col * star_amount * mask * (0.42 + 0.58 * ink) * 1.45;
-	col += vec3(0.66, 0.74, 0.92) * rim * mask * (0.16 + 0.3 * fres);
+	// 卡缘高光去掉了：远看像相框。只留一丝（0.02）保证圆角处不会出现硬切。
+	col += vec3(0.66, 0.74, 0.92) * rim * mask * (0.02 + 0.03 * fres);
 
 	// 极轻微的暖色调
 	col = mix(col, col * vec3(1.0, 0.985, 0.96), 0.12);
