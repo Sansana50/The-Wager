@@ -21,7 +21,7 @@ const THICK := 0.018
 const RADIUS_RATIO := 0.08
 const BAKE_PX := 512
 
-const SPACING := 0.34          # 相邻卡的水平间距（小于卡宽 = 叠放）
+const SPACING := 0.44         # ≈ 卡宽的 62%，和 2D 手牌露出比例对齐          # 相邻卡的水平间距（小于卡宽 = 叠放）
 const FAN_DEG := 7.0           # 最外侧的偏转角
 const ARC := 0.05              # 中间比两边高
 const Z_STAGGER := 0.035       # 越靠边越往后，避免闪烁
@@ -43,6 +43,8 @@ var _tweens: Dictionary = {}
 
 
 func _ready() -> void:
+	# 控件尺寸变化时必须重排：第一次布局时 size 还是满屏，算出来的间距会一直错
+	resized.connect(_layout_cards)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_NONE
 	_build_world()
@@ -83,7 +85,7 @@ func _build_world() -> void:
 
 	cam = Camera3D.new()
 	cam.fov = 38.0
-	cam.position = Vector3(0.0, 0.30, 1.70)
+	cam.position = Vector3(0.0, 0.26, 1.88)
 	world.add_child(cam)
 	cam.look_at(Vector3(0.0, -0.16, 0.0))
 
@@ -260,7 +262,7 @@ func _layout_cards() -> void:
 	if cam != null and n > 1:
 		var vis_h := 2.0 * cam.position.z * tan(deg_to_rad(cam.fov) * 0.5)
 		var vis_w := vis_h * aspect
-		spacing = clampf((vis_w * 0.86 - CARD_W) / float(n - 1), 0.14, SPACING)
+		spacing = clampf((vis_w * 0.94 - CARD_W) / float(n - 1), 0.30, SPACING)
 
 	for i in n:
 		var t := 0.0 if n == 1 else (float(i) / float(n - 1)) * 2.0 - 1.0
@@ -270,7 +272,10 @@ func _layout_cards() -> void:
 		# 加个极小的量避免同 z 抖动。
 		var z := float(i) * Z_STAGGER
 		var base := Vector3(t * spacing * (n - 1) * 0.5, ARC * (1.0 - t * t) - 0.17, z)
-		var rot := Vector3(0.0, -t * FAN_DEG, 0.0)
+		# 和 2D 手牌一致：扇形靠「面内旋转」（绕 Z），不是绕 Y 转开。
+		# 绕 Y 转会让每张牌斜着切邻居，看着像一排站牌，不是捏在手里。
+		# 只留 2° 的 yaw 给一点点立体感。
+		var rot := Vector3(0.0, -t * 2.0, -t * FAN_DEG)
 		c["base_pos"] = base
 		c["base_rot"] = rot
 		root.position = base
