@@ -1,0 +1,46 @@
+extends Control
+
+# Hand3D 的演示场景：五张手牌在同一个 3D 视口里扇形排开。
+# 跑法：godot --path godot-m0 hand3d.tscn -- shot3d [hover=N]
+
+const Hand3D = preload("res://scripts/hand3d.gd")
+const GameData = preload("res://scripts/game_data.gd")
+
+var hand: Control
+var _pending_hover := -1
+
+
+func _ready() -> void:
+	RenderingServer.set_default_clear_color(Color(0.02, 0.04, 0.035))
+	hand = Hand3D.new()
+	hand.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(hand)
+	hand.card_clicked.connect(func(i: int) -> void: print("CLICK ", i))
+
+	var ids := ["press", "guard", "probe", "double", "skim"]
+	var list: Array = []
+	for i in ids.size():
+		list.append(GameData.make_card(ids[i], 1 + i % 3, ""))
+	hand.set_cards(list)
+
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("hover="):
+			var idx := int(str(a).substr(6))
+			hand.follow_mouse = false
+			_pending_hover = idx
+
+	if "shot3d" in OS.get_cmdline_user_args():
+		_shot()
+
+
+func _shot() -> void:
+	for i in 5:
+		await get_tree().process_frame
+	if _pending_hover >= 0:
+		hand._set_hover(_pending_hover)
+	await RenderingServer.frame_post_draw
+	await get_tree().create_timer(0.25).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("user://shot.png")
+	print("SHOT_SAVED hand=%d" % hand.cards.size())
+	get_tree().quit()

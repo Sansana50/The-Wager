@@ -414,6 +414,16 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
   `hdr_2d=false` 下这是唯一能出真 HDR 高光的路径；战斗界面不用改。
 - 战斗手牌照旧是 2D 的 `shaders/card_foil.gdshader`，`CardView.use_foil` 默认 `false`。
 
+## 3D 手牌（P1 试验，未接进战斗）
+
+`godot-m0/hand3d.tscn` + `scripts/hand3d.gd`：**一个 3D 视口装全部手牌**，
+不是每张卡一个小视口。卡是场景里的节点，卡面仍旧用 `CardView` 烘成 `ImageTexture`。
+
+- 跑法：`godot --path godot-m0 hand3d.tscn`；截图 `-- shot3d`；指定悬停 `-- shot3d hover=2`。
+- 结构：`Hand3D`（Control）→ SubViewportContainer → SubViewport → `Node3D`（相机/灯光/环境/卡）。
+- 交互：`_index_at()` 把每张卡的世界坐标投影到屏幕做命中判定，悬停抬起 + 朝鼠标微转，
+  `card_clicked(index)` / `card_hover(index)` 信号接出去。
+- 还没做：悬停时邻牌让位（2D 版有）、接进 `main.gd` 的战斗界面。
 ## 镭射卡面（3D，已进图鉴详情）
 
 图鉴点开一张卡时，左边那张大卡是**真 3D** 的：有厚度、有银色卡缘、鼠标扫过会倾斜，
