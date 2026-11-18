@@ -546,9 +546,9 @@ func _build_ui() -> void:
 	hand_row.resized.connect(_layout_hand)
 	root.add_child(hand_row)
 
-	# ---- 3D 手牌 ----
-	# 整排手牌住在一个 3D 视口里（不是每张卡一个），卡面照旧由 CardView 烘成贴图。
-	# 开关在设置里（手牌样式 2D/3D），命令行 `-- hand3d` 只是强制打开的快捷方式。
+	# ---- 3D 牌桌 / 手牌 ----
+	# 铺满整个战斗界面、垫在所有 HUD 底下：桌面 + 手牌都在 3D 里，
+	# 2D 的顶栏/对手面板/底栏照常盖在上面。
 	if "hand3d" in OS.get_cmdline_user_args():
 		Settings.hand3d = true
 	_sync_hand_mode()
@@ -1258,6 +1258,7 @@ func _sync_hand_mode() -> void:
 		return
 	if Settings.hand3d and hand3d == null:
 		hand3d = Hand3D.new()
+		# 3D 视口先放在手牌区里（整屏牌桌那一版还没跑通，见 README 的待办）
 		hand3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hand3d.mouse_filter = Control.MOUSE_FILTER_STOP
 		hand_row.add_child(hand3d)

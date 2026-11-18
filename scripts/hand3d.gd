@@ -39,6 +39,7 @@ var cards: Array[Dictionary] = []   # [{root, mat, base_pos, base_rot, lifted}]
 var hover_index := -1
 var _gen := 0            # 异步烘焙的代号：过期的 set_cards 直接丢弃
 var follow_mouse := true
+var full_frame := false     # true = 铺满整个战斗界面（卡放在下半屏，底下带桌面）
 
 var _tweens: Dictionary = {}
 
@@ -86,8 +87,27 @@ func _build_world() -> void:
 
 	cam = Camera3D.new()
 	cam.fov = 38.0
-	cam.position = Vector3(0.0, 0.26, 1.88)
+	if full_frame:
+		# 铺满整屏时卡片只占屏幕下半部：相机拉远，卡放低
+		cam.fov = 38.0
+		cam.position = Vector3(0.0, 0.55, 3.55)
+		cam.look_at(Vector3(0.0, -0.55, 0.0))
+	else:
+		cam.position = Vector3(0.0, 0.24, 1.58)
 	world.add_child(cam)
+
+	if full_frame:
+		# 一张暗色桌面：3D 手牌悬空会显得没有落点
+		var table := MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(14.0, 3.2)
+		table.mesh = pm
+		var tm := StandardMaterial3D.new()
+		tm.albedo_color = Color(0.03, 0.06, 0.05)
+		tm.roughness = 0.9
+		table.material_override = tm
+		table.position = Vector3(0.0, -0.5, -0.6)
+		world.add_child(table)
 	cam.look_at(Vector3(0.0, -0.16, 0.0))
 
 	var key := DirectionalLight3D.new()
@@ -300,7 +320,7 @@ func _layout_cards() -> void:
 		root.rotation_degrees = rot
 		root.scale = Vector3.ONE
 	if cam != null:
-		cam.look_at(Vector3(0.0, -0.05, -0.02))
+		cam.look_at(Vector3(0.0, -0.55, 0.0) if full_frame else Vector3(0.0, -0.10, -0.02))
 	if OS.get_cmdline_user_args().has("dbgcards"):
 		for i in n:
 			var r := cards[i]["root"] as Node3D
