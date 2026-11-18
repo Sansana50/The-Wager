@@ -32,6 +32,8 @@ uniform float grating_k : hint_range(2.0, 64.0) = 12.0;
 uniform float mask_feather : hint_range(0.0, 1.0) = 0.30;
 uniform vec4 art_rect = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float scope = 0.0;
+// 诊断用：0=正常 1=两组光栅+gate 2=spectral 3=foil
+uniform int dbg = 0;
 uniform float dark_floor : hint_range(0.0, 1.0) = 0.55;   // 0 = 整张卡，1 = 只在插画区，2 = 只在插画外
 
 uniform float fx_smooth : hint_range(0.0, 1.0) = 1.0;
@@ -160,7 +162,7 @@ void fragment() {
 	vec3 fx = vec3(0.0);
 
 	// 01 — 平滑箔面
-	{
+	if (fx_smooth > 0.0001) {
 		float silk = 0.5 + 0.5 * sin((p.x * 1.6 - p.y * 2.1) * 4.2 + shift1 * 0.85);
 		float satin = pow(silk, 5.0);
 		vec3 smooth_foil = spectrum(0.16 + p.x * 0.2 + p.y * 0.12 + shift1 * 0.055);
@@ -169,7 +171,7 @@ void fragment() {
 	}
 
 	// 02 — 拉丝纤维
-	{
+	if (fx_brush > 0.0001) {
 		vec2 bp = rot(p, 0.62);
 		float bristle = 0.5 + 0.5 * sin(bp.y * (245.0 * tex_scale) + sin(bp.x * 24.0) * 1.8 + shift1 * 0.6);
 		bristle = pow(bristle, 3.0);
@@ -182,7 +184,7 @@ void fragment() {
 	}
 
 	// 03 — 柱状光带
-	{
+	if (fx_cylinder > 0.0001) {
 		float cyl = 0.5 + 0.5 * cos(p.x * (11.5 * tex_scale) + shift1 * 1.45);
 		float cyl_core = pow(cyl, 5.0);
 		float cyl_edge = pow(cyl, 30.0);
@@ -191,7 +193,7 @@ void fragment() {
 	}
 
 	// 04 — 交叉网纹（交点亮）
-	{
+	if (fx_cross > 0.0001) {
 		vec2 cp = rot(p, 0.82);
 		float hatch1 = pow(0.5 + 0.5 * sin(cp.x * (92.0 * tex_scale) + shift1 * 0.8), 10.0);
 		float hatch2 = pow(0.5 + 0.5 * sin(cp.y * (92.0 * tex_scale) - shift1 * 0.7), 10.0);
@@ -202,7 +204,7 @@ void fragment() {
 	}
 
 	// 05 — 碎冰（voronoi 面片）
-	{
+	if (fx_ice > 0.0001) {
 		vec2 vp = rot(p, 0.31) * (6.0 + tex_scale * 7.0);
 		vec2 v_cell = floor(vp);
 		vec2 v_frac = fract(vp);
@@ -233,7 +235,7 @@ void fragment() {
 	}
 
 	// 06 — 散落闪粉
-	{
+	if (fx_glitter > 0.0001) {
 		vec2 gp = uv * (60.0 + glitter_density * 120.0) * (0.7 + tex_scale * 0.5);
 		vec2 g_cell = floor(gp);
 		vec2 gf = fract(gp) - 0.5;
@@ -253,7 +255,7 @@ void fragment() {
 	}
 
 	// 07 — 水波纹 / 焦散
-	{
+	if (fx_water > 0.0001) {
 		float wr = length(p * vec2(1.0, 0.9) - vec2(0.18 * sin(uTime * 0.22), 0.1 * cos(uTime * 0.17)));
 		float wave = sin(wr * (44.0 + tex_scale * 36.0) - uTime * 2.2 + 1.0);
 		float caustic = pow(0.5 + 0.5 * wave, 7.0);
@@ -265,7 +267,7 @@ void fragment() {
 	}
 
 	// 08 — 猫眼
-	{
+	if (fx_cateye > 0.0001) {
 		vec2 eye_p = rot(p, 1.12);
 		float eye_center = 0.16 * sin(uTime * 0.45 + 0.35) + shift1 * 0.018;
 		float lens = exp(-pow((eye_p.y - eye_center) / 0.05, 2.0)) * exp(-pow(eye_p.x / 0.4, 6.0));
@@ -308,7 +310,7 @@ void fragment() {
 	float beam = 0.48 + 0.52 * pow(0.5 + 0.5 * cos((p.x * 0.85 - p.y * 1.15) * 2.3 + shift1 * 0.2), 2.0);
 	vec3 diff = (diff1 + diff2 * grating2 * 0.8) * beam;
 	float diff_lum = dot(diff, LUMA);
-	float band_gate = 0.55 + 0.45 * smoothstep(0.02, 0.28, diff_lum);
+	float band_gate = smoothstep(0.02, 0.28, diff_lum);
 	vec3 spectral = diff / max(diff_lum, 0.02);
 	spectral = mix(vec3(0.97, 0.98, 1.0), spectral, 0.9);
 	float foil_strength = 0.4 + 0.48 * intensity;
@@ -336,6 +338,22 @@ void fragment() {
 	// 极轻微的暖色调
 	col = mix(col, col * vec3(1.0, 0.985, 0.96), 0.12);
 
-	ALBEDO = col;
+	if (dbg == 1) {
+		ALBEDO = vec3(clamp(diff1.r * 2.0, 0.0, 1.0), clamp(diff2.r * 2.0, 0.0, 1.0), band_gate);
+	} else if (dbg == 2) {
+		ALBEDO = clamp(spectral, vec3(0.0), vec3(1.0));
+	} else if (dbg == 3) {
+		ALBEDO = clamp(foil * 3.0, vec3(0.0), vec3(1.0));
+	} else if (dbg == 4) {
+		ALBEDO = vec3(clamp(dark_guard, 0.0, 1.0), clamp(mask, 0.0, 1.0), clamp(band_gate, 0.0, 1.0));
+	} else if (dbg == 6) {
+		ALBEDO = vec3(clamp(foil.r * 30.0, 0.0, 1.0));
+	} else if (dbg == 7) {
+		ALBEDO = vec3(clamp(diff_lum * 4.0, 0.0, 1.0), clamp(spectral.r * 0.35, 0.0, 1.0), 0.0);
+	} else if (dbg == 5) {
+		ALBEDO = vec3(clamp(exposure, 0.0, 1.0), clamp(foil_strength * 0.5, 0.0, 1.0), clamp(ink, 0.0, 1.0));
+	} else {
+		ALBEDO = col;
+	}
 	ALPHA = 1.0;
 }

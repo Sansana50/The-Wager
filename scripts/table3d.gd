@@ -106,6 +106,12 @@ func _make_card(card: Dictionary, pos: Vector3, rot_y: float) -> Node3D:
 	mat.shader = FOIL_3D
 	mat.set_shader_parameter("art_rect", Vector4(0.0, 0.0, 1.0, 1.0))
 	mat.set_shader_parameter("scope", 0.0)
+	# 诊断：-- dbg=1 看两组光栅与 gate，dbg=2 看 spectral，dbg=3 看 foil
+	var dbg := 0
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("dbg="):
+			dbg = int(str(a).substr(4))
+	mat.set_shader_parameter("dbg", dbg)
 	face.material_override = mat
 	root.add_child(face)
 	face_mats.append(mat)
