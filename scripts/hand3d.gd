@@ -29,6 +29,7 @@ const Z_STAGGER := 0.035       # 越靠边越往后，避免闪烁
 const LIFT := 0.13             # 悬停抬起（世界单位，约卡高的 13%）
 const LIFT_SCALE := 1.06
 const LIFT_TWEEN := 0.10
+const SPREAD := 0.09           # 悬停时邻牌往外让多少（第一圈）
 const HOVER_TILT := 6.0        # 悬停时朝鼠标方向再转几度
 
 var cam: Camera3D
@@ -82,7 +83,7 @@ func _build_world() -> void:
 
 	cam = Camera3D.new()
 	cam.fov = 38.0
-	cam.position = Vector3(0.0, 0.46, 2.55)
+	cam.position = Vector3(0.0, 0.30, 1.70)
 	world.add_child(cam)
 	cam.look_at(Vector3(0.0, -0.16, 0.0))
 
@@ -240,6 +241,13 @@ func _layout_cards() -> void:
 	var n := cards.size()
 	if n == 0:
 		return
+	# 重新排位时必须先掐掉所有在飞的 tween：否则它们会把节点拖回旧目标，
+	# 表现是"悬停一次之后整排牌挤成一堆"。
+	for k in _tweens.keys():
+		var t := _tweens[k] as Tween
+		if t != null and t.is_valid():
+			t.kill()
+	_tweens.clear()
 	var aspect := 1017.0 / 720.0
 	if size.y > 1.0:
 		aspect = size.x / size.y
@@ -247,11 +255,18 @@ func _layout_cards() -> void:
 	if view_vp != null and size.x >= 2.0 and size.y >= 2.0:
 		view_vp.size = Vector2i(int(size.x), int(size.y))
 
+	# 间距自适应：牌多的时候自动压紧，别让两头的牌跑出视口宽度
+	var spacing := SPACING
+	if cam != null and n > 1:
+		var vis_h := 2.0 * cam.position.z * tan(deg_to_rad(cam.fov) * 0.5)
+		var vis_w := vis_h * aspect
+		spacing = clampf((vis_w * 0.86 - CARD_W) / float(n - 1), 0.14, SPACING)
+
 	for i in n:
 		var t := 0.0 if n == 1 else (float(i) / float(n - 1)) * 2.0 - 1.0
 		var c: Dictionary = cards[i]
 		var root := c["root"] as Node3D
-		var base := Vector3(t * SPACING * (n - 1) * 0.5, ARC * (1.0 - t * t) - 0.17, -absf(t) * Z_STAGGER)
+		var base := Vector3(t * spacing * (n - 1) * 0.5, ARC * (1.0 - t * t) - 0.17, -absf(t) * Z_STAGGER)
 		var rot := Vector3(0.0, -t * FAN_DEG, 0.0)
 		c["base_pos"] = base
 		c["base_rot"] = rot
@@ -259,7 +274,11 @@ func _layout_cards() -> void:
 		root.rotation_degrees = rot
 		root.scale = Vector3.ONE
 	if cam != null:
-		cam.look_at(Vector3(0.0, -0.16, -0.02))
+		cam.look_at(Vector3(0.0, -0.05, -0.02))
+	# 重新排位会把悬停状态也抹掉（上面刚把所有节点按 base 摆好），
+	# 所以排完立刻按当前 hover 重新算一遍让位/抬起。
+	if hover_index >= 0 and hover_index < n:
+		_relayout_with_spread()
 
 
 func _process(delta: float) -> void:
@@ -301,15 +320,36 @@ func _set_hover(index: int) -> void:
 		return
 	var prev := hover_index
 	hover_index = index
-	if prev >= 0:
-		_animate_card(prev, false)
+	# 悬停时整排重新排一次：被指的那张抬起，左右两边往外让位
+	_relayout_with_spread()
 	if index >= 0:
-		_animate_card(index, true)
+		_apply_hover_tilt(index, get_local_mouse_position())
 		card_hover.emit(index)
 
 
-func _animate_card(i: int, lifted: bool) -> void:
+# 邻牌让位：悬停那张左右最近的牌各往外挪一格，第二圈只挪一半。
+# 2D 手牌（main.gd 的 _layout_hand 时代）就是这么做的，这里用同一套手感。
+func _relayout_with_spread() -> void:
+	var n := cards.size()
+	for i in n:
+		var c: Dictionary = cards[i]
+		var base: Vector3 = c["base_pos"]
+		var shift := 0.0
+		if hover_index >= 0 and i != hover_index:
+			var d := i - hover_index
+			var ring := absi(d)
+			var dir := signf(float(d))
+			if ring == 1:
+				shift = dir * SPREAD
+			elif ring == 2:
+				shift = dir * SPREAD * 0.5
+		_animate_card(i, i == hover_index, shift)
+
+
+func _animate_card(i: int, lifted: bool, shift: float = 0.0) -> void:
 	var c: Dictionary = cards[i]
+	if not c.has("base_pos"):
+		return
 	var root := c["root"] as Node3D
 	var base: Vector3 = c["base_pos"]
 	var rot: Vector3 = c["base_rot"]
@@ -320,9 +360,11 @@ func _animate_card(i: int, lifted: bool) -> void:
 	tw.set_parallel(true)
 	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var dur := maxf(0.02, Settings.t(LIFT_TWEEN))
-	tw.tween_property(root, "position", base + Vector3(0.0, LIFT if lifted else 0.0, 0.0), dur)
+	var target := base + Vector3(shift, LIFT if lifted else 0.0, 0.0)
+	tw.tween_property(root, "position", target, dur)
 	tw.tween_property(root, "scale", Vector3.ONE * (LIFT_SCALE if lifted else 1.0), dur)
-	tw.tween_property(root, "rotation_degrees", rot + Vector3(0.0, 0.0, 0.0), dur)
+	var tilt := rot + Vector3(0.0, 0.0, shift * 12.0)
+	tw.tween_property(root, "rotation_degrees", tilt, dur)
 	_tweens[i] = tw
 
 

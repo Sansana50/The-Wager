@@ -423,7 +423,12 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
 - 结构：`Hand3D`（Control）→ SubViewportContainer → SubViewport → `Node3D`（相机/灯光/环境/卡）。
 - 交互：`_index_at()` 把每张卡的世界坐标投影到屏幕做命中判定，悬停抬起 + 朝鼠标微转，
   `card_clicked(index)` / `card_hover(index)` 信号接出去。
-- 还没做：悬停时邻牌让位（2D 版有）、接进 `main.gd` 的战斗界面。
+- 悬停时邻牌让位：第一圈往外让 `SPREAD 0.09`、第二圈一半，被指的抬起 + 放大 1.06。
+- 间距自适应：按相机可见宽度算 `spacing = clamp((vis_w*0.86 - CARD_W)/(n-1), 0.14, 0.34)`，
+  七张牌也不会跑出视口。
+- 已接进战斗：`godot-m0/main.tscn -- hand3d`（默认仍是 2D）。3D 分支下
+  `_refresh_hand` 只把手牌交给 `Hand3D`，`_preview_hit` 返回 -1（改由 `card_hover` 信号驱动预览），
+  `_spawn_play_fx` 直接返回（没有 2D 卡可飞）。
 ## 镭射卡面（3D，已进图鉴详情）
 
 图鉴点开一张卡时，左边那张大卡是**真 3D** 的：有厚度、有银色卡缘、鼠标扫过会倾斜，

@@ -5,6 +5,7 @@ const Combat = preload("res://scripts/combat.gd")
 const Gambler = preload("res://scripts/gambler.gd")
 const Profile = preload("res://scripts/profile.gd")
 const CardView = preload("res://scripts/card_view.gd")
+const Hand3D = preload("res://scripts/hand3d.gd")
 const CardFoilDriver = preload("res://scripts/card_foil_driver.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Overlays = preload("res://scripts/overlays.gd")
@@ -124,6 +125,7 @@ var dealer_info_label: Label
 var dealer_hand_row: HBoxContainer
 var log_box: RichTextLabel
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
+var hand3d: Control = null   # 3D 手牌试验（-- hand3d）；null 时走 2D
 var bankroll_label: Label
 var bankroll_bar: ProgressBar
 var chips_label: Label
@@ -543,6 +545,17 @@ func _build_ui() -> void:
 	hand_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_row.resized.connect(_layout_hand)
 	root.add_child(hand_row)
+
+	# ---- 3D 手牌（试验）----
+	# 用 `-- hand3d` 启动才会挂。整排手牌住在一个 3D 视口里（不是每张卡一个），
+	# 卡面照旧由 CardView 烘成贴图；命中判定用投影，点击/悬停走信号。
+	if "hand3d" in OS.get_cmdline_user_args():
+		hand3d = Hand3D.new()
+		hand3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hand3d.mouse_filter = Control.MOUSE_FILTER_STOP
+		hand_row.add_child(hand3d)
+		hand3d.card_clicked.connect(_play_card_at)
+		hand3d.card_hover.connect(_on_hand3d_hover)
 
 	# ---- 底部区 ----
 	var bottom := PanelContainer.new()
@@ -1249,8 +1262,13 @@ func _refresh_hand() -> void:
 	_cancel_hand_lift()
 	hand_slots.clear()
 	for child in hand_row.get_children():
+		if child == hand3d:
+			continue
 		hand_row.remove_child(child)
 		child.queue_free()
+	if hand3d != null:
+		hand3d.set_cards(combat.player.hand)
+		return
 
 	var can_act: bool = combat.player_turn_active and not combat.finished and not input_locked
 	for i in combat.player.hand.size():
@@ -1430,6 +1448,12 @@ func _apply_hand_tilt(index: int, mouse: Vector2) -> void:
 #  会把下一张卡刚亮起来的预览清掉，表现为「悬停某张牌完全没反应」。
 #  轮询只有一个数据源：鼠标现在在哪张卡上，就显示哪张。
 # ------------------------------------------------------------
+func _on_hand3d_hover(index: int) -> void:
+	if combat == null or index < 0 or index >= combat.player.hand.size():
+		return
+	_show_preview(index)
+
+
 func _show_preview(index: int) -> void:
 	if combat == null:
 		return
@@ -1681,6 +1705,8 @@ func _refresh_bet_cards() -> void:
 
 # 命中检测 + 状态切换。抽出来是为了能脱离鼠标事件直接测。
 func _preview_hit(mouse: Vector2) -> int:
+	if hand3d != null:
+		return -1
 	if hand_row == null:
 		return -1
 	# 已经抬起的那张优先：它放大后盖住了右边的邻居，如果不优先，
@@ -1883,6 +1909,8 @@ func _play_bust_fx() -> void:
 
 # 卡片从手牌位置飞向牌桌
 func _spawn_play_fx(index: int) -> void:
+	if hand3d != null:
+		return
 	if juice == null or hand_row == null or combat == null:
 		return
 	if index < 0 or index >= hand_row.get_child_count():

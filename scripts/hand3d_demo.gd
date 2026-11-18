@@ -36,8 +36,15 @@ func _ready() -> void:
 func _shot() -> void:
 	for i in 5:
 		await get_tree().process_frame
+	# 截图前把「跟鼠标」关掉：否则每帧 _process 会用真实鼠标位置覆盖手动指定的悬停
+	hand.follow_mouse = false
 	if _pending_hover >= 0:
 		hand._set_hover(_pending_hover)
+		# 等悬停那 0.10 秒的 tween 走完再抓图，不然截到半路
+		await get_tree().create_timer(0.25).timeout
+	for i in hand.cards.size():
+		var nd = hand.cards[i]["root"]
+		print("DBG card ", i, " pos=", nd.position, " base=", hand.cards[i]["base_pos"], " scale=", nd.scale.x)
 	await RenderingServer.frame_post_draw
 	await get_tree().create_timer(0.25).timeout
 	await RenderingServer.frame_post_draw
