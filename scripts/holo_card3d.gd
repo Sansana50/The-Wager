@@ -342,7 +342,7 @@ func _build_nodes() -> void:
 
 	cam = Camera3D.new()
 	cam.fov = 26.0
-	cam.position = Vector3(0.0, 0.0, 2.2)
+	cam.position = Vector3(0.0, 0.0, 2.86)
 	cam.near = 0.05
 	cam.far = 20.0
 	world.add_child(cam)
