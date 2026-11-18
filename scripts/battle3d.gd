@@ -1,15 +1,17 @@
 extends Node3D
 
-# P2 试验场：整屏 3D 牌桌。
+# P2：整屏 3D 牌桌（3D 场景重建，不是把 3D 视口塞进 2D 布局）。
 #
-# 和上一版（把 3D 塞进 2D 的手牌区里）不一样，这里根节点就是 Node3D：
-# 桌面、手牌、庄家牌位全在一个 3D 场景里，HUD 用 CanvasLayer 叠在上面。
-# 跑法：godot --path godot-m0 battle3d.tscn -- shot3d
+# 根节点是 Node3D：桌面、庄家牌位、手牌都在 3D 里；HUD 用 CanvasLayer 叠在上面。
+# 卡面由 CardView 烘成 ImageTexture（不保留任何常驻视口），贴到圆角 mesh 上。
 #
-# 卡面仍旧由 CardView 烘成 ImageTexture（不保留任何常驻视口），贴到圆角 mesh 上。
+# 跑法：godot --path godot-m0 battle3d.tscn
+#       截图：  -- shot3d            （默认三张手牌，无悬停）
+#               -- shot3d hover=1    （强制悬停第 2 张，看抬起 + 邻牌让位）
 
 const CardView = preload("res://scripts/card_view.gd")
 const GameData = preload("res://scripts/game_data.gd")
+const Settings = preload("res://scripts/settings.gd")
 const FOIL_3D = preload("res://shaders/card_foil_3d.gdshader")
 const SIDE_3D = preload("res://shaders/card_side_3d.gdshader")
 
@@ -19,11 +21,24 @@ const THICK := 0.02
 const RADIUS_RATIO := 0.08
 const BAKE_PX := 520
 
+const SPACING := 0.78          # 手牌间距（世界单位）
+const LIFT := 0.16             # 悬停抬起
+const LIFT_SCALE := 1.05
+const LIFT_TWEEN := 0.10
+const SPREAD := 0.10           # 悬停时邻牌让位
+const HOVER_TILT := 5.0
+
 var cam: Camera3D
 var hud: CanvasLayer
 var hand_root: Node3D
 var dealer_root: Node3D
+
+var hand_cards: Array[Dictionary] = []   # [{root, base_pos, base_rot, data}]
+var hover := -1
+var follow_mouse := true
+
 var _t := 0.0
+var _tweens: Dictionary = {}
 
 
 func _ready() -> void:
@@ -38,6 +53,14 @@ func _ready() -> void:
 	dealer_root.name = "Dealer"
 	add_child(dealer_root)
 	await _deal()
+
+	var forced := -1
+	for a in OS.get_cmdline_user_args():
+		if str(a).begins_with("hover="):
+			forced = int(str(a).substr(6))
+	if forced >= 0:
+		follow_mouse = false
+		_set_hover(forced)
 	_shot()
 
 
@@ -59,12 +82,12 @@ func _build_env() -> void:
 	env.glow_intensity = 0.85
 	env.glow_hdr_threshold = 0.85
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	# 雾：让桌面在远处淡进背景色，不然远处那条边会变成一条地平线
+	for i in range(1, 6):
+		env.set_glow_level(i, 0.7)
+	# 雾：桌面在远处淡进背景，不然远边会变成一条硬地平线
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.02, 0.035, 0.032)
 	env.fog_density = 0.05
-	for i in range(1, 6):
-		env.set_glow_level(i, 0.7)
 	we.environment = env
 	add_child(we)
 
@@ -91,17 +114,6 @@ func _build_table() -> void:
 	table.position = Vector3(0.0, 0.0, -1.0)
 	add_child(table)
 
-	# 桌沿：一条压暗的边，给桌面一个边界
-	var rim := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(9.0, 0.06, 0.10)
-	rim.mesh = bm
-	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(0.10, 0.22, 0.17)
-	rim.material_override = rm
-	rim.position = Vector3(0.0, 0.03, 1.9)
-	add_child(rim)
-
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -118,33 +130,150 @@ func _build_hud() -> void:
 	top.position = Vector2(28, 18)
 	layer.add_child(top)
 
-	var hand_label := Label.new()
-	hand_label.text = "手牌（3）"
-	hand_label.add_theme_font_size_override("font_size", 15)
-	hand_label.add_theme_color_override("font_color", Color("#7FA08F"))
-	hand_label.position = Vector2(28, 560)
-	layer.add_child(hand_label)
+	var hint := Label.new()
+	hint.name = "Hint"
+	hint.text = "手牌（3）· 鼠标移到牌上会抬起"
+	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_color_override("font_color", Color("#7FA08F"))
+	hint.position = Vector2(28, 560)
+	layer.add_child(hint)
 
 
 func _deal() -> void:
 	var hand_ids := ["press", "guard", "buffer"]
 	for i in hand_ids.size():
-		var card := GameData.make_card(hand_ids[i], 1, "")
-		var node := await _make_card(card)
+		var data := GameData.make_card(hand_ids[i], 1, "")
+		var node := await _make_card(data)
 		var t := 0.0 if hand_ids.size() == 1 else (float(i) / float(hand_ids.size() - 1)) * 2.0 - 1.0
-		node.position = Vector3(t * 0.80, 0.44, 0.85 - absf(t) * 0.08)
-		node.rotation_degrees = Vector3(-16.0, -t * 3.0, -t * 7.0)
+		var base := Vector3(t * SPACING, 0.44, 0.85 - absf(t) * 0.05)
+		var rot := Vector3(-16.0, -t * 3.0, -t * 7.0)
+		node.position = base
+		node.rotation_degrees = rot
 		hand_root.add_child(node)
+		hand_cards.append({"root": node, "base_pos": base, "base_rot": rot, "data": data})
 
 	var dealer_ids := ["press", "probe"]
 	for i in dealer_ids.size():
-		var card := GameData.make_card(dealer_ids[i], 1, "")
-		var node := await _make_card(card)
+		var data := GameData.make_card(dealer_ids[i], 1, "")
+		var node := await _make_card(data)
 		var t := 0.0 if dealer_ids.size() == 1 else (float(i) / float(dealer_ids.size() - 1)) * 2.0 - 1.0
 		node.position = Vector3(t * 0.62, 0.86, -1.35)
 		node.rotation_degrees = Vector3(-30.0, -t * 3.0, -t * 5.0)
 		dealer_root.add_child(node)
 
+
+# ------------------------------------------------------------
+#  交互：悬停抬起 + 邻牌让位 + 点击
+# ------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	_t += delta
+	for root in [hand_root, dealer_root]:
+		for child in root.get_children():
+			for sub in child.get_children():
+				if sub is MeshInstance3D and sub.material_override is ShaderMaterial:
+					var m := sub.material_override as ShaderMaterial
+					if m.shader == FOIL_3D:
+						m.set_shader_parameter("cam_pos", cam.global_position)
+						m.set_shader_parameter("light_pos",
+							child.global_position + Vector3(0.0, 0.7, 1.1))
+						m.set_shader_parameter("uTime", _t)
+	if follow_mouse:
+		_set_hover(_index_at(get_viewport().get_mouse_position()))
+
+
+func _index_at(screen_pos: Vector2) -> int:
+	var best := -1
+	var best_d := 1e9
+	for i in hand_cards.size():
+		var root := hand_cards[i]["root"] as Node3D
+		var p := cam.unproject_position(root.global_position)
+		# 卡在屏幕上大约 200px 高，用它的 0.42 倍当命中半径
+		var limit := 96.0
+		var d := p.distance_to(screen_pos)
+		if d < limit and d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+func _set_hover(index: int) -> void:
+	if index >= hand_cards.size():
+		return
+	if index == hover:
+		if index >= 0:
+			_apply_tilt(index)
+		return
+	hover = index
+	_relayout()
+
+
+func _relayout() -> void:
+	for i in hand_cards.size():
+		var shift := 0.0
+		if hover >= 0 and i != hover:
+			var d := i - hover
+			var ring := absi(d)
+			var dir := signf(float(d))
+			if ring == 1:
+				shift = dir * SPREAD
+			elif ring == 2:
+				shift = dir * SPREAD * 0.5
+		_animate(i, i == hover, shift)
+
+
+func _animate(i: int, lifted: bool, shift: float) -> void:
+	var c: Dictionary = hand_cards[i]
+	var root := c["root"] as Node3D
+	var base: Vector3 = c["base_pos"]
+	var rot: Vector3 = c["base_rot"]
+	if _tweens.has(i) and (_tweens[i] as Tween).is_valid():
+		(_tweens[i] as Tween).kill()
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var dur := maxf(0.02, Settings.t(LIFT_TWEEN))
+	var target := base + Vector3(shift, LIFT if lifted else 0.0, 0.05 if lifted else 0.0)
+	tw.tween_property(root, "position", target, dur)
+	tw.tween_property(root, "scale", Vector3.ONE * (LIFT_SCALE if lifted else 1.0), dur)
+	tw.tween_property(root, "rotation_degrees", rot + Vector3(0.0, 0.0, shift * 14.0), dur)
+	_tweens[i] = tw
+
+
+func _apply_tilt(i: int) -> void:
+	var root := hand_cards[i]["root"] as Node3D
+	var p := cam.unproject_position(root.global_position)
+	var rel := (get_viewport().get_mouse_position() - p) / 160.0
+	rel = rel.clamp(Vector2(-1.0, -1.0), Vector2(1.0, 1.0))
+	var rot: Vector3 = hand_cards[i]["base_rot"]
+	root.rotation_degrees = rot + Vector3(-rel.y * HOVER_TILT, rel.x * HOVER_TILT, 0.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var e := event as InputEventMouseButton
+		if e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			var i := _index_at(get_viewport().get_mouse_position())
+			if i >= 0:
+				_on_card_picked(i)
+				get_viewport().set_input_as_handled()
+
+
+func _on_card_picked(i: int) -> void:
+	var data: Dictionary = hand_cards[i]["data"]
+	print("PICKED ", i, " ", GameData.card_name(data))
+	var hint := hud.get_node_or_null("Control/Hint") as Label
+	if hint == null:
+		for child in hud.get_node("Control").get_children():
+			if child is Label and (child as Label).name == "Hint":
+				hint = child
+	if hint != null:
+		hint.text = "选中：%s" % GameData.card_name(data)
+
+
+# ------------------------------------------------------------
+#  卡与材质
+# ------------------------------------------------------------
 
 func _make_card(data: Dictionary) -> Node3D:
 	var root := Node3D.new()
@@ -153,7 +282,9 @@ func _make_card(data: Dictionary) -> Node3D:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(CARD_W, CARD_H, THICK)
 	body.mesh = bm
-	body.material_override = await _side_mat(data)
+	var side := ShaderMaterial.new()
+	side.shader = SIDE_3D
+	body.material_override = side
 	root.add_child(body)
 
 	var face := MeshInstance3D.new()
@@ -189,15 +320,12 @@ func _rounded_face_mesh() -> ArrayMesh:
 	for i in pts.size():
 		var a := pts[i]
 		var b := pts[(i + 1) % pts.size()]
-		st.set_normal(Vector3(0, 0, 1))
-		st.set_uv(Vector2(a.x / CARD_W + 0.5, 1.0 - (a.y / CARD_H + 0.5)))
-		st.add_vertex(Vector3(a.x, a.y, 0.0))
-		st.set_normal(Vector3(0, 0, 1))
-		st.set_uv(Vector2(b.x / CARD_W + 0.5, 1.0 - (b.y / CARD_H + 0.5)))
-		st.add_vertex(Vector3(b.x, b.y, 0.0))
-		st.set_normal(Vector3(0, 0, 1))
-		st.set_uv(Vector2(0.5, 0.5))
-		st.add_vertex(Vector3(0, 0, 0))
+		for pair in [[a, Vector2(a.x / CARD_W + 0.5, 1.0 - (a.y / CARD_H + 0.5))],
+				[b, Vector2(b.x / CARD_W + 0.5, 1.0 - (b.y / CARD_H + 0.5))],
+				[Vector2.ZERO, Vector2(0.5, 0.5)]]:
+			st.set_normal(Vector3(0, 0, 1))
+			st.set_uv(pair[1])
+			st.add_vertex(Vector3(pair[0].x, pair[0].y, 0.0))
 	return st.commit()
 
 
@@ -207,6 +335,7 @@ func _foil_mat(data: Dictionary) -> ShaderMaterial:
 	mat.set_shader_parameter("art_rect", Vector4(0, 0, 1, 1))
 	mat.set_shader_parameter("scope", 0.0)
 	mat.set_shader_parameter("card_tex", await _bake(data))
+	# 手牌上不要格纹：只留柔光 + 卡缘反光（和图鉴大卡区分）
 	mat.set_shader_parameter("intensity", 0.30)
 	mat.set_shader_parameter("exposure", 0.92)
 	mat.set_shader_parameter("spacing1", 0.99)
@@ -214,12 +343,6 @@ func _foil_mat(data: Dictionary) -> ShaderMaterial:
 	mat.set_shader_parameter("grating2", 0.0)
 	mat.set_shader_parameter("star_intensity", 0.18)
 	mat.set_shader_parameter("glitter_density", 0.0)
-	return mat
-
-
-func _side_mat(data: Dictionary) -> ShaderMaterial:
-	var mat := ShaderMaterial.new()
-	mat.shader = SIDE_3D
 	return mat
 
 
@@ -249,26 +372,11 @@ func _bake(data: Dictionary) -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	# 卡面每帧把相机/光的位置推给 shader（箔面靠它算反射）
-	for root in [hand_root, dealer_root]:
-		for child in root.get_children():
-			for sub in child.get_children():
-				if sub is MeshInstance3D and sub.material_override is ShaderMaterial:
-					var m := sub.material_override as ShaderMaterial
-					if m.shader == FOIL_3D:
-						m.set_shader_parameter("cam_pos", cam.global_position)
-						m.set_shader_parameter("light_pos",
-							child.global_position + Vector3(0.0, 0.7, 1.1))
-						m.set_shader_parameter("uTime", _t)
-
-
 func _shot() -> void:
 	if not ("shot3d" in OS.get_cmdline_user_args()):
 		return
-	await get_tree().create_timer(0.45).timeout
+	await get_tree().create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("user://shot.png")
-	print("SHOT_SAVED hand=%d" % hand_root.get_child_count())
+	print("SHOT_SAVED hand=%d hover=%d" % [hand_cards.size(), hover])
 	get_tree().quit()
