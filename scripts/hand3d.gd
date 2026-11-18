@@ -125,9 +125,18 @@ func _make_card(data: Dictionary, index: int) -> Dictionary:
 	mat.shader = FOIL_3D
 	mat.set_shader_parameter("art_rect", Vector4(0.0, 0.0, 1.0, 1.0))
 	mat.set_shader_parameter("scope", 0.0)
-	# 手牌是用来读的：箔面比图鉴大卡收一档，别把字压掉
-	mat.set_shader_parameter("intensity", 0.52)
+	# 手牌是用来读的：不要格纹。
+	# 箔面由两部分组成 —— 光栅驱动的光谱带（就是那层彩虹格）和 smooth foil 的柔光。
+	# 手牌上把光栅间距拉到最大（频率趋近 0，格纹消失成一片均匀场）、关掉第二层光栅、
+	# 星点也收掉，只留柔光 + 卡缘反光。
+	mat.set_shader_parameter("intensity", 0.30)
 	mat.set_shader_parameter("exposure", 0.92)
+	mat.set_shader_parameter("spacing1", 0.99)
+	mat.set_shader_parameter("spacing2", 0.99)
+	mat.set_shader_parameter("grating2", 0.0)
+	mat.set_shader_parameter("grating_k", 4.0)
+	mat.set_shader_parameter("star_intensity", 0.18)
+	mat.set_shader_parameter("glitter_density", 0.0)
 	mat.set_shader_parameter("cam_pos", cam.global_position)
 
 	var face := MeshInstance3D.new()

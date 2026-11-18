@@ -423,6 +423,9 @@ godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
 - 结构：`Hand3D`（Control）→ SubViewportContainer → SubViewport → `Node3D`（相机/灯光/环境/卡）。
 - 交互：`_index_at()` 把每张卡的世界坐标投影到屏幕做命中判定，悬停抬起 + 朝鼠标微转，
   `card_clicked(index)` / `card_hover(index)` 信号接出去。
+- 手牌上的箔面**没有格纹**：`spacing1/spacing2 = 0.99`（频率趋近 0）、`grating2 = 0`、
+  `star_intensity 0.18`、`glitter_density 0`、`intensity 0.30` —— 手掌尺寸下只留柔光和边缘反光，
+  格纹留给图鉴大卡。
 - 悬停时邻牌让位：第一圈往外让 `SPREAD 0.09`、第二圈一半，被指的抬起 + 放大 1.06。
 - 间距自适应：按相机可见宽度算 `spacing = clamp((vis_w*0.86 - CARD_W)/(n-1), 0.14, 0.34)`，
   七张牌也不会跑出视口。
