@@ -86,9 +86,14 @@ func hide_tooltip() -> void:
 # ------------------------------------------------------------
 const FOIL_2D = preload("res://shaders/card_foil_2d.gdshader")
 const FoilStyles = preload("res://scripts/foil_styles.gd")
+const CardArt = preload("res://scripts/card_art.gd")
 const Settings = preload("res://scripts/settings.gd")
 # 卡面镭射强度（设置里的 关/低/中/高 会写这里：0 / 0.30 / 0.55 / 0.85）
 static var foil_amount := -1.0            # <0 = 跟随 Settings.foil（关/低/中/高）
+
+## 卡面装饰（稀有度色带 / 流派纹样 / 等级水印）。
+## 0 = 关（老样子），按 CardArt 的位标志组合：1 色带、3 色带+纹样、7 全开。
+static var art_style := 0
 
 const CARD_W := 200                      # 基准宽度，其余尺寸都由它推出来
 const CARD_RATIO := 734.0 / 1024.0       # TCG 标准竖版比例
@@ -258,6 +263,13 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		foil.offset_right = 2.0
 		foil.offset_bottom = 2.0
 
+	# ---- 层 1.8：卡面装饰（色带 / 纹样 / 水印，压在文字下面）----
+	if art_style > 0:
+		var deco := CardArt.new()
+		deco.setup(card, sc, radius, art_style)
+		body.add_child(deco)
+		deco.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	# ---- 层 2：文字 ----
 	var layer := MarginContainer.new()
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -286,7 +298,9 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(top_spacer)
 
-	var tier_label := _stack_label(GameData.TIER_NAMES[tier], f_tier, GameData.TIER_COLORS[tier])
+	# 有装饰时档位文字压在同色色带上，得换成近白，否则糊成一片
+	var tier_col: Color = Color(0.98, 0.96, 0.92) if art_style > 0 else GameData.TIER_COLORS[tier]
+	var tier_label := _stack_label(GameData.TIER_NAMES[tier], f_tier, tier_col)
 	tier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.add_child(tier_label)
 
@@ -301,6 +315,14 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_label.custom_minimum_size = Vector2(inner_w, int(round(26 * sc)))
 	vb.add_child(name_label)
+
+	if art_style > 0:
+		# 名字下面一条细线：把卡名和效果分开，也补一点「排版」的感觉
+		var rule := ColorRect.new()
+		rule.color = Color(tint.r, tint.g, tint.b, 0.28)
+		rule.custom_minimum_size = Vector2(inner_w, maxf(1.0, roundf(sc)))
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(rule)
 
 	# 效果描述
 	var desc_label := _stack_label(GameData.card_desc(card), f_desc, Color(0.86, 0.85, 0.80))

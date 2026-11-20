@@ -35,7 +35,8 @@ func hover(pos: Vector2) -> void:
 
 
 func card_center(i: int) -> Vector2:
-	var c := main.hand_row.get_child(i) as Control
+	# 手牌区第 0 个 child 是牌桌背景层，手牌要从 hand_slots 里拿
+	var c := main.hand_slots[i]["slot"] as Control
 	return c.get_global_rect().get_center()
 
 
@@ -101,8 +102,8 @@ func _init() -> void:
 
 	print("== 卡片之间的缝不算离开 ==")
 	if n >= 2:
-		var r0: Rect2 = (main.hand_row.get_child(0) as Control).get_global_rect()
-		var r1: Rect2 = (main.hand_row.get_child(1) as Control).get_global_rect()
+		var r0: Rect2 = (main.hand_slots[0]["slot"] as Control).get_global_rect()
+		var r1: Rect2 = (main.hand_slots[1]["slot"] as Control).get_global_rect()
 		hover(Vector2((r0.end.x + r1.position.x) * 0.5, r0.get_center().y))
 		check(has_preview(), "缝隙里仍然保持预览（左右各放宽 8px）")
 

@@ -10,6 +10,7 @@ const Overlays = preload("res://scripts/overlays.gd")
 const Juice = preload("res://scripts/juice.gd")
 const Settings = preload("res://scripts/settings.gd")
 const SettingsPanel = preload("res://scripts/settings_panel.gd")
+const TableFelt = preload("res://scripts/table_felt.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -95,6 +96,7 @@ const HAND_TWEEN := 0.12       # 缓动时长（秒，会乘设置里的演出�
 const HAND_SHADOW_ON := 20.0   # 抬起时的阴影大小
 const HAND_SHADOW_OFF := 6.0   # 平时的阴影大小
 var hand_slots: Array = []     # [{slot, card, style}]
+var table_felt: Control = null  # 牌桌装饰层（手牌区的第一层，_refresh_hand 不能删它）
 var _hand_hover := -1
 var _hand_tweens: Array = []
 
@@ -122,6 +124,7 @@ var dealer_bankroll_label: Label
 var dealer_info_label: Label
 var dealer_hand_row: HBoxContainer
 var log_box: RichTextLabel
+var log_line: Label
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
 var bankroll_label: Label
 var bankroll_bar: ProgressBar
@@ -399,27 +402,27 @@ func _build_ui() -> void:
 	top_row.add_theme_constant_override("separation", 18)
 	root.add_child(top_row)
 
+	# 顶栏只是「你在第几局」的坐标，不是标题：15px 暗字，别抢倍率的戏。
 	header_label = Label.new()
-	header_label.add_theme_font_size_override("font_size", 22)
-	header_label.add_theme_color_override("font_color", C_GOLD)
+	header_label.add_theme_font_size_override("font_size", 15)
+	header_label.add_theme_color_override("font_color", C_TEXT_DIM)
 	top_row.add_child(header_label)
 
 	var top_spacer := Control.new()
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(top_spacer)
 
-	# 海克斯从「独立一行」降级成顶栏里的一个小标签 —— 它是静态信息，
-	# 不值得占一整行（原来那一行也是"没有重点"的来源之一）。
+	# 海克斯压成 12px 小标签，内容走 tooltip。
 	augment_label = Label.new()
-	augment_label.add_theme_font_size_override("font_size", 13)
-	augment_label.add_theme_color_override("font_color", Color(0.74, 0.64, 0.96))
+	augment_label.add_theme_font_size_override("font_size", 12)
+	augment_label.add_theme_color_override("font_color", Color(0.66, 0.58, 0.86))
+	augment_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	top_row.add_child(augment_label)
 
+	# 「本局已获 / 银行」整个退出战斗界面：这两个数字在战斗中不改变任何决策，
+	# 只有撤离、结算、当铺里才有意义。留一个不显示的实例，_refresh_bar 还在写它。
 	loot_label = Label.new()
-	loot_label.add_theme_font_size_override("font_size", 20)
-	loot_label.add_theme_color_override("font_color", Color("#8FE3B0"))
-	loot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top_row.add_child(loot_label)
+	loot_label.visible = false
 
 	# 局内也能进设置（全局入口）。离开本局是设置里的另一个按钮，会先弹确认。
 	var gear := Button.new()
@@ -437,14 +440,14 @@ func _build_ui() -> void:
 	dealer_style.border_color = Color("#5A3630")
 	dealer_style.set_border_width_all(2)
 	dealer_style.set_corner_radius_all(14)
-	dealer_style.set_content_margin_all(14)
+	dealer_style.set_content_margin_all(10)
 	dealer_style.shadow_color = Color(0, 0, 0, 0.4)
 	dealer_style.shadow_size = 8
 	dealer_panel.add_theme_stylebox_override("panel", dealer_style)
 	root.add_child(dealer_panel)
 
 	var dealer_vb := VBoxContainer.new()
-	dealer_vb.add_theme_constant_override("separation", 6)
+	dealer_vb.add_theme_constant_override("separation", 4)
 	dealer_panel.add_child(dealer_vb)
 
 	var dealer_top := HBoxContainer.new()
@@ -452,52 +455,47 @@ func _build_ui() -> void:
 	dealer_vb.add_child(dealer_top)
 
 	dealer_name_label = Label.new()
-	dealer_name_label.add_theme_font_size_override("font_size", 20)
+	dealer_name_label.add_theme_font_size_override("font_size", 18)
 	dealer_name_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.62))
 	dealer_top.add_child(dealer_name_label)
 
 	dealer_bar = ProgressBar.new()
-	dealer_bar.custom_minimum_size = Vector2(0, 24)
+	dealer_bar.custom_minimum_size = Vector2(0, 22)
 	dealer_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dealer_bar.show_percentage = false
 	_style_bar(dealer_bar, C_DEALER)
 	dealer_top.add_child(dealer_bar)
 
+	# 「筹码 / 下一手伤害」并进这一行：下一手能打多少是这张屏幕上第二重要的数字，
+	# 不该和「筹码」一起缩在下面一行灰字里。名字+条+数字+信息 全在一行。
+	dealer_info_label = Label.new()
+	dealer_info_label.add_theme_font_size_override("font_size", 14)
+	dealer_info_label.add_theme_color_override("font_color", Color(0.92, 0.78, 0.70))
+	dealer_top.add_child(dealer_info_label)
+
 	dealer_bankroll_label = Label.new()
 	dealer_top.add_child(dealer_bankroll_label)
-
-	dealer_info_label = Label.new()
-	dealer_info_label.add_theme_font_size_override("font_size", 15)
-	dealer_info_label.add_theme_color_override("font_color", Color(0.92, 0.78, 0.70))
-	dealer_vb.add_child(dealer_info_label)
-
-	var dealer_hand_title := Label.new()
-	dealer_hand_title.text = "手牌（明牌）"
-	dealer_hand_title.add_theme_font_size_override("font_size", 13)
-	dealer_hand_title.add_theme_color_override("font_color", Color(0.65, 0.62, 0.62))
-	dealer_vb.add_child(dealer_hand_title)
 
 	dealer_hand_row = HBoxContainer.new()
 	dealer_hand_row.add_theme_constant_override("separation", 8)
 	dealer_vb.add_child(dealer_hand_row)
 
-	# ---- 日志 ----
-	var log_panel := PanelContainer.new()
-	var log_style := StyleBoxFlat.new()
-	log_style.bg_color = Color(0.03, 0.06, 0.05, 0.7)
-	log_style.border_color = Color("#22332B")
-	log_style.set_border_width_all(1)
-	log_style.set_corner_radius_all(10)
-	log_style.set_content_margin_all(10)
-	log_panel.add_theme_stylebox_override("panel", log_style)
-	root.add_child(log_panel)
-
+	# ---- 日志：单行 ticker ----
+	# 原来是一个 90px 高的带框面板 + 滚动条，两行还在说同一件事
+	# （「庄家收手 13 点伤害」/「你受到 13 点伤害」）。战斗里要看的只有「刚才发生了什么」，
+	# 所以只留最新一行；完整记录在 log_box 里（不显示，给结算页和测试用）。
 	log_box = RichTextLabel.new()
-	log_box.custom_minimum_size = Vector2(0, 44)
-	log_box.scroll_following = true
 	log_box.bbcode_enabled = false
-	log_box.add_theme_font_size_override("normal_font_size", 15)
-	log_panel.add_child(log_box)
+	log_box.visible = false
+	add_child(log_box)
+	log_box.custom_minimum_size = Vector2.ZERO
+
+	log_line = Label.new()
+	log_line.add_theme_font_size_override("font_size", 15)
+	log_line.add_theme_color_override("font_color", C_TEXT_DIM)
+	log_line.custom_minimum_size = Vector2(0, 20)
+	log_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(log_line)
 
 	# ---- 手牌（扇形：位置自己算，不用 HBoxContainer）----
 	# 并排平铺看不出「捏在手里」的感觉，所以改成沿弧线叠放：
@@ -507,6 +505,12 @@ func _build_ui() -> void:
 	hand_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_row.resized.connect(_layout_hand)
 	root.add_child(hand_row)
+
+	# 牌桌（只是氛围）：垫在手牌区最底下，第一张牌叠上去之前就在
+	table_felt = TableFelt.new()
+	table_felt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand_row.add_child(table_felt)
+	table_felt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	# ---- 3D 牌桌 / 手牌 ----
 	# 铺满整个战斗界面、垫在所有 HUD 底下：桌面 + 手牌都在 3D 里，
@@ -967,15 +971,37 @@ func _on_combat_message(text: String) -> void:
 		return
 	if log_box != null:
 		log_box.append_text(text + "\n")
+	_show_log_line(text)
 
 
 func _flush_log() -> void:
 	if log_box == null:
 		_log_buffer.clear()
 		return
+	var last := ""
 	for line in _log_buffer:
 		log_box.append_text(str(line) + "\n")
+		last = str(line)
 	_log_buffer.clear()
+	if last != "":
+		_show_log_line(last)
+
+
+# 单行 ticker：只显示最新一条。关键事件（爆牌 / 收手 / 腐蚀 / 破产）换成醒目色，
+# 平铺直叙的小事保持暗灰 —— 不然每一行都在喊，等于没人喊。
+func _show_log_line(text: String) -> void:
+	if log_line == null:
+		return
+	# 「—— 第 N 回合 ——」这种分隔行只在完整日志里有意义，ticker 上留给事件
+	if text.begins_with("——"):
+		return
+	log_line.text = text
+	var col := C_TEXT_DIM
+	for key in ["爆", "收手", "腐蚀", "破产", "赢下", "撤离"]:
+		if text.contains(key):
+			col = Color(0.92, 0.80, 0.56) if key != "爆" else Color(0.92, 0.48, 0.42)
+			break
+	log_line.add_theme_color_override("font_color", col)
 
 
 # 腐蚀者降了某张牌的等级 —— 本局牌组跟着改，这场之后也不会恢复。
@@ -1075,14 +1101,15 @@ func _refresh_bar() -> void:
 		kind_name = "小 Boss"
 	elif kind == "bigboss":
 		kind_name = "大 Boss"
-	header_label.text = "阶段 %d　｜　第 %d/%d 场（%s）　｜　回合 %d" % [
+	header_label.text = "第 %d 阶段 · %d/%d 场（%s） · 回合 %d" % [
 		stage_index + 1, fight_index + 1, stage_fights.size(), kind_name, combat.round_index,
 	]
 
 	var names: Array[String] = []
 	for id in run_augments:
 		names.append(str(GameData.AUGMENTS[id]["name"]))
-	augment_label.text = "海克斯：" + ("　".join(names) if names.size() > 0 else "（无）")
+	augment_label.text = "海克斯 %d" % names.size()
+	augment_label.tooltip_text = "、".join(names) if names.size() > 0 else "本局还没有海克斯"
 
 	loot_label.text = "本局已获 +%d　｜　银行 %d" % [run_loot, Profile.bank]
 	if run_loot != _loot_shown:
@@ -1093,14 +1120,14 @@ func _refresh_bar() -> void:
 	_refresh_dealer_hp()
 	dealer_bankroll_label.text = "本金 %d/%d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
 
-	# 庄家面板只留「他手上有多少筹码」和「下一手能打多少」。
-	# 原来这一行还塞了 兑现系数 / 倍率 / 赢下可获金币，全是重复信息：
-	# 兑现系数在玩家那行也有一份，金币每场结束都会写进日志。
-	var di := "筹码 %d　·　下一手约 %d 伤害" % [
+	# 庄家这一行只留「他手上有多少筹码」和「下一手能打多少」。
+	# 下一手能打多少是这张屏幕上第二重要的数字（决定这一回合敢不敢押），
+	# 所以它跟名字、血条排在同一行，不缩到下面。
+	var di := "筹码 %d · 下一手 %d" % [
 		combat.dealer.chips, combat.dealer_expected_cash(),
 	]
 	if combat.dealer.insurance > 0:
-		di += "　·　保险 %d" % combat.dealer.insurance
+		di += " · 保险 %d" % combat.dealer.insurance
 	dealer_info_label.text = di
 
 	for child in dealer_hand_row.get_children():
@@ -1177,7 +1204,9 @@ func _apply_mult_text(m: float) -> void:
 	multiplier_label.text = "×%.1f" % m
 	multiplier_label.add_theme_color_override("font_color", juice.mult_color(m))
 	if end_turn_button != null:
-		end_turn_button.text = "收手（%d）" % _damage_at(m)
+		# 倍率还是 1.0 的时候括号里是 0，反而像个错字 —— 没伤害就只写「收手」
+		var dmg := _damage_at(m)
+		end_turn_button.text = "收手（%d）" % dmg if dmg > 0 else "收手"
 
 
 # 这一下能打出多少伤害。传 -1 就用当前倍率。
@@ -1244,6 +1273,8 @@ func _refresh_hand() -> void:
 	_cancel_hand_lift()
 	hand_slots.clear()
 	for child in hand_row.get_children():
+		if child == table_felt:
+			continue      # 牌桌是背景，不是手牌
 		hand_row.remove_child(child)
 		child.queue_free()
 	var can_act: bool = combat.player_turn_active and not combat.finished and not input_locked
@@ -1276,7 +1307,10 @@ func _refresh_hand() -> void:
 	# 手牌张数变了才做落位淡入：否则每次刷新整排手牌都在闪
 	if combat.player.hand.size() != _shown_hand_size:
 		_shown_hand_size = combat.player.hand.size()
-		juice.settle(hand_row.get_children())
+		var slots := []
+		for s in hand_slots:
+			slots.append(s["slot"])
+		juice.settle(slots)
 
 
 # ------------------------------------------------------------
@@ -1528,9 +1562,8 @@ func _reset_preview_labels() -> void:
 # ------------------------------------------------------------
 func _make_bet_card(bet: int) -> Control:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(150, 56)
+	panel.custom_minimum_size = Vector2(124, 50)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.tooltip_text = "爆了：倍率归 1、-%d 本金、本回合结束" % Combat.BASE_BUST_HP_COST
 
 	var style := _make_box(Color("#0C1712"), C_PANEL_EDGE, 10, 2)
 	style.set_content_margin_all(6)
@@ -1541,6 +1574,9 @@ func _make_bet_card(bet: int) -> Control:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(vb)
 
+	# 两行两块字：上面「押 N」+ 右侧倍率角标，下面一个大号成功率。
+	# 「连打 N 张 xx%」挪进 tooltip —— 它是这一手最危险的那个数字，
+	# 但不需要一直占着三张卡各一行（m07383 确认）。
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1548,13 +1584,18 @@ func _make_bet_card(bet: int) -> Control:
 
 	var name_label := Label.new()
 	name_label.text = "押 %d" % bet
-	name_label.add_theme_font_size_override("font_size", 15)
+	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.add_theme_color_override("font_color", C_TEXT)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(name_label)
 
+	var top_spacer := Control.new()
+	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(top_spacer)
+
 	var gain_label := Label.new()
-	gain_label.add_theme_font_size_override("font_size", 13)
+	gain_label.add_theme_font_size_override("font_size", 12)
 	gain_label.add_theme_color_override("font_color", C_GOLD_DIM)
 	gain_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(gain_label)
@@ -1565,14 +1606,13 @@ func _make_bet_card(bet: int) -> Control:
 	vb.add_child(bottom)
 
 	var rate_label := Label.new()
-	rate_label.add_theme_font_size_override("font_size", 18)
+	rate_label.add_theme_font_size_override("font_size", 22)
 	rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(rate_label)
 
+	# 兼容：cum 现在不显示，只写在 tooltip 里
 	var cum_label := Label.new()
-	cum_label.add_theme_font_size_override("font_size", 11)
-	cum_label.add_theme_color_override("font_color", C_TEXT_DIM)
-	cum_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cum_label.visible = false
 	bottom.add_child(cum_label)
 
 	panel.gui_input.connect(_on_bet_card_input.bind(bet))
@@ -1582,7 +1622,7 @@ func _make_bet_card(bet: int) -> Control:
 	bet_cards.append({
 		"panel": panel, "style": style,
 		"gain": gain_label, "rate": rate_label, "cum": cum_label,
-		"hovered": false,
+		"tip": "", "hovered": false,
 	})
 	return panel
 
@@ -1592,6 +1632,10 @@ func _set_bet_hover(bet: int, on: bool) -> void:
 		return
 	bet_cards[bet - 1]["hovered"] = on
 	_refresh_bet_cards()
+	if on:
+		cards.show_tooltip(str(bet_cards[bet - 1]["tip"]))
+	else:
+		cards.hide_tooltip()
 
 
 func _on_bet_card_input(event: InputEvent, bet: int) -> void:
@@ -1638,15 +1682,19 @@ func _refresh_bet_cards() -> void:
 		var gain: int = combat.player.bet_gain(bet)
 		var rate := clampf(1.0 - combat.player.next_bust_chance(bet), 0.0, 1.0)
 
-		info["gain"].text = "倍率 +%d" % gain
+		info["gain"].text = "+%d" % gain
 		info["rate"].text = "%s%d%%" % [_rate_icon(rate), int(round(rate * 100.0))]
 		info["rate"].add_theme_color_override("font_color", _rate_color(rate))
 		# 「连打」= 把这一回合剩下的手牌都按这个押注打出去，全部成功的概率
+		var cum_text := ""
 		if hand_n >= 2:
-			info["cum"].text = "连打 %d 张 %d%%" % [
+			cum_text = "连打 %d 张，全中的概率 %d%%" % [
 				hand_n, int(round(pow(rate, float(hand_n)) * 100.0))]
-		else:
-			info["cum"].text = ""
+		info["tip"] = "押 %d：倍率 +%d，成功率 %d%%\n%s\n爆了：倍率归 1、-%d 本金、本回合结束" % [
+			bet, gain, int(round(rate * 100.0)),
+			cum_text if cum_text != "" else "只剩 1 张牌，没有复合风险",
+			Combat.BASE_BUST_HP_COST,
+		]
 
 		var afford: bool = combat.player.chips >= bet or combat.player.next_free
 		var selected := bet == selected_bet
@@ -1672,11 +1720,11 @@ func _preview_hit(mouse: Vector2) -> int:
 		return -1
 	# 已经抬起的那张优先：它放大后盖住了右边的邻居，如果不优先，
 	# 判定会跳到邻居身上，两张牌来回抢（表现为一上一下地抖）。
-	if _hand_hover >= 0 and _hand_hover < hand_row.get_child_count():
+	if _hand_hover >= 0 and _hand_hover < hand_slots.size():
 		if _slot_hit_rect(_hand_hover).has_point(mouse):
 			return _hand_hover
 	# 倒序 = 从画在最上面的那张开始找，和视觉层叠顺序一致
-	for i in range(hand_row.get_child_count() - 1, -1, -1):
+	for i in range(hand_slots.size() - 1, -1, -1):
 		if i == _hand_hover:
 			continue
 		if _slot_hit_rect(i).has_point(mouse):
@@ -1687,9 +1735,9 @@ func _preview_hit(mouse: Vector2) -> int:
 # 一张牌的命中范围：静止落位框 ∪ 卡片当前实际占的矩形
 # （卡片被抽出来 / 放大 / 倾斜之后，会跑出落位框，只用框判定的话鼠标跟不上去）
 func _slot_hit_rect(i: int) -> Rect2:
-	if hand_row == null or i < 0 or i >= hand_row.get_child_count():
+	if hand_row == null or i < 0 or i >= hand_slots.size():
 		return Rect2()
-	var c := hand_row.get_child(i) as Control
+	var c := hand_slots[i]["slot"] as Control
 	if c == null:
 		return Rect2()
 	var r := c.get_global_rect()
