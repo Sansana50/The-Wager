@@ -10,8 +10,8 @@ render_mode blend_add, unshaded;
 // 关掉的分支如果照样参与计算，sqrt/除法的非法值会算出 NaN，
 // NaN * 0 还是 NaN，整张卡会变黑。
 //
-//   0 平滑箔面   1 棱镜条带   2 十字光栅   3 雨幕
-//   4 星屑       5 冰霜       6 水波       7 猫眼
+//   0 平滑箔面   1 棱镜条带   2 光谱扫     3 雨幕
+//   4 星屑       5 星云       6 雨滴涟漪   7 猫眼
 
 uniform vec2 card_size = vec2(200.0, 279.0);
 uniform float corner = 16.0;
@@ -60,27 +60,37 @@ vec3 style_prism(vec2 px, vec2 h, float phase) {
 	return col;
 }
 
-// 十字光栅：两组斜线交叉成网格
-vec3 style_cross(vec2 px, vec2 h, float phase) {
-	float k = 0.055 * band_freq;
-	float a = px.x * k + px.y * k * 0.55 + phase * 26.0;
-	float b = -px.x * k * 0.62 + px.y * k + phase * 19.0 + hue_seed * 40.0;
-	float g1 = pow(0.5 + 0.5 * sin(a), 20.0);
-	float g2 = pow(0.5 + 0.5 * sin(b), 20.0);
-	float grid = clamp(g1 + g2, 0.0, 1.0);
-	float hue = fract(hue_seed + px.x / card_size.x * 0.5 + phase * 0.3);
-	vec3 tint = mix(vec3(0.92, 0.96, 1.0), hue2rgb(hue), 0.75);
-	return tint * grid;
+// 光谱扫：一道宽彩虹光带沿对角线缓慢扫过卡面（经典全息）
+// 主带 + 半周期后的一道回音带，保证任何时刻卡面上都有光
+vec3 style_spectrum(vec2 px, vec2 h, float phase) {
+	float t = px.x / card_size.x * 0.55 + px.y / card_size.y * 0.55;
+	float s = t - phase * 1.4 + hue_seed * 1.7;
+	float w = 4.0 + band_freq * 0.5;
+	float b1 = exp(-pow(s * w, 2.0));
+	float b2 = exp(-pow((s + 0.5) * w, 2.0)) * 0.45;
+	float band = b1 + b2;
+	float hue = fract(hue_seed + (s + 1.0) * 0.45);
+	vec3 rainbow = mix(vec3(1.0, 0.98, 0.95), hue2rgb(hue), 0.8);
+	vec3 col = rainbow * band * 0.5;
+	// 带内再压一道细亮线，像光带的芯
+	float core = exp(-pow((s - 0.06) * w * 2.2, 2.0));
+	col += vec3(1.0) * core * 0.25;
+	return col * (0.9 + 0.2 * (1.0 - px.y / card_size.y));
 }
 
-// 雨幕：细密竖线，线上有纵向流动的亮点
+// 雨幕：细密的光雨斜落，线上有亮点顺流而下
+// 修法：去掉原来让线左右摆的噪声（看着像划痕），线距 3~5px 能看清，雨滴亮点更明显
 vec3 style_rain(vec2 px, vec2 h, float phase) {
-	float col_x = px.x * 0.75 * band_freq + sin(px.y * 0.04 + TIME * 0.8) * 2.0;
-	float line = pow(0.5 + 0.5 * sin(col_x), 15.0);
-	float drip = 0.5 + 0.5 * sin(px.y * 0.35 - TIME * 3.0 + hash21(vec2(floor(col_x), 1.0)) * 6.28);
+	float dens = 0.22 + band_freq * 0.03;
+	float col_x = px.x * dens + px.y * 0.15;
+	float f = abs(fract(col_x) - 0.5);
+	float line = smoothstep(0.5, 0.36, f);
+	// 亮点沿线下落：每根线一个随机相位，亮点周期性流过
+	float streak = fract(px.y * 0.018 - TIME * 0.9 - hash21(vec2(floor(col_x), 3.0)) * 1.3);
+	float drop = pow(0.5 + 0.5 * cos(streak * 6.28318), 8.0);
 	float hue = fract(hue_seed + px.y / card_size.y * 0.6 + phase * 0.4);
-	vec3 tint = mix(vec3(0.85, 0.95, 1.0), hue2rgb(hue), 0.65);
-	return tint * line * (0.35 + 0.65 * drip) * 0.95;
+	vec3 tint = mix(vec3(0.88, 0.96, 1.0), hue2rgb(hue), 0.6);
+	return tint * (line * 0.55 + line * drop * 0.8);
 }
 
 // 星屑：散点闪烁，像撒了金粉
@@ -102,27 +112,64 @@ vec3 style_glitter(vec2 px, vec2 h, float phase) {
 	return tint * (dot_ * 1.1 + big * 1.6);
 }
 
-// 冰霜：不规则的碎块折射，块与块之间留一道冷色缝
-vec3 style_ice(vec2 px, vec2 h, float phase) {
-	vec2 cell = floor(px / 5.5);
-	float rnd = hash21(cell + 7.0);
-	vec2 centre = (cell + vec2(hash21(cell + 1.0), hash21(cell + 2.0))) * 5.5;
-	float d = length(px - centre) / 5.5;
-	float facet = smoothstep(0.95, 0.15, d) * (0.35 + 0.65 * rnd);
-	float seam = pow(1.0 - smoothstep(0.0, 0.12, abs(d - 0.55)), 3.0);
-	float hue = fract(hue_seed + rnd * 0.7 + phase * 0.15);
-	vec3 tint = mix(vec3(0.82, 0.93, 1.0), hue2rgb(hue), 0.5);
-	return tint * (facet * 0.42 + seam * 0.30);
+// 2D 值噪声（角点哈希 + 平滑插值），给星云做 fbm 用
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-// 水波：同心圆从卡心往外扩散
-vec3 style_ripple(vec2 px, vec2 h, float phase) {
-	float d = length(px - h) / max(h.x, 1.0);
-	float wave = 0.5 + 0.5 * sin(d * 14.0 * band_freq - TIME * 1.6 + hue_seed * 6.28);
-	float ring = pow(wave, 10.0);
-	float hue = fract(hue_seed + d * 0.9 + phase * 0.3);
-	vec3 tint = mix(vec3(0.9, 0.97, 1.0), hue2rgb(hue), 0.6);
-	return tint * ring * (0.55 + 0.45 * smoothstep(1.2, 0.2, d));
+// 星云：几团柔和的彩色光斑缓慢漂动、互相渗透
+// 两层 fbm 抬起来再裁，得到「几团云」而不是满屏噪声
+vec3 style_nebula(vec2 px, vec2 h, float phase) {
+	vec2 p = px / card_size * (1.5 + band_freq * 0.15);
+	float f1 = vnoise(p + vec2(phase * 0.35, phase * 0.22));
+	float f2 = vnoise(p * 2.3 + vec2(-phase * 0.28, phase * 0.30) + vec2(17.0, 5.0));
+	float f = f1 * 0.62 + f2 * 0.38;
+	float cloud = smoothstep(0.52, 0.95, f);
+	float hue = fract(hue_seed + f * 0.55 + phase * 0.18);
+	vec3 rainbow = mix(vec3(1.0, 0.97, 0.93), hue2rgb(hue), 0.5);
+	return rainbow * cloud * 0.5;
+}
+
+// 雨滴涟漪：水滴砸在卡面上，涟漪扩散、消散、归于平静
+// 3 个独立雨滴计时器周期错开，同屏最多 3 圈、经常只有 1~2 圈甚至全静
+vec3 style_droplet(vec2 px, vec2 h, float phase) {
+	float aspect = card_size.x / card_size.y;
+	float speed = 1.0 + band_speed * 2.5; // 流速滑块：圈扩散快慢 + 下一滴来得快慢
+	vec3 col = vec3(0.0);
+	for (int i = 0; i < 3; i++) {
+		float fi = float(i);
+		float off = fi * 0.371 + 0.13;
+		float period = 3.1 + fi * 0.9; // 3.1s / 4.0s / 4.9s，错开
+		float cyc = fract(TIME * speed / period + off + hue_seed * 0.7);
+		float t = cyc / 0.55; // 只在前 55% 周期有涟漪，其余时间水面平静
+		if (t >= 0.0 && t <= 1.0) {
+			float rx = hash21(vec2(fi * 13.7 + 5.3, 2.1));
+			float ry = hash21(vec2(fi * 13.7 + 9.9, 7.7));
+			vec2 pos = vec2(20.0 + rx * (card_size.x - 40.0), 20.0 + ry * (card_size.y - 40.0));
+			vec2 dv = px - pos;
+			dv.y *= aspect; // 修正成正圆
+			float d = length(dv);
+			float rmax = (0.32 + 0.28 * hash21(vec2(fi, 17.0))) * min(card_size.x, card_size.y);
+			float r = t * rmax;
+			float fade_in = smoothstep(0.0, 0.08, t);
+			float fade_out = 1.0 - smoothstep(0.55, 1.0, t);
+			float ring_w = 1.2 + r * 0.10; // 越扩越宽
+			float ring = exp(-pow((d - r) / ring_w, 2.0)) * fade_in * fade_out;
+			// 水滴本人：砸落瞬间中心一个亮点
+			float core = exp(-pow(d / 2.0, 2.0)) * (1.0 - smoothstep(0.0, 0.18, t));
+			float hue = fract(hue_seed + rx * 0.9 + fi * 0.37);
+			vec3 tint = mix(vec3(1.0, 0.98, 0.95), hue2rgb(hue), 0.65);
+			col += tint * (ring * 0.85 + core * 0.8);
+		}
+	}
+	return col;
 }
 
 // 猫眼：一条竖直光缝，像宝石里的那条亮带
@@ -151,15 +198,15 @@ void fragment() {
 	} else if (style == 1) {
 		col = style_prism(px, h, phase);
 	} else if (style == 2) {
-		col = style_cross(px, h, phase);
+		col = style_spectrum(px, h, phase);
 	} else if (style == 3) {
 		col = style_rain(px, h, phase);
 	} else if (style == 4) {
 		col = style_glitter(px, h, phase);
 	} else if (style == 5) {
-		col = style_ice(px, h, phase);
+		col = style_nebula(px, h, phase);
 	} else if (style == 6) {
-		col = style_ripple(px, h, phase);
+		col = style_droplet(px, h, phase);
 	} else {
 		col = style_cateye(px, h, phase);
 	}
