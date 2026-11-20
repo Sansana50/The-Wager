@@ -85,6 +85,7 @@ func hide_tooltip() -> void:
 #  名字/描述/词条三条给固定高度，所以一整排手牌的名字排在同一条线上。
 # ------------------------------------------------------------
 const FOIL_2D = preload("res://shaders/card_foil_2d.gdshader")
+const FoilStyles = preload("res://scripts/foil_styles.gd")
 const Settings = preload("res://scripts/settings.gd")
 # 卡面镭射强度（设置里的 关/低/中/高 会写这里：0 / 0.30 / 0.55 / 0.85）
 static var foil_amount := -1.0            # <0 = 跟随 Settings.foil（关/低/中/高）
@@ -244,6 +245,11 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		fm.set_shader_parameter("strength", amt)
 		# 每张卡把色相错开一点，一排卡不会闪成同一色
 		fm.set_shader_parameter("hue_seed", float(GameData.card_uid(card) % 97) / 97.0)
+		# 样式按「卡 id」查（同名卡用同一套效果），参数是全局的
+		fm.set_shader_parameter("style", FoilStyles.style_for(GameData.card_id(card)))
+		var fq: float = FoilStyles.param("band_freq", 1.7)
+		fm.set_shader_parameter("band_freq", fq)
+		fm.set_shader_parameter("band_speed", FoilStyles.param("band_speed", 0.10))
 		foil.material = fm
 		body.add_child(foil)
 		foil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
