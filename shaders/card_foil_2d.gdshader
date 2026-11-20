@@ -47,13 +47,12 @@ vec3 style_smooth(vec2 px, vec2 h, float phase) {
 	return col * (0.85 + 0.30 * (px.x / card_size.x * 0.5 + (1.0 - px.y / card_size.y) * 0.5));
 }
 
-// 棱镜条带：边界很硬的几条彩虹块，像贴在卡上的棱镜片
+// 棱镜条带：边界很硬的几条亮带，像贴在卡上的棱镜片（无彩色，纯银白）
 vec3 style_prism(vec2 px, vec2 h, float phase) {
 	float t = px.x / card_size.x * 0.85 + px.y / card_size.y * 0.35;
 	float u = fract(t * 3.0 - phase * 0.8 + hue_seed);
 	float slab = smoothstep(0.02, 0.06, u) * (1.0 - smoothstep(0.94, 0.98, u));
-	float hue = fract(hue_seed + floor(t * 3.0 - phase * 0.8) * 0.17);
-	vec3 col = mix(vec3(1.0, 0.98, 0.95), hue2rgb(hue), 0.6) * slab * 0.55;
+	vec3 col = vec3(1.0, 0.99, 0.97) * slab * 0.55;
 	// 每个条带内部再压一道细亮线，做出棱镜边缘
 	float edge = pow(0.5 + 0.5 * cos(u * 6.28318), 24.0);
 	col += vec3(1.0) * edge * slab * 0.30;
@@ -61,20 +60,22 @@ vec3 style_prism(vec2 px, vec2 h, float phase) {
 }
 
 // 光谱扫：一道宽彩虹光带沿对角线缓慢扫过卡面（经典全息）
-// 主带 + 半周期后的一道回音带，保证任何时刻卡面上都有光
+// s 用 fract 折叠：光带永远在卡面内，主带 + 半周期回音带，色相沿带宽渐变
 vec3 style_spectrum(vec2 px, vec2 h, float phase) {
 	float t = px.x / card_size.x * 0.55 + px.y / card_size.y * 0.55;
-	float s = t - phase * 1.4 + hue_seed * 1.7;
-	float w = 4.0 + band_freq * 0.5;
+	float s = fract(t - phase * 1.4 + hue_seed * 1.7);
+	float w = 3.4 + band_freq * 0.35;
 	float b1 = exp(-pow(s * w, 2.0));
-	float b2 = exp(-pow((s + 0.5) * w, 2.0)) * 0.45;
+	float b2 = exp(-pow((s - 0.5) * w, 2.0)) * 0.45;
 	float band = b1 + b2;
-	float hue = fract(hue_seed + (s + 1.0) * 0.45);
+	float hue = fract(hue_seed + s * 0.85 + phase * 0.25);
 	vec3 rainbow = mix(vec3(1.0, 0.98, 0.95), hue2rgb(hue), 0.8);
-	vec3 col = rainbow * band * 0.5;
+	vec3 col = rainbow * band * 0.62;
 	// 带内再压一道细亮线，像光带的芯
-	float core = exp(-pow((s - 0.06) * w * 2.2, 2.0));
-	col += vec3(1.0) * core * 0.25;
+	float core = exp(-pow((s - 0.02) * w * 2.0, 2.0));
+	col += vec3(1.0) * core * 0.28;
+	// 微弱底光：整卡轻微泛光，带没扫到的地方也不是全黑
+	col += rainbow * 0.05;
 	return col * (0.9 + 0.2 * (1.0 - px.y / card_size.y));
 }
 
@@ -125,16 +126,21 @@ float vnoise(vec2 p) {
 }
 
 // 星云：几团柔和的彩色光斑缓慢漂动、互相渗透
-// 两层 fbm 抬起来再裁，得到「几团云」而不是满屏噪声
+// 3 层 fbm（频率逐层 ×2.1）再抬起来裁：云团边缘柔、内部有明暗，不是平顶色块
 vec3 style_nebula(vec2 px, vec2 h, float phase) {
-	vec2 p = px / card_size * (1.5 + band_freq * 0.15);
-	float f1 = vnoise(p + vec2(phase * 0.35, phase * 0.22));
-	float f2 = vnoise(p * 2.3 + vec2(-phase * 0.28, phase * 0.30) + vec2(17.0, 5.0));
-	float f = f1 * 0.62 + f2 * 0.38;
-	float cloud = smoothstep(0.52, 0.95, f);
-	float hue = fract(hue_seed + f * 0.55 + phase * 0.18);
-	vec3 rainbow = mix(vec3(1.0, 0.97, 0.93), hue2rgb(hue), 0.5);
-	return rainbow * cloud * 0.5;
+	vec2 p = px / card_size * (1.3 + band_freq * 0.12);
+	float f = 0.0;
+	float amp = 0.55;
+	vec2 q = p + vec2(phase * 0.9, phase * 0.55);
+	for (int i = 0; i < 3; i++) {
+		f += amp * vnoise(q);
+		q = q * 2.1 + vec2(13.7, 8.3);
+		amp *= 0.55;
+	}
+	float cloud = smoothstep(0.42, 0.78, f) * (0.35 + 0.65 * f);
+	float hue = fract(hue_seed + f * 0.5 + phase * 0.12);
+	vec3 rainbow = mix(vec3(1.0, 0.98, 0.95), hue2rgb(hue), 0.45);
+	return rainbow * cloud * 0.55;
 }
 
 // 雨滴涟漪：水滴砸在卡面上，涟漪扩散、消散、归于平静
@@ -160,13 +166,14 @@ vec3 style_droplet(vec2 px, vec2 h, float phase) {
 			float r = t * rmax;
 			float fade_in = smoothstep(0.0, 0.08, t);
 			float fade_out = 1.0 - smoothstep(0.55, 1.0, t);
-			float ring_w = 1.2 + r * 0.10; // 越扩越宽
+			float ring_w = 0.7 + r * 0.045; // 细圈，越扩越宽
 			float ring = exp(-pow((d - r) / ring_w, 2.0)) * fade_in * fade_out;
+			// 主圈后面跟着一圈更淡更细的副圈，像真实水面的第二道波纹
+			float ring2 = exp(-pow((d - r * 0.72) / (ring_w * 1.15), 2.0)) * fade_in * fade_out * 0.35;
 			// 水滴本人：砸落瞬间中心一个亮点
-			float core = exp(-pow(d / 2.0, 2.0)) * (1.0 - smoothstep(0.0, 0.18, t));
-			float hue = fract(hue_seed + rx * 0.9 + fi * 0.37);
-			vec3 tint = mix(vec3(1.0, 0.98, 0.95), hue2rgb(hue), 0.65);
-			col += tint * (ring * 0.85 + core * 0.8);
+			float core = exp(-pow(d / 1.4, 2.0)) * (1.0 - smoothstep(0.0, 0.18, t));
+			vec3 tint = vec3(0.62, 0.80, 1.0); // 蓝白
+			col += tint * (ring * 0.9 + ring2 * 0.4 + core * 0.8);
 		}
 	}
 	return col;
