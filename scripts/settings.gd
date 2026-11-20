@@ -48,6 +48,12 @@ static var ui_base := "auto"
 # 手牌样式：3D 手牌把整排手牌放进一个 3D 视口（卡面有厚度/反光）。
 # 默认 2D —— 3D 是试验特性，随时能切回去。
 static var hand3d := false
+# 卡面镭射：2D 加色层（学 Balatro），不是 3D。值直接是 shader 的 strength。
+# 关 / 低 / 中 / 高
+const FOIL_MODES := {"off": 0.0, "low": 0.14, "mid": 0.26, "high": 0.44}
+const FOIL_NAMES := {"off": "关", "low": "低", "mid": "中", "high": "高"}
+const FOIL_ORDER := ["off", "low", "mid", "high"]
+static var foil := "mid"
 static var default_mode := GameData.MODE_NORMAL
 
 static var _loaded := false
@@ -92,6 +98,7 @@ static func load_from_disk() -> void:
 	ui_scale = _pick(str(cfg.get_value("video", "ui_scale", ui_scale)), UI_SCALES.keys(), ui_scale)
 	ui_base = _pick(str(cfg.get_value("video", "ui_base", ui_base)), BASE_SIZES.keys(), ui_base)
 	hand3d = bool(cfg.get_value("video", "hand3d", hand3d))
+	foil = _pick(str(cfg.get_value("video", "foil", foil)), FOIL_MODES.keys(), foil)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
 
@@ -110,8 +117,14 @@ static func save_to_disk() -> void:
 	cfg.set_value("video", "ui_scale", ui_scale)
 	cfg.set_value("video", "ui_base", ui_base)
 	cfg.set_value("video", "hand3d", hand3d)
+	cfg.set_value("video", "foil", foil)
 	cfg.set_value("run", "default_mode", default_mode)
 	cfg.save(PATH)
+
+
+# 卡面镭射强度（0 = 关）。CardView.make_card() 每次建卡时读一次。
+static func foil_amount() -> float:
+	return float(FOIL_MODES.get(foil, 0.40))
 
 
 static func reset_to_defaults() -> void:
@@ -125,6 +138,7 @@ static func reset_to_defaults() -> void:
 	ui_scale = "normal"
 	ui_base = "auto"
 	hand3d = false
+	foil = "mid"
 	default_mode = GameData.MODE_NORMAL
 	save_to_disk()
 

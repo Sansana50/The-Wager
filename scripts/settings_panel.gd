@@ -156,6 +156,12 @@ func _build() -> void:
 			Settings.fullscreen = v
 			Settings.save_to_disk()
 			Settings.apply_display())
+	# 卡面镭射：学 Balatro 的 2D 加色层。改完立刻对新建的卡生效（手牌下次刷新）
+	_segment("卡面镭射", "在卡面上叠一层缓慢扫过的全息色带（加色，不影响文字）。关掉最省，高最花。",
+		Settings.FOIL_ORDER, Settings.FOIL_NAMES, Settings.foil,
+		func(v: String) -> void:
+			Settings.foil = v
+			Settings.save_to_disk())
 	# 手牌样式：下一场战斗（或下次刷新手牌）就生效，不用重启
 	_segment("手牌样式", "3D 手牌把整排手牌放进一个 3D 视口：卡有厚度、会反光、悬停抬起。弱机或觉得花可以留 2D。",
 		["2d", "3d"], {"2d": "2D", "3d": "3D"},

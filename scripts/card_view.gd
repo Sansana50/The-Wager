@@ -86,6 +86,11 @@ func hide_tooltip() -> void:
 #
 #  名字/描述/词条三条给固定高度，所以一整排手牌的名字排在同一条线上。
 # ------------------------------------------------------------
+const FOIL_2D = preload("res://shaders/card_foil_2d.gdshader")
+const Settings = preload("res://scripts/settings.gd")
+# 卡面镭射强度（设置里的 关/低/中/高 会写这里：0 / 0.30 / 0.55 / 0.85）
+static var foil_amount := -1.0            # <0 = 跟随 Settings.foil（关/低/中/高）
+
 const CARD_W := 200                      # 基准宽度，其余尺寸都由它推出来
 const CARD_RATIO := 734.0 / 1024.0       # TCG 标准竖版比例
 const CARD_H := 279                      # = round(200 / 0.7168)
@@ -253,6 +258,26 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	art.offset_top = -2.0
 	art.offset_right = 2.0
 	art.offset_bottom = 2.0
+
+	# ---- 层 1.5：镭射（加色，压在卡图上、文字下）----
+	var amt := foil_amount if foil_amount >= 0.0 else Settings.foil_amount()
+	if amt > 0.001:
+		var foil := ColorRect.new()
+		foil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fm := ShaderMaterial.new()
+		fm.shader = FOIL_2D
+		fm.set_shader_parameter("card_size", Vector2(w, h))
+		fm.set_shader_parameter("corner", float(radius))
+		fm.set_shader_parameter("strength", amt)
+		# 每张卡把色相错开一点，一排卡不会闪成同一色
+		fm.set_shader_parameter("hue_seed", float(GameData.card_uid(card) % 97) / 97.0)
+		foil.material = fm
+		body.add_child(foil)
+		foil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		foil.offset_left = -2.0
+		foil.offset_top = -2.0
+		foil.offset_right = 2.0
+		foil.offset_bottom = 2.0
 
 	# ---- 层 2：文字 ----
 	var layer := MarginContainer.new()

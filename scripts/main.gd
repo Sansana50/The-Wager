@@ -147,6 +147,12 @@ var overlay_box: VBoxContainer
 func _ready() -> void:
 	Settings.ensure_loaded()
 	Profile.enable_persistence()
+	# 截图/调试：-- foil=off|low|mid|high 覆盖卡面镭射强度（settings.cfg 里也有这一项）
+	for _a in OS.get_cmdline_user_args():
+		if str(_a).begins_with("foil="):
+			var _lv := str(_a).substr(5)
+			if Settings.FOIL_MODES.has(_lv):
+				Settings.foil = _lv
 	# 试用开关：命令行带 foil 时，整局卡面都换成镭射（默认走烘贴图）
 	if "foil" in OS.get_cmdline_user_args():
 		CardView.use_foil = true
