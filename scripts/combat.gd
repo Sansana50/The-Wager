@@ -100,7 +100,18 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 
 	_apply_augments(augments)
 
-	message.emit("对手：%s（本金 %d）" % [dealer.display_name, dealer.bankroll])
+	# 对手的名字和本金现在就在顶部面板上大字写着，日志不再重复一遍（见 _build_ui）。
+	# 这里只报"这场是什么性质"，让日志从第一行就有信息量。
+	var opening := "开打：%s" % dealer.display_name
+	match str(opponent.get("rule", "")):
+		"corrode":
+			opening += "——它每回合会腐蚀你一张牌"
+		"mirror":
+			opening += "——它拿你这一局的牌组打你"
+		_:
+			if int(opponent.get("tier", 1)) >= 3:
+				opening += "——这场是硬仗"
+	message.emit(opening)
 	_begin_round()
 
 

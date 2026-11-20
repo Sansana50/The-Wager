@@ -401,6 +401,13 @@ func _build_ui() -> void:
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(top_spacer)
 
+	# 海克斯从「独立一行」降级成顶栏里的一个小标签 —— 它是静态信息，
+	# 不值得占一整行（原来那一行也是"没有重点"的来源之一）。
+	augment_label = Label.new()
+	augment_label.add_theme_font_size_override("font_size", 13)
+	augment_label.add_theme_color_override("font_color", Color(0.74, 0.64, 0.96))
+	top_row.add_child(augment_label)
+
 	loot_label = Label.new()
 	loot_label.add_theme_font_size_override("font_size", 20)
 	loot_label.add_theme_color_override("font_color", Color("#8FE3B0"))
@@ -415,11 +422,6 @@ func _build_ui() -> void:
 	gear.add_theme_font_size_override("font_size", 20)
 	gear.pressed.connect(_open_settings_overlay)
 	top_row.add_child(gear)
-
-	augment_label = Label.new()
-	augment_label.add_theme_font_size_override("font_size", 14)
-	augment_label.add_theme_color_override("font_color", Color(0.74, 0.64, 0.96))
-	root.add_child(augment_label)
 
 	# ---- 庄家区 ----
 	var dealer_panel := PanelContainer.new()
@@ -448,7 +450,7 @@ func _build_ui() -> void:
 	dealer_top.add_child(dealer_name_label)
 
 	dealer_bar = ProgressBar.new()
-	dealer_bar.custom_minimum_size = Vector2(0, 22)
+	dealer_bar.custom_minimum_size = Vector2(0, 24)
 	dealer_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dealer_bar.show_percentage = false
 	_style_bar(dealer_bar, C_DEALER)
@@ -528,25 +530,22 @@ func _build_ui() -> void:
 	info_row.add_child(bankroll_label)
 
 	bankroll_bar = ProgressBar.new()
-	bankroll_bar.custom_minimum_size = Vector2(160, 22)
+	bankroll_bar.custom_minimum_size = Vector2(260, 24)
+	# 血条撑满中间，把 筹码 / 保险 推到右边 —— 底栏左半边不再是「一坨数字挤在左边」
+	bankroll_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bankroll_bar.show_percentage = false
 	_style_bar(bankroll_bar, C_GOLD)
 	info_row.add_child(bankroll_bar)
 
 	chips_label = Label.new()
 	chips_label.add_theme_color_override("font_color", Color("#8FE0B0"))
-	chips_label.add_theme_font_size_override("font_size", 19)
+	chips_label.add_theme_font_size_override("font_size", 18)
 	info_row.add_child(chips_label)
 
 	insurance_label = Label.new()
 	insurance_label.add_theme_color_override("font_color", Color("#88B4E8"))
 	insurance_label.add_theme_font_size_override("font_size", 16)
 	info_row.add_child(insurance_label)
-
-	multiplier_label = Label.new()
-	multiplier_label.add_theme_color_override("font_color", C_GOLD)
-	multiplier_label.add_theme_font_size_override("font_size", 19)
-	info_row.add_child(multiplier_label)
 
 	# ---- 操作区 ----
 	var action_row := HBoxContainer.new()
@@ -576,9 +575,32 @@ func _build_ui() -> void:
 	action_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_row.add_child(action_spacer)
 
+	# ---- 焦点：倍率 ----
+	# 屏幕上只有一个大数字，就是这个。伤害不写在它旁边，而是写在「收手」按钮上
+	# —— 原来「倍率 ×N　兑现系数 0.x → 收手 N 伤害」挤在一行里，没有任何一个是重点。
+	var mult_box := VBoxContainer.new()
+	mult_box.add_theme_constant_override("separation", -4)
+	mult_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	action_row.add_child(mult_box)
+
+	var mult_caption := Label.new()
+	mult_caption.text = "倍率"
+	mult_caption.add_theme_font_size_override("font_size", 12)
+	mult_caption.add_theme_color_override("font_color", C_TEXT_DIM)
+	mult_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mult_box.add_child(mult_caption)
+
+	multiplier_label = Label.new()
+	multiplier_label.text = "×1.0"
+	multiplier_label.add_theme_color_override("font_color", C_GOLD)
+	multiplier_label.add_theme_font_size_override("font_size", 46)
+	multiplier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mult_box.add_child(multiplier_label)
+
 	end_turn_button = Button.new()
 	end_turn_button.text = "收手"
 	end_turn_button.custom_minimum_size = Vector2(190, 56)
+	end_turn_button.tooltip_text = "结束你的回合并把倍率结算成伤害。括号里是这一下会打出多少。"
 	end_turn_button.add_theme_font_size_override("font_size", 20)
 	end_turn_button.add_theme_stylebox_override("normal", _make_box(Color("#3A2F14"), C_GOLD_DIM, 10, 2))
 	end_turn_button.add_theme_stylebox_override("hover", _make_box(Color("#54431A"), C_GOLD, 10, 2))
@@ -1064,16 +1086,14 @@ func _refresh_bar() -> void:
 	_refresh_dealer_hp()
 	dealer_bankroll_label.text = "本金 %d/%d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
 
-	var di := "筹码 %d　倍率 ×%.1f　兑现系数 %.2f　预计收手 %d 伤害" % [
-		combat.dealer.chips, combat.dealer.multiplier,
-		combat.dealer_cash, combat.dealer_expected_cash(),
-	]
-	di += "　｜　赢下可获 +%d 金币（他的本金 %d%%）" % [
-		_loot_of_slot(fight_index),
-		int(round(GameData.loot_ratio(fight_index) * 100.0)),
+	# 庄家面板只留「他手上有多少筹码」和「下一手能打多少」。
+	# 原来这一行还塞了 兑现系数 / 倍率 / 赢下可获金币，全是重复信息：
+	# 兑现系数在玩家那行也有一份，金币每场结束都会写进日志。
+	var di := "筹码 %d　·　下一手约 %d 伤害" % [
+		combat.dealer.chips, combat.dealer_expected_cash(),
 	]
 	if combat.dealer.insurance > 0:
-		di += "　保险 %d" % combat.dealer.insurance
+		di += "　·　保险 %d" % combat.dealer.insurance
 	dealer_info_label.text = di
 
 	for child in dealer_hand_row.get_children():
@@ -1142,17 +1162,24 @@ func _refresh_player_hp() -> void:
 	_shown_player_max = maxhp
 
 
-# 把倍率换算成伤害写进标签。
-# 注意这里是从「传进来的倍率」现算伤害，而不是读 combat 的结果 ——
-# 这样滚动过程中三个数字始终是自洽的，不会出现「×2.1 却说收手 42 伤害」。
+# 焦点只有一个：这一回合攒起来的倍率。
+# 伤害不再写成「→ 收手 N 伤害」挤在倍率后面，而是挂到「收手」按钮上（括号里）。
 func _apply_mult_text(m: float) -> void:
 	if combat == null:
 		return
-	var f: float = combat.player_cash_factor()
-	# 深口袋会额外乘一个伤害乘区，这里必须一起算，否则界面显示和真实伤害对不上
-	var dmg := int(round(f * m * m * combat.player.damage_mult))
-	multiplier_label.text = "倍率 ×%.1f　兑现系数 %.2f → 收手 %d 伤害" % [m, f, dmg]
+	multiplier_label.text = "×%.1f" % m
 	multiplier_label.add_theme_color_override("font_color", juice.mult_color(m))
+	if end_turn_button != null:
+		end_turn_button.text = "收手（%d）" % _damage_at(m)
+
+
+# 这一下能打出多少伤害。传 -1 就用当前倍率。
+# 深口袋会额外乘一个伤害乘区，必须一起算，否则界面和真实伤害对不上。
+func _damage_at(m: float) -> int:
+	if combat == null:
+		return 0
+	var mm: float = combat.player.multiplier if m < 0.0 else m
+	return int(round(combat.player_cash_factor() * mm * mm * combat.player.damage_mult))
 
 
 func _kill_mult_roll() -> void:
@@ -1184,8 +1211,8 @@ func _refresh_multiplier_display() -> void:
 
 	# 倍率上涨：数字滚上去 + 飘一个 +X + 颜色变热，让玩家看见压力在涨
 	var from := _display_mult
-	# 从标签上方起飘，别压在「筹码」那一行上
-	var anchor := _bar_center(multiplier_label) - Vector2(0, 30)
+	# 从大号倍率上方起飘，别压在「倍率」那行小字上
+	var anchor := _bar_center(multiplier_label) - Vector2(0, 46)
 	juice.pop_text("+%.1f" % (m - from), anchor, juice.C_GAIN, 24, -30.0)
 	juice.kick(multiplier_label, 1.08)
 
@@ -1404,10 +1431,9 @@ func _show_preview(index: int) -> void:
 	var b: Dictionary = p["before"]
 	var a: Dictionary = p["after"]
 
-	multiplier_label.text = "倍率 ×%.1f → ×%.1f　收手 %d → %d 伤害" % [
-		b["multiplier"], a["multiplier"], p["damage_before"], p["damage_after"],
-	]
+	multiplier_label.text = "×%.1f → ×%.1f" % [b["multiplier"], a["multiplier"]]
 	_pulse(multiplier_label)
+	end_turn_button.text = "收手 %d → %d" % [p["damage_before"], p["damage_after"]]
 
 	if int(a["chips"]) != int(b["chips"]):
 		chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
@@ -1420,12 +1446,6 @@ func _show_preview(index: int) -> void:
 	if int(a["bankroll"]) != int(b["bankroll"]):
 		bankroll_label.text = "本金 %d → %d" % [b["bankroll"], a["bankroll"]]
 		_pulse(bankroll_label)
-
-	if not is_equal_approx(float(a["cash_bonus"]), float(b["cash_bonus"])):
-		bet_hint_label.text = "这一手：兑现系数 %.2f → %.2f" % [
-			combat.player_cash, combat.player_cash + float(a["cash_bonus"]),
-		]
-		_pulse(bet_hint_label)
 
 
 func _end_preview() -> void:
@@ -1499,7 +1519,7 @@ func _reset_preview_labels() -> void:
 # ------------------------------------------------------------
 func _make_bet_card(bet: int) -> Control:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(164, 58)
+	panel.custom_minimum_size = Vector2(150, 56)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.tooltip_text = "爆了：倍率归 1、-%d 本金、本回合结束" % Combat.BASE_BUST_HP_COST
 
@@ -1519,14 +1539,14 @@ func _make_bet_card(bet: int) -> Control:
 
 	var name_label := Label.new()
 	name_label.text = "押 %d" % bet
-	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_font_size_override("font_size", 15)
 	name_label.add_theme_color_override("font_color", C_TEXT)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(name_label)
 
 	var gain_label := Label.new()
-	gain_label.add_theme_font_size_override("font_size", 14)
-	gain_label.add_theme_color_override("font_color", C_GOLD)
+	gain_label.add_theme_font_size_override("font_size", 13)
+	gain_label.add_theme_color_override("font_color", C_GOLD_DIM)
 	gain_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(gain_label)
 
@@ -1536,12 +1556,12 @@ func _make_bet_card(bet: int) -> Control:
 	vb.add_child(bottom)
 
 	var rate_label := Label.new()
-	rate_label.add_theme_font_size_override("font_size", 19)
+	rate_label.add_theme_font_size_override("font_size", 18)
 	rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(rate_label)
 
 	var cum_label := Label.new()
-	cum_label.add_theme_font_size_override("font_size", 12)
+	cum_label.add_theme_font_size_override("font_size", 11)
 	cum_label.add_theme_color_override("font_color", C_TEXT_DIM)
 	cum_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(cum_label)

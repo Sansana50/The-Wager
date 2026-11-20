@@ -20,9 +20,10 @@ func check(cond: bool, msg: String) -> void:
 		fails += 1
 
 
-# main.gd 里 _apply_mult_text 用的就是这个式子，必须和 combat 的结果完全一致
+# main.gd 里 _damage_at 用的就是这个式子，必须和 combat 的结果完全一致
+# （深口袋这类海克斯靠 damage_mult 放大伤害，漏了它界面就会少报）
 func display_damage(combat: Combat, m: float) -> int:
-	return int(round(combat.player_cash_factor() * m * m))
+	return int(round(combat.player_cash_factor() * m * m * combat.player.damage_mult))
 
 
 func _init() -> void:
