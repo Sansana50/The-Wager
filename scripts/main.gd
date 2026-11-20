@@ -563,17 +563,8 @@ func _build_ui() -> void:
 	action_row.add_theme_constant_override("separation", 10)
 	bottom_vb.add_child(action_row)
 
-	var bet_title := Label.new()
-	bet_title.text = "押注"
-	bet_title.add_theme_font_size_override("font_size", 17)
-	action_row.add_child(bet_title)
-
-	var bet_sub := Label.new()
-	bet_sub.text = "成功率"
-	bet_sub.add_theme_font_size_override("font_size", 13)
-	bet_sub.add_theme_color_override("font_color", C_TEXT_DIM)
-	action_row.add_child(bet_sub)
-
+	# 「押注 / 成功率」两个说明标签已删：卡上就写着押几、成功率多少，
+	# 标签每回合都占一行宽，删掉后三张卡能往左挪、每张更宽
 	for i in range(1, GameData.MAX_BET + 1):
 		action_row.add_child(_make_bet_card(i))
 
@@ -1575,8 +1566,8 @@ func _make_bet_card(bet: int) -> Control:
 	panel.add_child(vb)
 
 	# 两行两块字：上面「押 N」+ 右侧倍率角标，下面一个大号成功率。
-	# 「连打 N 张 xx%」挪进 tooltip —— 它是这一手最危险的那个数字，
-	# 但不需要一直占着三张卡各一行（m07383 确认）。
+	# 「连打 N 张 xx%」原来挪进 hover 提示，后来用户要求连提示一起删（m07552）：
+	# 复合概率现在只存在于图鉴的「成功率」名词条里。
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 6)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1610,7 +1601,7 @@ func _make_bet_card(bet: int) -> Control:
 	rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_child(rate_label)
 
-	# 兼容：cum 现在不显示，只写在 tooltip 里
+	# cum 现在彻底不显示（复合风险数字已从界面移除），留着只为不打破 bet_cards 的结构
 	var cum_label := Label.new()
 	cum_label.visible = false
 	bottom.add_child(cum_label)
@@ -1622,7 +1613,7 @@ func _make_bet_card(bet: int) -> Control:
 	bet_cards.append({
 		"panel": panel, "style": style,
 		"gain": gain_label, "rate": rate_label, "cum": cum_label,
-		"tip": "", "hovered": false,
+		"hovered": false,
 	})
 	return panel
 
@@ -1632,10 +1623,6 @@ func _set_bet_hover(bet: int, on: bool) -> void:
 		return
 	bet_cards[bet - 1]["hovered"] = on
 	_refresh_bet_cards()
-	if on:
-		cards.show_tooltip(str(bet_cards[bet - 1]["tip"]))
-	else:
-		cards.hide_tooltip()
 
 
 func _on_bet_card_input(event: InputEvent, bet: int) -> void:
@@ -1685,16 +1672,14 @@ func _refresh_bet_cards() -> void:
 		info["gain"].text = "+%d" % gain
 		info["rate"].text = "%s%d%%" % [_rate_icon(rate), int(round(rate * 100.0))]
 		info["rate"].add_theme_color_override("font_color", _rate_color(rate))
-		# 「连打」= 把这一回合剩下的手牌都按这个押注打出去，全部成功的概率
-		var cum_text := ""
+		# 「连打」= 把这一回合剩下的手牌都按这个押注打出去，全部成功的概率。
+		# 界面上不再显示（连 hover 提示也删了，m07552），
+		# 只写进隐藏标签，留着给测试和以后的结算页用。
+		var cum_text := "只剩 1 张牌，没有复合风险"
 		if hand_n >= 2:
 			cum_text = "连打 %d 张，全中的概率 %d%%" % [
 				hand_n, int(round(pow(rate, float(hand_n)) * 100.0))]
-		info["tip"] = "押 %d：倍率 +%d，成功率 %d%%\n%s\n爆了：倍率归 1、-%d 本金、本回合结束" % [
-			bet, gain, int(round(rate * 100.0)),
-			cum_text if cum_text != "" else "只剩 1 张牌，没有复合风险",
-			Combat.BASE_BUST_HP_COST,
-		]
+		info["cum"].text = cum_text
 
 		var afford: bool = combat.player.chips >= bet or combat.player.next_free
 		var selected := bet == selected_bet
