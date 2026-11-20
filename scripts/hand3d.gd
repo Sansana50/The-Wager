@@ -246,14 +246,11 @@ func _side_wall_mesh() -> ArrayMesh:
 
 func _bake(data: Dictionary) -> ImageTexture:
 	var prev_square: bool = CardView.square_corners
-	var prev_foil: bool = CardView.use_foil
 	CardView.square_corners = true
-	CardView.use_foil = false
 
 	var view := CardView.new(null)
 	var ctrl := view.make_card(data, Callable(), Callable(), 1.0)
 	CardView.square_corners = prev_square
-	CardView.use_foil = prev_foil
 
 	var k := float(BAKE_PX) / CardView.CARD_W
 	var bv := SubViewport.new()

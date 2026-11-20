@@ -397,87 +397,39 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 
 ---
 
-## 镭射卡面原型（3D，未进游戏）
+## 卡面镭射（2D 加色层，正式方案）
 
-`holo_proto.tscn` 是一张独立的 3D 卡：有厚度、银色侧边、鼠标驱动的倾斜。
-卡面文字仍由 `CardView` 渲染后烘成纹理贴上去 —— 文字永远不进 shader。
+卡面上那层缓慢扫过的全息色带**不是 3D**，是照《小丑牌》的做法在卡图上、文字下
+多画一层 `blend_add` 的贴图：`shaders/card_foil_2d.gdshader`。
 
-```bash
-godot --path godot-m0 holo_proto.tscn                            # 鼠标扫过看反光
-godot --path godot-m0 holo_proto.tscn -- shotproto tilt=12 light=0.25,0.30
-```
+- 文字永远不被压花：镭射层插在 `CardView` 的"卡图"和"文字"之间，两层都是普通 2D 控件。
+- 不糊、不掉帧：没有 3D 视口、没有烘焙、没有 `ViewportTexture`；一屏十几张卡也只是多了十几个矩形。
+- 每张卡的色相由 `GameData.card_uid(card) % 97` 决定，一排卡片不会闪成同一个颜色。
+- 强度是设置项：**设置 → 画面 → 卡面镭射：关 / 低 / 中 / 高**，
+  对应 `Settings.FOIL_MODES` = 0 / 0.14 / 0.26 / 0.44（默认中），存进 `settings.cfg`。
+- 手牌、卡店、图鉴大卡、战利品三选一用的是同一个 `CardView`，所以镭射到处都是一致的
+  —— 图鉴那张大卡是静态的，不跟鼠标。
 
-- `shaders/card_foil_3d.gdshader` —— `spatial` 版箔面：双层交叉光栅 + 光谱 + 四芒星。
-  8 种效果各一个 uniform（`fx_smooth/brush/cylinder/cross/ice/glitter/water/cateye`），第 1 阶段只开 `fx_smooth`。
-- `shaders/card_side_3d.gdshader` —— 卡缘银色。
-- `scripts/holo_card3d.gd` —— SubViewport + 透视相机 + WorldEnvironment（3D 自己的 glow）。
-  `hdr_2d=false` 下这是唯一能出真 HDR 高光的路径；战斗界面不用改。
-- 战斗手牌照旧是 2D 的 `shaders/card_foil.gdshader`，`CardView.use_foil` 默认 `false`。
+命令行可以临时压过设置对比四档：`godot --path godot-m0 main.tscn -- foil=off|low|mid|high`。
 
-## 3D 牌桌（P2 试验，独立场景）
+## 3D 试验（已停用，代码保留但游戏里不走）
 
-`godot-m0/battle3d.tscn` + `scripts/battle3d.gd`：**根节点就是 Node3D**，
-桌面、庄家牌位、手牌全在一个 3D 场景里，HUD 用 `CanvasLayer` 叠在上面。
-这是 P2 的结构验证 —— 之前把 3D 塞进 2D 的手牌容器里怎么都出不了图，
-换成整屏 Node3D 之后一次就通了。
+> 这一整套是"想用 3D 卡表现镭射"的探索，结论是**不值得**：需求已经由上面的 2D 加色层满足，
+> 而 3D 路线要付相机、视口、命中判定、烘焙时序的代价。文件都还在（方便以后真要做 3D 时复用），
+> 但**没有任何入口会进入它们**，设置里也没有开关。
 
-- 跑法：`godot --path godot-m0 battle3d.tscn`；截图 `-- shot3d`。
-- 桌面：`PlaneMesh 30×30` + `Environment.fog`（`fog_density 0.05`）—— 靠雾把远处淡进背景，
-  否则桌面远边会变成一条硬地平线。
-- 卡：`BoxMesh`(厚 0.02) + 圆角正面 mesh（`_rounded_face_mesh()`，UV 与 `CardView` 对齐），
-  卡面由 `CardView` 烘成 `ImageTexture` 贴上去（`square_corners = true`），不保留任何常驻视口。
-- 手牌箔面参数与 P1 一致（无格纹、只柔光）；每帧把相机/光的位置推给 shader。
-- 已接 `Combat`：`setup(PLAYER_STARTING_DECK, PLAYER_START_BANKROLL, OPPONENTS[0])`，手牌/庄家牌由
-  `player.hand` / `dealer.hand` 生成，HUD 显示本金/筹码/倍率/庄家本金。
-- 交互：悬停抬起 + 邻牌让位（`_index_at()` 投影命中），点击 = `play_card(i, bet)` 后整场刷新；
-  收手按钮 = `end_player_turn()`。烘焙用 `_gen` 代号防止两次刷新交错。
-- 验证：`-- shot3d`（静止）、`-- shot3d hover=1`（悬停）、`-- shot3d play=1`（出一张牌）。
-- 押注 1/2/3 三档按钮（显示倍率涨幅与成功率，取自 `player.next_bust_chance`）；
-  骰子托盘：UI 先掷点数写进 `forced_bet_roll`，再用 `1-pow(1-p,2.6)` 缓出；
-  左侧战斗日志（接 `combat.message`，走 `Settings.log_allows`）。
-- 出牌动画：被出的那张先 `remove_child` 摘出手牌（不摘会被 `_refresh` 一起释放），
-  再飞向桌心、压平、缩小后消散。接触阴影是**挂在根节点**上的平面（卡绕 X 立着，
-  挂成子节点阴影会跟着立起来）。
-- 庄家牌位：正上方一块 2D 牌位（名字 + 本金条），3D 里的庄家牌推到 `z = -1.70`、
-  缩到 0.70、绕 X 压到 -40° —— 读起来是"桌子对面"，不是"第二排手牌"。
-- 桌面 60×60 + 雾（`fog_density 0.035`，雾色 = 背景色），远处自然淡进黑暗，
-  不会有硬地平线。
-- 还没做：出牌/收手的音效、P3 的九个界面。
+| 文件 | 是什么 | 状态 |
+|---|---|---|
+| `holo_proto.tscn` + `scripts/holo_card3d.gd` | 单张 3D 卡：厚度、银色卡缘、鼠标驱动倾斜 | 独立场景，未接入 |
+| `holo_card.tscn` | 同一张卡的场景化版本（节点有 owner，给"一屏多卡"用） | 独立场景，未接入 |
+| `battle3d.tscn` + `scripts/battle3d.gd` | 整屏 3D 牌桌：桌面/庄家/手牌/押注/骰子/日志全接了 `Combat` | 独立场景，未接入 |
+| `hand3d.tscn` + `scripts/hand3d.gd` | 一个 3D 视口装全部手牌 | 独立场景，未接入 |
+| `shaders/card_foil_3d.gdshader` | `spatial` 箔面：双层光栅 + 光谱 + 四芒星 + 8 种效果开关 | 仅上述场景引用 |
+| `shaders/card_side_3d.gdshader` / `card_back_3d.gdshader` | 卡缘 / 卡背 | 同上 |
 
-## 3D 手牌（P1 试验，未接进战斗）
+想再看一眼就单独跑它们（不影响游戏）：`godot --path godot-m0 battle3d.tscn`、
+`hand3d.tscn`、`holo_proto.tscn`。
 
-`godot-m0/hand3d.tscn` + `scripts/hand3d.gd`：**一个 3D 视口装全部手牌**，
-不是每张卡一个小视口。卡是场景里的节点，卡面仍旧用 `CardView` 烘成 `ImageTexture`。
-
-- 跑法：`godot --path godot-m0 hand3d.tscn`；截图 `-- shot3d`；指定悬停 `-- shot3d hover=2`。
-- 结构：`Hand3D`（Control）→ SubViewportContainer → SubViewport → `Node3D`（相机/灯光/环境/卡）。
-- 交互：`_index_at()` 把每张卡的世界坐标投影到屏幕做命中判定，悬停抬起 + 朝鼠标微转，
-  `card_clicked(index)` / `card_hover(index)` 信号接出去。
-- 手牌上的箔面**没有格纹**：`spacing1/spacing2 = 0.99`（频率趋近 0）、`grating2 = 0`、
-  `star_intensity 0.18`、`glitter_density 0`、`intensity 0.30` —— 手掌尺寸下只留柔光和边缘反光，
-  格纹留给图鉴大卡。
-- 悬停时邻牌让位：第一圈往外让 `SPREAD 0.09`、第二圈一半，被指的抬起 + 放大 1.06。
-- 间距自适应：按相机可见宽度算 `spacing = clamp((vis_w*0.86 - CARD_W)/(n-1), 0.14, 0.34)`，
-  七张牌也不会跑出视口。
-- 开关在**设置 → 画面 → 手牌样式（2D / 3D）**，存进 `settings.cfg`，下一场战斗生效；
-  命令行 `-- hand3d` 只是强制打开的快捷方式。3D 分支下
-  `_refresh_hand` 只把手牌交给 `Hand3D`，`_preview_hit` 返回 -1（改由 `card_hover` 信号驱动预览），
-  `_spawn_play_fx` 直接返回（没有 2D 卡可飞）。
-## 镭射卡面（3D，已进图鉴详情）
-
-图鉴点开一张卡时，左边那张大卡是**真 3D** 的：有厚度、有银色卡缘、鼠标扫过会倾斜，
-箔面跟着光源走。手牌与列表里的卡仍然是 2D 烘贴图（一屏十几张，没必要每张挂一个 3D 视口）。
-
-- 入口：`godot-m0/holo_card.tscn`（`scripts/holo_card3d.gd`）。**必须用场景实例化**，
-  `HoloCard3D.new()` 也能用，但同一时刻只能存在一个（见下）。
-- 单独看原型卡：双击 `看原型卡.bat`，或 `godot --path godot-m0 holo_proto.tscn`；
-  截图 `holo_proto.tscn -- shotproto [tilt=N] [light=x,y] [back]`。
-- 三张 shader：`card_foil_3d.gdshader`（箔面）、`card_side_3d.gdshader`（卡缘）、
-  `card_back_3d.gdshader`（卡背）。
-- 已知限制：同一父节点下**不能同时**放多个 3D 卡。`ViewportTexture` 按节点路径解析，
-  两个实例会指到同一个 `SubViewport`（表现：三张卡显示成同一张）。
-  所以战利品三选一仍是 2D（`overlays.gd` 的 `loot_3d = false`）。
-- 相机 z = 2.2：fov 26° 时这个距离正好让卡高 1.0 填满视口，改 fov 记得同步改它。
 
 ## 数值现状（贪心 AI，每张押 3，25 次）
 

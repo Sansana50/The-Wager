@@ -5,8 +5,6 @@ const Combat = preload("res://scripts/combat.gd")
 const Gambler = preload("res://scripts/gambler.gd")
 const Profile = preload("res://scripts/profile.gd")
 const CardView = preload("res://scripts/card_view.gd")
-const Hand3D = preload("res://scripts/hand3d.gd")
-const CardFoilDriver = preload("res://scripts/card_foil_driver.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Overlays = preload("res://scripts/overlays.gd")
 const Juice = preload("res://scripts/juice.gd")
@@ -125,7 +123,6 @@ var dealer_info_label: Label
 var dealer_hand_row: HBoxContainer
 var log_box: RichTextLabel
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
-var hand3d: Control = null   # 3D 手牌试验（-- hand3d）；null 时走 2D
 var bankroll_label: Label
 var bankroll_bar: ProgressBar
 var chips_label: Label
@@ -153,10 +150,6 @@ func _ready() -> void:
 			var _lv := str(_a).substr(5)
 			if Settings.FOIL_MODES.has(_lv):
 				Settings.foil = _lv
-	# 试用开关：命令行带 foil 时，整局卡面都换成镭射（默认走烘贴图）
-	if "foil" in OS.get_cmdline_user_args():
-		CardView.use_foil = true
-		_add_glow()
 	# 窗口大小变了要重新套界面缩放（全屏 / 拖窗口 / 换显示器都走这里）
 	if not get_tree().root.size_changed.is_connected(Settings.apply_scale):
 		get_tree().root.size_changed.connect(Settings.apply_scale)
@@ -180,10 +173,6 @@ func _capture_and_quit() -> void:
 	# 截图统一把鼠标挪到左上角，保证每次抓到的都是「静止状态」。
 	Input.warp_mouse(Vector2(2, 2))
 	var args := OS.get_cmdline_user_args()
-	if "foil" in args:
-		# 镭射截图要看得见光带：等布局出来，把鼠标压到中间那张牌上
-		await get_tree().process_frame
-		_warp_mouse_to_middle_card()
 	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
 	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。
 	if not ("shot" in args or "shotmode" in args):
@@ -324,13 +313,6 @@ func _capture_and_quit() -> void:
 		_on_end_turn_pressed()
 		_shot_delay = 0.80
 	await get_tree().create_timer(_shot_delay).timeout
-	if "foil" in args:
-		# 这时候手牌才建好；镭射截图要把「光」钉在中间那张牌上，否则抓到的是平面
-		_warp_mouse_to_middle_card()
-		# get_viewport().get_texture() 拿到的是上一帧的画面：
-		# 不等到本帧画完，抓到的还是光没打上去的那一帧。
-		await RenderingServer.frame_post_draw
-		await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("user://shot.png")
 	print("SHOT_SAVED:", ProjectSettings.globalize_path("user://shot.png"))
@@ -384,41 +366,6 @@ func _make_die(parent: Control) -> Label:
 
 func _style_bar(bar: ProgressBar, fill_color: Color) -> void:
 	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill_color, Color(0, 0, 0, 0), 8, 0))
-
-
-# 截图用：把「光源」钉在中间那张手牌的中心（warp_mouse 在自动化跑里不可靠，
-# 窗口没焦点时根本不生效），整排卡就会像真有一盏灯在旁边那样依次反光。
-func _warp_mouse_to_middle_card() -> void:
-	if hand_slots.size() == 0:
-		return
-	var i := hand_slots.size() / 2
-	var slot: Control = hand_slots[i]["slot"] as Control
-	var c := slot.get_global_rect().get_center()
-	Input.warp_mouse(c)
-	CardFoilDriver.force_light = c
-
-
-# ------------------------------------------------------------
-#  试用：卡面镭射的柔光（只在 -- foil 时挂上，默认游戏里没有）
-#
-#  阈值 0.93 是为了「只让卡面高光过线」：真开 hdr_2d 会把整个 2D 画面压暗
-#  （实测深色背景的绿色通道 12 → 0.8），那条路走过一次，不能再用。
-# ------------------------------------------------------------
-func _add_glow() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
-	env.glow_intensity = 0.95
-	env.glow_strength = 1.0
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 0.93
-	env.glow_hdr_scale = 1.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	for lv in [2, 3, 4, 5]:
-		env.set_glow_level(lv, 0.8)
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
 
 
 # ------------------------------------------------------------
@@ -555,9 +502,6 @@ func _build_ui() -> void:
 	# ---- 3D 牌桌 / 手牌 ----
 	# 铺满整个战斗界面、垫在所有 HUD 底下：桌面 + 手牌都在 3D 里，
 	# 2D 的顶栏/对手面板/底栏照常盖在上面。
-	if "hand3d" in OS.get_cmdline_user_args():
-		Settings.hand3d = true
-	_sync_hand_mode()
 
 	# ---- 底部区 ----
 	var bottom := PanelContainer.new()
@@ -1258,38 +1202,14 @@ func _refresh_multiplier_display() -> void:
 	)
 
 
-# 手牌样式跟随设置：2D -> 拆掉 3D 节点；3D -> 建一个（整排共用一个视口）。
-func _sync_hand_mode() -> void:
-	if hand_row == null:
-		return
-	if Settings.hand3d and hand3d == null:
-		hand3d = Hand3D.new()
-		# 3D 视口先放在手牌区里（整屏牌桌那一版还没跑通，见 README 的待办）
-		hand3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		hand3d.mouse_filter = Control.MOUSE_FILTER_STOP
-		hand_row.add_child(hand3d)
-		hand3d.card_clicked.connect(_play_card_at)
-		hand3d.card_hover.connect(_on_hand3d_hover)
-	elif not Settings.hand3d and hand3d != null:
-		hand3d.queue_free()
-		hand3d = null
-
-
 func _refresh_hand() -> void:
 	_preview_index = -1
 	_preview_blocked = -1
-	_sync_hand_mode()
 	_cancel_hand_lift()
 	hand_slots.clear()
 	for child in hand_row.get_children():
-		if child == hand3d:
-			continue
 		hand_row.remove_child(child)
 		child.queue_free()
-	if hand3d != null:
-		hand3d.set_cards(combat.player.hand)
-		return
-
 	var can_act: bool = combat.player_turn_active and not combat.finished and not input_locked
 	for i in combat.player.hand.size():
 		var card: Dictionary = combat.player.hand[i]
@@ -1468,12 +1388,6 @@ func _apply_hand_tilt(index: int, mouse: Vector2) -> void:
 #  会把下一张卡刚亮起来的预览清掉，表现为「悬停某张牌完全没反应」。
 #  轮询只有一个数据源：鼠标现在在哪张卡上，就显示哪张。
 # ------------------------------------------------------------
-func _on_hand3d_hover(index: int) -> void:
-	if combat == null or index < 0 or index >= combat.player.hand.size():
-		return
-	_show_preview(index)
-
-
 func _show_preview(index: int) -> void:
 	if combat == null:
 		return
@@ -1725,8 +1639,6 @@ func _refresh_bet_cards() -> void:
 
 # 命中检测 + 状态切换。抽出来是为了能脱离鼠标事件直接测。
 func _preview_hit(mouse: Vector2) -> int:
-	if hand3d != null:
-		return -1
 	if hand_row == null:
 		return -1
 	# 已经抬起的那张优先：它放大后盖住了右边的邻居，如果不优先，
@@ -1929,8 +1841,6 @@ func _play_bust_fx() -> void:
 
 # 卡片从手牌位置飞向牌桌
 func _spawn_play_fx(index: int) -> void:
-	if hand3d != null:
-		return
 	if juice == null or hand_row == null or combat == null:
 		return
 	if index < 0 or index >= hand_row.get_child_count():

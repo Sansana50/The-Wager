@@ -162,14 +162,6 @@ func _build() -> void:
 		func(v: String) -> void:
 			Settings.foil = v
 			Settings.save_to_disk())
-	# 手牌样式：下一场战斗（或下次刷新手牌）就生效，不用重启
-	_segment("手牌样式", "3D 手牌把整排手牌放进一个 3D 视口：卡有厚度、会反光、悬停抬起。弱机或觉得花可以留 2D。",
-		["2d", "3d"], {"2d": "2D", "3d": "3D"},
-		"3d" if Settings.hand3d else "2d",
-		func(v: String) -> void:
-			Settings.hand3d = v == "3d"
-			Settings.save_to_disk())
-
 	_section("开局")
 	_segment("默认难度", "开局选桌时默认高亮这一档；你每次选完也会自动记住。",
 		GameData.MODE_ORDER, _mode_names(), Settings.default_mode,

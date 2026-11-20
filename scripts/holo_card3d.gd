@@ -121,11 +121,8 @@ func set_card(new_card: Dictionary, tex_w: int = BAKE_PX) -> void:
 		_card_view = null
 
 	var view := CardView.new(null)
-	var was_foil: bool = CardView.use_foil
-	CardView.use_foil = false
 	CardView.square_corners = true   # 圆角交给 3D 几何体，贴图不要自带圆角        # 3D 卡面只要"印刷稿"，2D 箔面叠上去会脏
 	_card_view = view.make_card(card, Callable(), Callable(), 1.0)
-	CardView.use_foil = was_foil
 	CardView.square_corners = false
 
 	var k := float(tex_w) / SRC.x
