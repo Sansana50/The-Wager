@@ -29,6 +29,9 @@ func setup(host: Control) -> void:
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.add_child(layer)
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 手牌 slot 的 z 是 0..n（抬起来是 100）。飘字如果在 z=0，
+	# 会被 z=1、2 的邻牌盖住 —— 所以压在手牌上面，但留在骰子托盘（200）之下。
+	layer.z_index = 150
 
 
 ## 重复性演出统一吃「演出速度」设置：快 = 0.62x，慢 = 1.45x。
@@ -185,6 +188,22 @@ func kick(c: Control, amount := 1.09, dur := 0.16) -> void:
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 
+## 「顶」一下：先弹大、再回弹到 1.0。比 kick() 幅度更大、带回弹，
+## 专门用来标记「这个数刚刚变了」—— 主要给那个大号倍率用。
+## 只改 scale，不改字号：Label 一改字号整个 HBox/VBox 就要重排，会抖。
+func punch(c: Control, amount := 1.16, dur := 0.34) -> void:
+	if c == null or not is_instance_valid(c):
+		return
+	# 文本刚改过，尺寸可能变了，pivot 每次都要重取，否则会绕左上角放大
+	if c.size.x > 1.0:
+		c.pivot_offset = c.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(c, "scale", Vector2(amount, amount), _t(dur) * 0.28) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "scale", Vector2.ONE, _t(dur) * 0.72) \
+		.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
 # ------------------------------------------------------------
 #  ⑤ 收手结算：这个游戏的核心公式，唯一值得慢下来的地方
 #     把「倍率 ×4.5」演成「42 伤害」砸到庄家身上
@@ -225,7 +244,9 @@ func cash_out(mult: float, dmg: int, center_global: Vector2, target_global: Vect
 	)
 	tw.tween_property(label, "scale", Vector2.ONE, 0.12) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.04)
+	# 顿帧：数字定住 3 帧不动，眼睛才来得及读这个数。这就是「打击感」的来源，
+	# 不是更响的音效、也不是更大的抖动。
+	tw.tween_interval(0.06)
 	# 砸向庄家
 	var to := _local(target_global) - label.size * 0.5
 	tw.tween_property(label, "position", to, 0.24) \

@@ -162,7 +162,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args:
 		_capture_and_quit()
 
 
@@ -301,6 +301,13 @@ func _capture_and_quit() -> void:
 		await get_tree().create_timer(0.5).timeout
 		_on_end_turn_pressed()
 		_shot_delay = 0.30
+	elif "shotwindup" in args:
+		# 庄家回合前摇：收手演出刚结束、血还没掉的那 0.35 秒
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		_on_end_turn_pressed()
+		_shot_delay = 0.95
 	elif "shotdmg" in args:
 		# 伤害落地：飘字 + 血条追赶
 		if starter_choices.size() > 0:
@@ -1211,8 +1218,8 @@ func _refresh_multiplier_display() -> void:
 
 	# 倍率上涨：数字滚上去 + 飘一个 +X + 颜色变热，让玩家看见压力在涨
 	var from := _display_mult
-	# 从大号倍率上方起飘，别压在「倍率」那行小字上
-	var anchor := _bar_center(multiplier_label) - Vector2(0, 46)
+	# 从大号倍率左侧起飘：正上方是本金条，会糊在血条上
+	var anchor := _bar_center(multiplier_label) + Vector2(-64, -6)
 	juice.pop_text("+%.1f" % (m - from), anchor, juice.C_GAIN, 24, -30.0)
 	juice.kick(multiplier_label, 1.08)
 
@@ -1226,6 +1233,8 @@ func _refresh_multiplier_display() -> void:
 		_display_mult = m
 		_apply_mult_text(m)
 		_mult_roll = null
+		# 数字落到终点的那一下「顶」一下 —— 匀速滚动看不出「涨了」，回弹才看得出
+		juice.punch(multiplier_label, 1.16)
 	)
 
 
@@ -1814,6 +1823,10 @@ func _dice_check(bet: int = 1) -> void:
 	_dice_paint(value, target)
 	juice.kick(dice_tens, 1.18)
 	juice.kick(dice_units, 1.18)
+	# 「落桌」的那一下：只抖 2 像素。出牌是每局几十次的动作，
+	# 抖大了会晕；2px + 骰子踢一下，就够让手觉得「打出去了」。
+	if not busted:
+		_shake(2.0)
 	dice_result.text = "掷出 %d ／ 需要 ≤ %d　%s" % [value, target, "爆 了" if busted else "成 功"]
 	dice_result.add_theme_color_override("font_color", C_BAD if busted else C_OK)
 	await get_tree().create_timer(Settings.t(DICE_HOLD)).timeout
@@ -1891,9 +1904,32 @@ func _on_end_turn_pressed() -> void:
 	input_locked = true
 	_refresh_ui()
 	await _cash_out_fx()
+	if combat == null or combat.finished or not combat.player_turn_active:
+		input_locked = false
+		return
+	# 庄家回合前摇：先报「他这一手大概出多少」，停一下，血才掉。
+	# 没有这一拍的话，收手演出刚结束、自己的本金就已经被打掉了 —— 玩家不知道是谁打的。
+	await _dealer_windup()
 	input_locked = false
 	if combat != null and not combat.finished and combat.player_turn_active:
 		combat.end_player_turn()
+
+
+# 庄家要出多少，先写在玩家血条上面，停一下再真的掉血。
+# 文案放在操作行里（不是飘字层）：飘字会被手牌盖住，而且这个位置眼睛本来就在看。
+func _dealer_windup() -> void:
+	if combat == null:
+		return
+	var incoming: int = combat.dealer_expected_cash()
+	if incoming <= 0:
+		return
+	bet_hint_label.text = "庄家要出 %d" % incoming
+	bet_hint_label.add_theme_color_override("font_color", Color(0.92, 0.48, 0.42))
+	_pulse(bet_hint_label)
+	_pulse(bankroll_label)
+	await get_tree().create_timer(Settings.t(0.35)).timeout
+	_cancel_pulse()
+	bet_hint_label.text = ""
 
 
 # 把这回合攒的倍率演成一次打击
