@@ -19,6 +19,7 @@ const SCENES := [
 	"res://fuse.tscn",
 	"res://pawn.tscn",
 	"res://settings.tscn",
+	"res://card_editor.tscn",
 ]
 
 var fails := 0

@@ -175,15 +175,94 @@ static func card_def(card) -> Dictionary:
 	return CARDS.get(card_id(card), {})
 
 
+# ============================================================
+#  卡牌编辑器覆盖层（user://card_overrides.cfg）
+#
+#  玩家可以用「卡牌编辑器」（card_editor.tscn）改卡名和三级卡面
+#  描述，改动存在 user://card_overrides.cfg 里；card_name() /
+#  card_desc() 优先读它，删掉文件或点「全部还原」即恢复原版数据。
+#  覆盖只改显示文本，不碰任何数值（伤害/倍率/价格都不变）。
+# ============================================================
+const CARD_OVERRIDE_PATH := "user://card_overrides.cfg"
+
+static var _overrides: Dictionary = {}
+static var _overrides_loaded := false
+
+
+static func load_overrides() -> void:
+	if _overrides_loaded:
+		return
+	_overrides_loaded = true
+	var cfg := ConfigFile.new()
+	if cfg.load(CARD_OVERRIDE_PATH) != OK:
+		return
+	for id in cfg.get_sections():
+		var d := {}
+		if cfg.has_section_key(id, "name"):
+			d["name"] = str(cfg.get_value(id, "name"))
+		for i in 3:
+			var key := "desc%d" % i
+			if cfg.has_section_key(id, key):
+				d[key] = str(cfg.get_value(id, key))
+		if not d.is_empty():
+			_overrides[id] = d
+
+
+static func override_get(id: String) -> Dictionary:
+	load_overrides()
+	return _overrides.get(id, {})
+
+
+# 只改内存，不写盘；编辑器点「保存」时才会 override_save()。
+static func override_set(id: String, new_name: String, desc0: String, desc1: String, desc2: String) -> void:
+	load_overrides()
+	_overrides[id] = {"name": new_name, "desc0": desc0, "desc1": desc1, "desc2": desc2}
+
+
+static func override_clear(id: String) -> void:
+	load_overrides()
+	_overrides.erase(id)
+
+
+static func override_clear_all() -> void:
+	load_overrides()
+	_overrides.clear()
+
+
+static func override_save() -> void:
+	var cfg := ConfigFile.new()
+	for id in _overrides.keys():
+		var d: Dictionary = _overrides[id]
+		for key in d.keys():
+			cfg.set_value(str(id), str(key), str(d[key]))
+	cfg.save(CARD_OVERRIDE_PATH)
+
+
+static func _override_text(id: String, key: String) -> String:
+	var ov := override_get(id)
+	if ov.has(key):
+		var text := str(ov[key]).strip_edges()
+		if text != "":
+			return text
+	return ""
+
+
 static func card_name(card) -> String:
+	var over := _override_text(card_id(card), "name")
+	if over != "":
+		return over
 	return str(card_def(card).get("name", "?"))
 
 
 static func card_desc(card) -> String:
 	var id := card_id(card)
+	var lv := card_lv(card)
+	var over := _override_text(id, "desc%d" % (lv - 1))
+	if over != "":
+		return over
 	if CARD_DESC.has(id):
 		var arr: Array = CARD_DESC[id]
-		return str(arr[clampi(card_lv(card), 1, arr.size()) - 1])
+		return str(arr[clampi(lv, 1, arr.size()) - 1])
 	return str(card_def(card).get("desc", ""))
 
 

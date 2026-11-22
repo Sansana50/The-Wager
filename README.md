@@ -328,7 +328,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十一个测试
+## 二十二个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -346,12 +346,13 @@ godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数�
 godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里
 godot --headless --path . --script res://tests/test_modes.gd        # 三档：入场费/强度/收益递增，只有新手不丢牌组
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
-godot --headless --path . --script res://tests/test_scenes.gd       # 8 个场景全部实例化一遍（防「灰屏启动」）
+godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场景全部实例化一遍（防「灰屏启动」）
 godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
 godot --headless --path . --script res://tests/test_save.gd         # 无痕存档：写盘 → 清内存 → 读回
 godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
 godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 海克斯 全打一遍
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
+godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层：改卡名/描述生效、清除恢复、编辑器能实例化
 ```
 
 ---
@@ -427,6 +428,19 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 
 > 样式开关必须包在 `if (style == n)` 里：关掉的分支如果照样参与计算，
 > `sqrt`/除法会算出 NaN，而 `NaN * 0` 仍是 NaN —— 上一轮就是整张卡变黑。
+
+## 卡牌编辑器（改卡名 / 卡面描述）
+
+双击 **`卡牌编辑器.bat`**（等价于 `godot --path godot-m0 card_editor.tscn`）。
+
+- 可以改：**卡名** + **三级卡面描述**（Lv1/Lv2/Lv3，卡面效果栏）。
+- 左边选卡，中间编辑，右边是所选等级的卡面实时预览 + 原版对照；点「保存全部修改」才写盘。
+- 改动存在 `user://card_overrides.cfg`（`card_id → {name, desc0, desc1, desc2}`），
+  游戏里的 `card_name()` / `card_desc()` 优先读它，所以卡面、图鉴、卡店、战斗日志、
+  悬停提示**全部自动生效**；图鉴还会照常给数字和术语上色。
+- **只改显示文本，不碰任何数值**（伤害 / 倍率 / 价格 / 爆率都不动）；空字段回退原版数据。
+- 想恢复原版：编辑器里点「全部还原」，或直接删掉 `user://card_overrides.cfg`。
+- 说明书 PDF（`docs/`）从原始数据生成，不受覆盖影响，保持"官方版"。
 
 ## 3D 试验（已停用，代码保留但游戏里不走）
 
