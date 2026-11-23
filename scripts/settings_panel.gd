@@ -162,6 +162,16 @@ func _build() -> void:
 		func(v: String) -> void:
 			Settings.foil = v
 			Settings.save_to_disk())
+	_section("声音")
+	_toggle("音效", "掷骰、出牌、收手、爆牌、抽牌这些短音效。全部是代码合成的，不是素材文件。",
+		Settings.sfx,
+		func(v: bool) -> void:
+			Settings.sfx = v
+			Settings.save_to_disk())
+	_slider_pct("音量", "所有音效统一音量，改完立刻生效。", 0.0, 1.0, 0.05, Settings.sfx_volume,
+		func(v: float) -> void:
+			Settings.sfx_volume = v
+			Settings.save_to_disk())
 	_section("开局")
 	_segment("默认难度", "开局选桌时默认高亮这一档；你每次选完也会自动记住。",
 		GameData.MODE_ORDER, _mode_names(), Settings.default_mode,
@@ -289,6 +299,30 @@ func _slider(title: String, desc: String, lo: float, hi: float, step: float,
 		val.add_theme_color_override("font_color", UiTheme.C_GOLD)
 		s.value_changed.connect(func(v: float) -> void:
 			val.text = "%.2f 秒" % v
+			on_change.call(v))
+		box.add_child(s)
+		box.add_child(val)
+		return box)
+
+
+func _slider_pct(title: String, desc: String, lo: float, hi: float, step: float,
+		value: float, on_change: Callable) -> void:
+	_row(title, desc, func() -> Control:
+		var box := HBoxContainer.new()
+		box.add_theme_constant_override("separation", 10)
+		var s := HSlider.new()
+		s.min_value = lo
+		s.max_value = hi
+		s.step = step
+		s.value = value
+		s.custom_minimum_size = Vector2(240, 32)
+		var val := Label.new()
+		val.text = "%d%%" % int(round(value * 100.0))
+		val.custom_minimum_size = Vector2(60, 0)
+		val.add_theme_font_size_override("font_size", 15)
+		val.add_theme_color_override("font_color", UiTheme.C_GOLD)
+		s.value_changed.connect(func(v: float) -> void:
+			val.text = "%d%%" % int(round(v * 100.0))
 			on_change.call(v))
 		box.add_child(s)
 		box.add_child(val)

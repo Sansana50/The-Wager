@@ -185,6 +185,9 @@ static func card_def(card) -> Dictionary:
 # ============================================================
 const CARD_OVERRIDE_PATH := "user://card_overrides.cfg"
 
+# 测试可以用临时路径替换（与 Settings.PATH 同一套隔离思路）；
+# 换路径时顺便把已加载的缓存作废。
+static var override_path := CARD_OVERRIDE_PATH
 static var _overrides: Dictionary = {}
 static var _overrides_loaded := false
 
@@ -194,7 +197,7 @@ static func load_overrides() -> void:
 		return
 	_overrides_loaded = true
 	var cfg := ConfigFile.new()
-	if cfg.load(CARD_OVERRIDE_PATH) != OK:
+	if cfg.load(override_path) != OK:
 		return
 	for id in cfg.get_sections():
 		var d := {}
@@ -235,7 +238,7 @@ static func override_save() -> void:
 		var d: Dictionary = _overrides[id]
 		for key in d.keys():
 			cfg.set_value(str(id), str(key), str(d[key]))
-	cfg.save(CARD_OVERRIDE_PATH)
+	cfg.save(override_path)
 
 
 static func _override_text(id: String, key: String) -> String:

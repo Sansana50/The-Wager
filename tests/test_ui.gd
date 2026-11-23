@@ -298,8 +298,8 @@ func _test_settings_panel() -> void:
 	print("== 设置面板里的控件数量对得上 ==")
 	var sliders := _count_type(overlay_panel, "HSlider")
 	var toggles := _count_type(overlay_panel, "CheckButton")
-	check(sliders == 1, "1 个滑块（爆牌暂停），实际 %d" % sliders)
-	check(toggles == 3, "3 个开关（悬停预览 / 成功率图标 / 全屏），实际 %d" % toggles)
+	check(sliders == 2, "2 个滑块（爆牌暂停 / 音量），实际 %d" % sliders)
+	check(toggles == 4, "4 个开关（悬停预览 / 成功率图标 / 全屏 / 音效），实际 %d" % toggles)
 	# 「设计基准」是自动的，不该再出现在面板上（玩家没法选错，也少一个概念）
 	check(_count_button(overlay_panel, "1280×720") == 0, "面板上没有手动设计基准选项")
 	overlay_panel.queue_free()

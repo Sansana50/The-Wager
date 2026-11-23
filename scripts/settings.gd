@@ -51,6 +51,8 @@ const FOIL_MODES := {"off": 0.0, "low": 0.14, "mid": 0.26, "high": 0.44}
 const FOIL_NAMES := {"off": "关", "low": "低", "mid": "中", "high": "高"}
 const FOIL_ORDER := ["off", "low", "mid", "high"]
 static var foil := "mid"
+static var sfx := true
+static var sfx_volume := 0.7
 static var default_mode := GameData.MODE_NORMAL
 
 static var _loaded := false
@@ -95,6 +97,8 @@ static func load_from_disk() -> void:
 	ui_scale = _pick(str(cfg.get_value("video", "ui_scale", ui_scale)), UI_SCALES.keys(), ui_scale)
 	ui_base = _pick(str(cfg.get_value("video", "ui_base", ui_base)), BASE_SIZES.keys(), ui_base)
 	foil = _pick(str(cfg.get_value("video", "foil", foil)), FOIL_MODES.keys(), foil)
+	sfx = bool(cfg.get_value("audio", "sfx", sfx))
+	sfx_volume = clampf(float(cfg.get_value("audio", "volume", sfx_volume)), 0.0, 1.0)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
 
@@ -113,6 +117,8 @@ static func save_to_disk() -> void:
 	cfg.set_value("video", "ui_scale", ui_scale)
 	cfg.set_value("video", "ui_base", ui_base)
 	cfg.set_value("video", "foil", foil)
+	cfg.set_value("audio", "sfx", sfx)
+	cfg.set_value("audio", "volume", sfx_volume)
 	cfg.set_value("run", "default_mode", default_mode)
 	cfg.save(PATH)
 
@@ -133,6 +139,8 @@ static func reset_to_defaults() -> void:
 	ui_scale = "normal"
 	ui_base = "auto"
 	foil = "mid"
+	sfx = true
+	sfx_volume = 0.7
 	default_mode = GameData.MODE_NORMAL
 	save_to_disk()
 

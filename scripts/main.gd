@@ -11,6 +11,7 @@ const Juice = preload("res://scripts/juice.gd")
 const Settings = preload("res://scripts/settings.gd")
 const SettingsPanel = preload("res://scripts/settings_panel.gd")
 const TableFelt = preload("res://scripts/table_felt.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -614,6 +615,9 @@ func _build_ui() -> void:
 
 	# ---- 特效层（在手牌之上、遮罩层之下）----
 	juice.setup(self)
+
+	# ---- 音效（代码合成，播放池挂在本场景根上）----
+	Sfx.setup(self)
 
 	# ---- 骰子判定层（每次押注都掷一次，两个十位骰）----
 	var dice_layer := CenterContainer.new()
@@ -1297,6 +1301,9 @@ func _refresh_hand() -> void:
 
 	# 手牌张数变了才做落位淡入：否则每次刷新整排手牌都在闪
 	if combat.player.hand.size() != _shown_hand_size:
+		# 变多 = 新回合抽牌；变少 = 刚打出去一张（出牌音在 _play_card_at 里放过了）
+		if combat.player.hand.size() > _shown_hand_size:
+			Sfx.play("draw")
 		_shown_hand_size = combat.player.hand.size()
 		var slots := []
 		for s in hand_slots:
@@ -1779,6 +1786,7 @@ func _play_card_at(index: int) -> void:
 	# 出牌：先把这张卡「抄」出来飞出去，再让战斗结算。
 	# 反过来的话手牌已经被重建了，那张卡早就不在了，飞不出来。
 	_spawn_play_fx(index)
+	Sfx.play("card")
 	# 骰子判定：先掷出这一手的值，战斗用它来判 —— 所以屏幕上的点数和结果一定一致。
 	# 判定概率含卡牌修正（例如「加倍」会额外降成功率），所以骰子读的是 combat 的实算值。
 	combat.forced_bet_roll = randf()
@@ -1824,6 +1832,7 @@ func _dice_check(bet: int = 1) -> void:
 
 	dice_tray.visible = true
 	dice_tray.modulate = Color(1, 1, 1, 0)
+	Sfx.play("dice")
 	var fade := create_tween()
 	fade.tween_property(dice_tray, "modulate:a", 1.0, Settings.t(DICE_FADE_IN))
 
@@ -1897,6 +1906,7 @@ func _input(event: InputEvent) -> void:
 
 # 爆牌反馈：让玩家看见发生了什么
 func _play_bust_fx() -> void:
+	Sfx.play("bust")
 	_flash(Color("#C0392B"))
 	_shake()
 	_big_text("爆 了")
@@ -1946,6 +1956,8 @@ func _on_end_turn_pressed() -> void:
 	input_locked = false
 	if combat != null and not combat.finished and combat.player_turn_active:
 		combat.end_player_turn()
+		# 庄家这手已经打出来了（血条在结算后更新），补一声落桌
+		Sfx.play("card")
 
 
 # 庄家要出多少，先写在玩家血条上面，停一下再真的掉血。
@@ -1969,6 +1981,7 @@ func _dealer_windup() -> void:
 func _cash_out_fx() -> void:
 	if combat == null or juice == null:
 		return
+	Sfx.play("cash")
 	var mult: float = combat.player.multiplier
 	var dmg: int = combat.player_expected_cash()
 	# 抬到牌桌位置：正中会压在手牌上

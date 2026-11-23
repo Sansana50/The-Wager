@@ -25,6 +25,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# 隔离：不读也不写用户的真实覆盖配置（用户用编辑器存过的文本会污染断言）
+	GameData.override_path = "user://test_card_overrides.cfg"
+	GameData._overrides_loaded = false
+	GameData._overrides.clear()
 	print("== 覆盖层：卡名/三级描述 ==")
 	var id := "press"
 	var orig_name := GameData.card_name(id)
@@ -62,6 +66,9 @@ func _run() -> void:
 			check(node.get_child_count() > 0, "编辑器建出了界面（%d 个子节点）" % node.get_child_count())
 			node.queue_free()
 			await process_frame
+
+	if FileAccess.file_exists(GameData.override_path):
+		DirAccess.remove_absolute(GameData.override_path)
 
 	if fails == 0:
 		print("\nALL PASS")
