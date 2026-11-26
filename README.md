@@ -337,7 +337,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十四个测试
+## 二十五个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -364,6 +364,7 @@ godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
 godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层：改卡名/描述生效、清除恢复、编辑器能实例化
 godot --headless --path . --script res://tests/test_sfx.gd          # 五个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
+godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 ```
 
 ---
@@ -465,6 +466,14 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - 占位符由 `tools/gen_enemy_art.py` 生成（PIL，读 `game_data.gd` 的名字/档位，不漂移）；
   OPPONENTS 里的 `"id"` 字段由 `tools/add_enemy_ids.py` 写入，运行时用 `GameData.opponent_id()` 取。
 - 想重新生成：`python tools/gen_enemy_art.py`；总览图 `_enemies_placeholders.png`、图鉴截图 `_enemies.png`。
+
+## 彩蛋：隐藏卡「底牌」
+
+- **获取条件**：击败 Boss「庄家·本尊」且**整场战斗一次都没爆牌**（每局只能拿一次）。结算时会跳出特殊战利品「庄家把底牌留在了桌上」。
+- **效果**：Lv3 无词条 —— 兑现系数按庄家算（0.8，玩家只有 0.4），倍率固定 +6（跟押注无关，押 1 个筹码就是满额伤害）。
+- **它不存在于图鉴**：定义在 `game_data.gd` 的 `HIDDEN_CARDS`（遍历 `CARDS` 的地方天然看不到它）——图鉴不显示、卡店不卖、掉落池不掉、合成不了，唯一入口就是那个事件。
+- **外观**：全场唯一**金框 + 金色卡面 + 猫眼镭射**（即使全局关掉镭射也亮），一眼就知道这不是池子里的牌。
+- 判定入口：`main.gd` 的 `busts_this_fight` 计数（`combat.busted` 信号）+ `GameData.ace_condition()`；截图页 `ace_shot.tscn`（`--` 直开）出 `_ace.png` 对比图。
 
 ## 3D 试验（已停用，代码保留但游戏里不走）
 

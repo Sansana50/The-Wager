@@ -39,6 +39,10 @@ func _fight(card_id: String, lv: int, bet: int, chips := 9, bankroll := 100) -> 
 
 
 func _init() -> void:
+	# 隔离用户真实的 card_overrides.cfg（用户自己改过的文案可能不含高亮词，会污染下面的高亮断言）
+	GameData.override_path = "user://test_card_levels_overrides.cfg"
+	GameData._overrides_loaded = false
+	GameData._overrides.clear()
 	print("== 每张卡都有三级数值和文案 ==")
 	var missing_lv: Array[String] = []
 	var missing_desc: Array[String] = []

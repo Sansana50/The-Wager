@@ -443,6 +443,9 @@ func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
 			gain = gain + side.hand.size() * GameData.lv_int(card, "hand_mul", 1)
 		"press", "point", "bluff":
 			gain = gain + GameData.lv_int(card, "gain", 0)
+		"ace":
+			# 彩蛋「底牌」：倍率固定 +6，跟押注无关
+			gain = GameData.lv_int(card, "gain", 6)
 	if side == player and first_round_double and round_index == 1:
 		gain = gain * 2
 	if affix != "":
@@ -464,6 +467,10 @@ func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
 			side.cash_bonus += float(bet) * GameData.lv_val(card, "cash_per_bet", 0.04)
 		"hedge":
 			side.cash_bonus += GameData.lv_val(card, "cash", 0.12)
+		"ace":
+			# 彩蛋「底牌」：兑现系数提到庄家的 0.8。
+			# 按「差多少补多少」算 —— 玩家 0.4→+0.4，庄家本来就 0.8，不加。
+			side.cash_bonus += maxf(dealer_cash - _base_cash(side), 0.0)
 		"riposte":
 			var lost := maxi(side.max_bankroll - side.bankroll, 0)
 			side.cash_bonus += GameData.lv_val(card, "cash_per_lost", 0.05) * float(lost / 10)

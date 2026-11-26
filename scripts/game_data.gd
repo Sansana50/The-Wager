@@ -104,6 +104,19 @@ const CARDS := {
 
 
 # ============================================================
+#  隐藏卡：不进图鉴、不进卡店、不掉落、不合成
+#
+#  唯一入口是彩蛋事件「零爆牌击败 庄家·本尊」。
+#  定义放在 CARDS 外面，是为了让所有遍历 CARDS 的地方
+#  （图鉴 / 卡店 / 掉落池 / 合成组）天然看不到它。
+# ============================================================
+const HIDDEN_CARDS := {
+	"ace": {"name": "底牌", "tier": 2, "tags": ["压"],
+		"desc": "庄家藏起来的那张牌。"},
+}
+
+
+# ============================================================
 #  卡实例：{id, lv, affix, uid}
 #
 #  同一张「压注」可以有多份实例（不同等级 / 不同词条 / 不同 uid）。
@@ -172,11 +185,21 @@ static func card_id(card) -> String:
 
 
 static func card_def(card) -> Dictionary:
-	return CARDS.get(card_id(card), {})
+	var id := card_id(card)
+	var def: Dictionary = CARDS.get(id, {})
+	if def.is_empty():
+		# 隐藏卡（底牌）不进 CARDS：图鉴/卡店/掉落池遍历不到它
+		def = HIDDEN_CARDS.get(id, {})
+	return def
 
 
 static func opponent_id(opp) -> String:
 	return str(opp.get("id", ""))
+
+
+# 彩蛋「底牌」的解锁条件：这场是 庄家·本尊，且整场零爆牌。
+static func ace_condition(opp_id: String, busts: int) -> bool:
+	return opp_id == "boss" and busts <= 0
 
 
 # ============================================================
@@ -374,6 +397,7 @@ const CARD_LV := {
 	"reshuffle":   {"draw_bonus": [0, 1, 2], "gain": [0, 0, 1]},
 	"jackpot":     {"draw": [3, 3, 4], "per_draw": [1, 2, 2]},
 	"overdraft":   {"chips": [5, 7, 10]},
+	"ace":         {"gain": [6, 6, 6]},
 }
 
 
@@ -415,6 +439,7 @@ const CARD_DESC := {
 	"reshuffle": ["弃手重抽等量；倍率按押注涨。", "弃手重抽多 1 张；倍率按押注涨。", "弃手重抽多 2 张，再 +1 倍率。"],
 	"jackpot": ["抽 3 张；每抽到 1 张，倍率 +1。", "抽 3 张；每抽到 1 张，倍率 +2。", "抽 4 张；每抽到 1 张，倍率 +2。"],
 	"overdraft": ["立即 +5 筹码（可超上限）。", "立即 +7 筹码（可超上限）。", "立即 +10 筹码（可超上限）。"],
+	"ace": ["兑现系数 0.8；倍率 +6，跟押注无关。", "兑现系数按庄家算（0.8）；倍率 +6。", "兑现系数 0.8；倍率固定 +6。"],
 }
 
 
@@ -473,6 +498,7 @@ const CARD_STRATEGY := {
 	"reshuffle": "手牌全是不想打的牌时的重来键。",
 	"jackpot": "手牌瞬间变多，配合挤压能一次打出巨量。",
 	"overdraft": "救火加爆发。筹码快见底时打它，等于续了一条命。\n它给的筹码可以超过上限，所以能让这回合打出远超平时的牌数。",
+	"ace": "庄家藏起来的那张牌：兑现系数 0.8、倍率固定 +6，押 1 个筹码就是满额伤害。",
 }
 
 

@@ -55,6 +55,8 @@ var entry_stake := GameData.RUN_HP   # 本局本金（= 血量上限），三档
 var run_loot := 0            # 本局赢到的钱：离场才入袋，破产就没了
 var run_loot_cards: Array = []  # 本局拿到的战利品卡：撤离才进收藏
 var loot_choices: Array = []
+var busts_this_fight := 0     # 本场战斗爆过几次牌（彩蛋「底牌」的条件）
+var ace_taken := false        # 本局是否已经拿到过「底牌」（一局一次）
 var stage_index := 0
 var stage_fights: Array = []
 var fight_index := 0
@@ -705,6 +707,7 @@ func _start_run() -> void:
 
 func _on_mode_picked(id: String) -> void:
 	Profile.mode = id
+	ace_taken = false   # 新的一局，彩蛋重新开放
 	# 记住这张桌子，下次开局默认还站这儿
 	if Settings.default_mode != id:
 		Settings.default_mode = id
@@ -744,6 +747,7 @@ func _start_battle() -> void:
 	overlay.visible = false
 	overlays.clear()
 	_set_overlay_solid(false)
+	busts_this_fight = 0
 
 	# 打完大 Boss 选"继续" → 自动进入下一阶段
 	while fight_index >= stage_fights.size():
@@ -759,6 +763,7 @@ func _start_battle() -> void:
 	combat.won.connect(_on_combat_won)
 	combat.lost.connect(_on_combat_lost)
 	combat.card_degraded.connect(_on_card_degraded)
+	combat.busted.connect(_on_combat_busted)
 
 	# 新的一场：手感层的「上一帧值」全部作废，否则会把满血当成本回合的加血
 	_shown_mult = 1.0
@@ -899,11 +904,32 @@ func _on_combat_won() -> void:
 	var was_boss := GameData.is_boss_slot(fight_index)
 	var kind := GameData.slot_kind(fight_index)
 	fight_index += 1
+	# 彩蛋「底牌」：零爆牌击败 庄家·本尊。
+	# 用对手 id 判，而不是「本阶段最后一场」——大 Boss 位不一定随机到本尊。
+	if GameData.ace_condition(GameData.opponent_id(combat.opponent), busts_this_fight) \
+			and not ace_taken:
+		_grant_ace()
 	if was_boss:
 		# 只有 Boss 掉卡：先挑战利品，再去撤离点
 		_show_loot_select(kind == "bigboss")
 	else:
 		_start_battle()
+
+
+func _on_combat_busted() -> void:
+	busts_this_fight += 1
+
+
+# 彩蛋「底牌」：庄家把底牌留在了桌上
+func _grant_ace() -> void:
+	ace_taken = true
+	var ace := GameData.make_card("ace", 3, "")
+	run_loot_cards.append(ace)
+	run_deck.append(ace)   # 和普通战利品一样，这一局立刻能用
+	combat.message.emit("庄家把底牌留在了桌上 —— 你得到了「底牌」。")
+	Sfx.play("cash")
+	juice.pop_text("庄家把底牌留在了桌上", get_viewport_rect().size * Vector2(0.5, 0.42),
+		juice.C_GOLD, 34)
 
 
 # ------------------------------------------------------------

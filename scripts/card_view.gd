@@ -182,6 +182,10 @@ func _stack_label(text: String, font_size: int, color: Color) -> Label:
 # 共享就是后建的卡把前面的覆盖掉。
 func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 1.0) -> Control:
 	var tint := UiTheme.archetype_color(GameData.card_tags(card))
+	# 彩蛋「底牌」：金卡 + 金框 + 永远带猫眼镭射
+	var is_ace := GameData.card_id(card) == "ace"
+	if is_ace:
+		tint = UiTheme.C_GOLD
 	var tier := GameData.card_tier(card)
 	var lv := GameData.card_lv(card)
 	var affix_id := GameData.card_affix(card)
@@ -206,8 +210,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#0B1411")
-	style.border_color = tint.darkened(0.1)
-	style.set_border_width_all(2)
+	style.border_color = UiTheme.C_GOLD if is_ace else tint.darkened(0.1)
+	style.set_border_width_all(3 if is_ace else 2)
 	style.set_corner_radius_all(_corner_px(sc))
 	style.set_content_margin_all(0)      # 内容铺满整张卡，不留在边框里
 	style.shadow_color = Color(0, 0, 0, 0.5)
@@ -240,6 +244,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 
 	# ---- 层 1.5：镭射（加色，压在卡图上、文字下）----
 	var amt := foil_amount if foil_amount >= 0.0 else Settings.foil_amount()
+	if is_ace:
+		amt = maxf(amt, 0.35)   # 底牌永远带着镭射，全局关掉也不暗
 	if amt > 0.001:
 		var foil := ColorRect.new()
 		foil.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -250,8 +256,9 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		fm.set_shader_parameter("strength", amt)
 		# 每张卡把色相错开一点，一排卡不会闪成同一色
 		fm.set_shader_parameter("hue_seed", float(GameData.card_uid(card) % 97) / 97.0)
-		# 样式按「卡 id」查（同名卡用同一套效果），参数是全局的
-		fm.set_shader_parameter("style", FoilStyles.style_for(GameData.card_id(card)))
+		# 样式按「卡 id」查（同名卡用同一套效果），参数是全局的；底牌锁死猫眼(7)
+		fm.set_shader_parameter("style",
+			7.0 if is_ace else FoilStyles.style_for(GameData.card_id(card)))
 		var fq: float = FoilStyles.param("band_freq", 1.7)
 		fm.set_shader_parameter("band_freq", fq)
 		fm.set_shader_parameter("band_speed", FoilStyles.param("band_speed", 0.10))
@@ -353,8 +360,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	# 所以下边框会消失。这里单独铺一层只画边框，并把四边各外扩 2px 贴回卡边。
 	var border := StyleBoxFlat.new()
 	border.bg_color = Color(0, 0, 0, 0)
-	border.border_color = tint.darkened(0.1)
-	border.set_border_width_all(2)
+	border.border_color = UiTheme.C_GOLD if is_ace else tint.darkened(0.1)
+	border.set_border_width_all(3 if is_ace else 2)
 	border.set_corner_radius_all(_corner_px(sc))
 	border.draw_center = false
 
@@ -368,8 +375,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	frame.offset_right = 2.0
 	frame.offset_bottom = 2.0
 
-	panel.mouse_entered.connect(_on_card_hover.bind(border, tint, true))
-	panel.mouse_exited.connect(_on_card_hover.bind(border, tint, false))
+	panel.mouse_entered.connect(_on_card_hover.bind(border, UiTheme.C_GOLD if is_ace else tint.darkened(0.1), true))
+	panel.mouse_exited.connect(_on_card_hover.bind(border, UiTheme.C_GOLD if is_ace else tint.darkened(0.1), false))
 	panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
 	if on_hover.is_valid():
 		panel.mouse_entered.connect(on_hover.bind(true))
@@ -469,8 +476,8 @@ func make_augment(aug_id: String, on_click: Callable) -> Control:
 # ------------------------------------------------------------
 #  内部回调
 # ------------------------------------------------------------
-func _on_card_hover(style: StyleBoxFlat, tint: Color, hovered: bool) -> void:
-	style.border_color = UiTheme.C_GOLD if hovered else tint.darkened(0.1)
+func _on_card_hover(style: StyleBoxFlat, base: Color, hovered: bool) -> void:
+	style.border_color = Color("#FFE59A") if hovered else base
 
 
 func _on_aug_hover(style: StyleBoxFlat, tint: Color, hovered: bool) -> void:
