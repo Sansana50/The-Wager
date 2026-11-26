@@ -5,6 +5,8 @@ const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Settings = preload("res://scripts/settings.gd")
 
+var _title: Label
+
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
@@ -18,6 +20,9 @@ func _ready() -> void:
 	_build()
 	if "shot" in OS.get_cmdline_user_args():
 		_capture()
+	else:
+		_polish_title()
+		_fade_in()
 
 
 func _capture() -> void:
@@ -45,7 +50,10 @@ func _build() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 64)
 	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	title.add_theme_constant_override("outline_size", 14)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
 	vb.add_child(title)
+	_title = title
 
 	var sub := Label.new()
 	sub.text = "你和庄家的同一张牌桌。他不冒风险，所以你必须冒。"
@@ -130,35 +138,82 @@ func _make_button(text: String, w: int, h: int) -> Button:
 	b.text = text
 	b.custom_minimum_size = Vector2(w, h)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#131C18"), Color("#2C4438"), 10, 1))
+	b.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#1A2A22"), UiTheme.C_GOLD_DIM, 10, 1))
+	b.add_theme_stylebox_override("pressed", UiTheme.make_box(Color("#1E332A"), UiTheme.C_GOLD, 10, 1))
+	b.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	b.add_theme_color_override("font_hover_color", Color("#FFE9AE"))
+	b.add_theme_color_override("font_pressed_color", UiTheme.C_GOLD)
+	b.pivot_offset = Vector2(w, h) * 0.5
+	b.mouse_entered.connect(_lift.bind(b, true))
+	b.mouse_exited.connect(_lift.bind(b, false))
 	return b
 
 
+func _lift(b: Button, on: bool) -> void:
+	var tw := b.create_tween()
+	var target := Vector2(1.04, 1.04) if on else Vector2.ONE
+	tw.tween_property(b, "scale", target, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _polish_title() -> void:
+	# 标题呼吸金闪：暖金 ↔ 原色的正弦循环
+	var tw := _title.create_tween().set_loops()
+	tw.tween_property(_title, "modulate", Color(1.18, 1.06, 0.82), 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_title, "modulate", Color.WHITE, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _fade_in() -> void:
+	var fade := ColorRect.new()
+	fade.color = Color(0.015, 0.04, 0.03)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fade)
+	# 黑幕要压在背景（子节点 0）之上、齿轮（必须保持最后一个子节点）之下
+	move_child(fade, 1)
+	var tw := fade.create_tween()
+	tw.tween_property(fade, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(fade.queue_free)
+
+
+func _go(scene: String) -> void:
+	var fade := ColorRect.new()
+	fade.color = Color(0.015, 0.04, 0.03)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(fade)
+	fade.modulate = Color(1, 1, 1, 0)
+	var tw := fade.create_tween()
+	tw.tween_property(fade, "modulate:a", 1.0, 0.22)
+	tw.tween_callback(func(): get_tree().change_scene_to_file(scene))
+
+
 func _start_game() -> void:
-	get_tree().change_scene_to_file("res://main.tscn")
+	_go("res://main.tscn")
 
 
 func _open_codex() -> void:
-	get_tree().change_scene_to_file("res://codex.tscn")
+	_go("res://codex.tscn")
 
 
 func _open_deck() -> void:
-	get_tree().change_scene_to_file("res://deck.tscn")
+	_go("res://deck.tscn")
 
 
 func _open_shop() -> void:
-	get_tree().change_scene_to_file("res://shop.tscn")
+	_go("res://shop.tscn")
 
 
 func _open_fuse() -> void:
-	get_tree().change_scene_to_file("res://fuse.tscn")
+	_go("res://fuse.tscn")
 
 
 func _open_pawn() -> void:
-	get_tree().change_scene_to_file("res://pawn.tscn")
+	_go("res://pawn.tscn")
 
 
 func _open_settings() -> void:
-	get_tree().change_scene_to_file("res://settings.tscn")
+	_go("res://settings.tscn")
 
 
 func _quit_game() -> void:

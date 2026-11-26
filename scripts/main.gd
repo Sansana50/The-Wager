@@ -174,6 +174,20 @@ func _ready() -> void:
 	var cli_args := OS.get_cmdline_user_args()
 	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args or "shotaug2" in cli_args:
 		_capture_and_quit()
+	elif cli_args.is_empty():
+		_fade_in()
+
+
+# 进入战斗的黑幕淡入（配合 menu._go 的淡出）
+func _fade_in() -> void:
+	var fade := ColorRect.new()
+	fade.color = Color(0.015, 0.04, 0.03)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fade)
+	var tw := fade.create_tween()
+	tw.tween_property(fade, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(fade.queue_free)
 
 
 # 开发用：截一张图然后退出（godot --path . -- shot）

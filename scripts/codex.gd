@@ -27,6 +27,8 @@ func _ready() -> void:
 	_build()
 	if _wants_shot():
 		_capture()
+	elif OS.get_cmdline_user_args().is_empty():
+		_fade_in()
 
 
 func _wants_shot() -> bool:
@@ -70,6 +72,9 @@ func _build() -> void:
 	var back := Button.new()
 	back.text = "← 返回"
 	back.custom_minimum_size = Vector2(110, 40)
+	back.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#131C18"), Color("#2C4438"), 10, 1))
+	back.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#1A2A22"), UiTheme.C_GOLD_DIM, 10, 1))
+	back.add_theme_stylebox_override("pressed", UiTheme.make_box(Color("#1E332A"), UiTheme.C_GOLD, 10, 1))
 	back.pressed.connect(_back)
 	top.add_child(back)
 
@@ -77,6 +82,8 @@ func _build() -> void:
 	title.text = "图 鉴"
 	title.add_theme_font_size_override("font_size", 28)
 	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	title.add_theme_constant_override("outline_size", 10)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	top.add_child(title)
 
 	var tabs := HBoxContainer.new()
@@ -91,6 +98,14 @@ func _build() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.custom_minimum_size = Vector2(110, 40)
+		b.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#101A16"), Color("#22352C"), 10, 1))
+		b.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#16241E"), UiTheme.C_GOLD_DIM, 10, 1))
+		b.add_theme_stylebox_override("pressed", UiTheme.make_box(Color("#1E2E26"), UiTheme.C_GOLD, 10, 1))
+		b.add_theme_stylebox_override("hover_pressed", UiTheme.make_box(Color("#1E2E26"), UiTheme.C_GOLD, 10, 1))
+		b.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+		b.add_theme_color_override("font_hover_color", UiTheme.C_TEXT)
+		b.add_theme_color_override("font_pressed_color", UiTheme.C_GOLD)
+		b.add_theme_color_override("font_hover_pressed_color", UiTheme.C_GOLD)
 		b.pressed.connect(_render.bind(defs[i][0]))
 		tabs.add_child(b)
 		tab_buttons[defs[i][0]] = b
@@ -168,6 +183,14 @@ func _open_card(id: String, lv: int = 1) -> void:
 	_detail_lv = lv
 	_fill_detail()
 	overlay.visible = true
+	# 弹出动画：背幕淡入 + 内容从 0.94 弹回原大
+	overlay.modulate = Color(1, 1, 1, 0)
+	detail_box.pivot_offset = detail_box.size * 0.5
+	detail_box.scale = Vector2(0.94, 0.94)
+	var tw := overlay.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(overlay, "modulate:a", 1.0, 0.16)
+	tw.tween_property(detail_box, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _fill_detail() -> void:
@@ -351,6 +374,17 @@ func _render(kind: String) -> void:
 				))
 
 
+	# 切页签时整页错峰淡入。tween 绑在子项自己身上：
+	# 立刻再切页签时旧子项被 queue_free，动画跟着一起消失，不会打到已释放的节点。
+	var kids := grid.get_children()
+	for i in kids.size():
+		var kid: Control = kids[i]
+		kid.modulate = Color(1, 1, 1, 0)
+		var tw := kid.create_tween()
+		tw.tween_interval(i * 0.02)
+		tw.tween_property(kid, "modulate:a", 1.0, 0.18)
+
+
 func _make_entry(title: String, sub: String, desc: String, tint: Color) -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(380, 150)
@@ -361,6 +395,9 @@ func _make_entry(title: String, sub: String, desc: String, tint: Color) -> Contr
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(12)
 	style.set_content_margin_all(14)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 2)
 	panel.add_theme_stylebox_override("panel", style)
 
 	var vb := VBoxContainer.new()
@@ -403,6 +440,9 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(12)
 	style.set_content_margin_all(14)
+	style.shadow_color = Color(0, 0, 0, 0.35)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 2)
 	panel.add_theme_stylebox_override("panel", style)
 
 	var row := HBoxContainer.new()
@@ -461,4 +501,24 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 
 
 func _back() -> void:
-	get_tree().change_scene_to_file("res://menu.tscn")
+	# 返回主页：先黑幕淡出再切场景（见 menu.gd 的 _go）
+	var fade := ColorRect.new()
+	fade.color = Color(0.015, 0.04, 0.03)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(fade)
+	fade.modulate = Color(1, 1, 1, 0)
+	var tw := fade.create_tween()
+	tw.tween_property(fade, "modulate:a", 1.0, 0.22)
+	tw.tween_callback(func(): get_tree().change_scene_to_file("res://menu.tscn"))
+
+
+func _fade_in() -> void:
+	var fade := ColorRect.new()
+	fade.color = Color(0.015, 0.04, 0.03)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fade)
+	var tw := fade.create_tween()
+	tw.tween_property(fade, "modulate:a", 0.0, 0.25)
+	tw.tween_callback(fade.queue_free)
