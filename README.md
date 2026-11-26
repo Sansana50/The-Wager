@@ -492,6 +492,8 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、横屏 sensor_landscape）。导出需要先装模板：`AppData\Roaming\Godot\export_templates\4.7.2.stable\`；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`；安卓导出若报 apksigner「拒绝访问」，把环境变量 `TMP/TEMP` 指到可写目录即可。
 - **签名密钥**：`xiazhu.keystore`（别名 xiazhu、密码 [REDACTED]）—— 安卓后续升级必须用同一把钥匙，**务必备份**。
 - **已出成品**：`build/下注_v1.0.exe` + `下注_v1.0.pck`（两文件放一起运行）、`build/下注_v1.0.apk`（已签名，可直装）。
+- **图标**：`icon.png`（512×512，牌桌绿 + 金边 + 「注」）由 `tools/gen_icon.py` 生成，`project.godot` 的 `config/icon` 指向它；想换图标改脚本重跑，别手 P。
+- **存档位置变了**：游戏名改成「下注」后，`user://` 从 `AppData\Roaming\Godot\app_userdata\Roguelike Card M0` 变成 `...\app_userdata\下注`（存档/设置/镭射配置/卡牌覆盖都在里面）。老存档手动拷过去即可继续用。
 
 ## 发布后修掉的四个 bug（2026-11-27）
 

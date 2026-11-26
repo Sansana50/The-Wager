@@ -14,7 +14,9 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="Roguelike Card M0"
+config/name="下注"
+config/version="1.0"
+config/icon="res://icon.png"
 run/main_scene="res://menu.tscn"
 config/features=PackedStringArray("4.7")
 ; 帧率封顶。不封的话窗口模式下 vsync 一旦失效，2D 游戏也能被跑到上千帧，
