@@ -150,7 +150,7 @@ var overlay_box: VBoxContainer
 func _ready() -> void:
 	Settings.ensure_loaded()
 	Profile.enable_persistence()
-	# 截图/调试：-- foil=off|low|mid|high 覆盖卡面镭射强度（settings.cfg 里也有这一项）
+	# 截图/调试：-- foil=off|on 覆盖卡面镭射开关（settings.cfg 里也有这一项）
 	for _a in OS.get_cmdline_user_args():
 		if str(_a).begins_with("foil="):
 			var _lv := str(_a).substr(5)

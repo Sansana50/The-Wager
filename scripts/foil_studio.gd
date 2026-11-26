@@ -56,6 +56,8 @@ func _ready() -> void:
 		FoilStyles.set_style(_current_id(), forced)
 	elif _style == 0:
 		_style = FoilStyles.style_for(_current_id())
+	# 工坊预览必须按「每张卡自己指定的样式」显示，不能吃正式版的全局平滑箔面
+	CardView.force_style = -1
 	_build()
 	_refresh()
 	if "shotstudio" in OS.get_cmdline_user_args():

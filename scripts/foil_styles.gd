@@ -14,9 +14,9 @@ const STYLES := [
 
 static var _map: Dictionary = {}        # card_id -> int style
 static var _params: Dictionary = {      # 全局参数（所有卡共用）
-	"strength": -1.0,                   # <0 = 跟随 Settings.foil_amount()
-	"band_freq": 1.7,
-	"band_speed": 0.10,
+	"strength": 0.8,                    # 正式版默认：强度最大（<0 才跟随 Settings 开关）
+	"band_freq": 1.0,                   # 光带密度低（值越大光带越密）
+	"band_speed": 0.18,                 # 流动速度中下
 }
 static var _loaded := false
 static var _disk_locked := false
@@ -80,7 +80,7 @@ static func params_snapshot() -> Dictionary:
 
 static func reset_all() -> void:
 	_map.clear()
-	_params = {"strength": -1.0, "band_freq": 1.7, "band_speed": 0.10}
+	_params = {"strength": 0.8, "band_freq": 1.0, "band_speed": 0.18}
 	save_now()
 
 

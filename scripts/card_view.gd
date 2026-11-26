@@ -89,7 +89,8 @@ const FoilStyles = preload("res://scripts/foil_styles.gd")
 const CardArt = preload("res://scripts/card_art.gd")
 const Settings = preload("res://scripts/settings.gd")
 # 卡面镭射强度（设置里的 关/低/中/高 会写这里：0 / 0.30 / 0.55 / 0.85）
-static var foil_amount := -1.0            # <0 = 跟随 Settings.foil（关/低/中/高）
+static var foil_amount := -1.0            # <0 = 跟随 FoilStyles 的 strength / Settings 开关
+static var force_style := 0               # >=0 时所有卡强制该样式；<0 时按 FoilStyles 逐卡指定（工坊用）
 
 ## 卡面装饰（稀有度色带 / 流派纹样 / 等级水印）。
 ## 0 = 关（老样子），按 CardArt 的位标志组合：1 色带、3 色带+纹样、7 全开。
@@ -245,9 +246,14 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	art.offset_bottom = 2.0
 
 	# ---- 层 1.5：镭射（加色，压在卡图上、文字下）----
-	var amt := foil_amount if foil_amount >= 0.0 else Settings.foil_amount()
+	# 强度：工坊参数（正式版默认 0.8 强度最大）；旧存档里 <0 表示跟全局开关
+	var amt := foil_amount if foil_amount >= 0.0 else FoilStyles.param("strength", 0.8)
+	if amt < 0.0:
+		amt = Settings.foil_amount()
 	if is_ace:
 		amt = maxf(amt, 0.35)   # 底牌永远带着镭射，全局关掉也不暗
+	elif Settings.foil_amount() <= 0.001:
+		amt = 0.0               # 设置里关了镭射 → 普通卡全灭（彩蛋除外）
 	if amt > 0.001:
 		var foil := ColorRect.new()
 		foil.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -258,12 +264,13 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		fm.set_shader_parameter("strength", amt)
 		# 每张卡把色相错开一点，一排卡不会闪成同一色
 		fm.set_shader_parameter("hue_seed", float(GameData.card_uid(card) % 97) / 97.0)
-		# 样式按「卡 id」查（同名卡用同一套效果），参数是全局的；底牌锁死猫眼(7)
-		fm.set_shader_parameter("style",
-			7.0 if is_ace else FoilStyles.style_for(GameData.card_id(card)))
-		var fq: float = FoilStyles.param("band_freq", 1.7)
-		fm.set_shader_parameter("band_freq", fq)
-		fm.set_shader_parameter("band_speed", FoilStyles.param("band_speed", 0.10))
+		# 样式：正式版所有卡平滑箔面(0)；底牌锁死猫眼(7)；force_style<0 时按卡 id 查工坊
+		var style_val: float = 7.0 if is_ace else (
+			float(force_style) if force_style >= 0
+			else float(FoilStyles.style_for(GameData.card_id(card))))
+		fm.set_shader_parameter("style", style_val)
+		fm.set_shader_parameter("band_freq", FoilStyles.param("band_freq", 1.0))
+		fm.set_shader_parameter("band_speed", FoilStyles.param("band_speed", 0.18))
 		foil.material = fm
 		body.add_child(foil)
 		foil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

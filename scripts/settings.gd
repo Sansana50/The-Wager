@@ -46,11 +46,11 @@ static var ui_scale := "normal"
 static var ui_base := "auto"
 
 # 卡面镭射：2D 加色层（学 Balatro），不是 3D。值直接是 shader 的 strength。
-# 关 / 低 / 中 / 高
-const FOIL_MODES := {"off": 0.0, "low": 0.14, "mid": 0.26, "high": 0.44}
-const FOIL_NAMES := {"off": "关", "low": "低", "mid": "中", "high": "高"}
-const FOIL_ORDER := ["off", "low", "mid", "high"]
-static var foil := "mid"
+# 正式版统一「开 = 平滑箔面」（强度/密度/流速由 FoilStyles 全局参数管）。
+const FOIL_MODES := {"off": 0.0, "on": 0.8}
+const FOIL_NAMES := {"off": "关", "on": "开"}
+const FOIL_ORDER := ["off", "on"]
+static var foil := "on"
 static var sfx := true
 static var sfx_volume := 0.7
 static var default_mode := GameData.MODE_NORMAL

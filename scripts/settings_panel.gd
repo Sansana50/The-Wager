@@ -156,11 +156,11 @@ func _build() -> void:
 			Settings.fullscreen = v
 			Settings.save_to_disk()
 			Settings.apply_display())
-	# 卡面镭射：学 Balatro 的 2D 加色层。改完立刻对新建的卡生效（手牌下次刷新）
-	_segment("卡面镭射", "在卡面上叠一层缓慢扫过的全息色带（加色，不影响文字）。关掉最省，高最花。",
-		Settings.FOIL_ORDER, Settings.FOIL_NAMES, Settings.foil,
-		func(v: String) -> void:
-			Settings.foil = v
+	# 卡面镭射：学 Balatro 的 2D 加色层。正式版统一平滑箔面，只给一个总开关
+	_toggle("卡面镭射", "所有卡面叠一层缓慢扫过的平滑全息箔（加色，不影响文字）。强度、光带密度和流速在镭射工坊里调。",
+		Settings.foil == "on",
+		func(v: bool) -> void:
+			Settings.foil = "on" if v else "off"
 			Settings.save_to_disk())
 	_section("声音")
 	_toggle("音效", "掷骰、出牌、收手、爆牌、抽牌这些短音效。全部是代码合成的，不是素材文件。",
