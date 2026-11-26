@@ -264,6 +264,7 @@ godot-m0/
 │   ├── test_content.gd     # 全内容冒烟：每张卡 / 词条 / 海克斯都真的打一次
 │   ├── test_ui.gd          # 界面契约：卡片上的数字必须等于战斗层的数字
 │   ├── test_enemy_strength.gd # 敌人强度回归
+│   ├── test_enemy_art.gd      # 敌人立绘：id / PNG / 加载 / 回退 / 图鉴布局
 │   ├── test_card_editor.gd # 卡牌编辑器覆盖层：改名/描述、清除恢复、场景实例化
 │   └── test_sfx.gd        # 音效流：格式/时长/非静音、播放池数量、开关与音量
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
@@ -336,7 +337,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十三个测试
+## 二十四个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -352,6 +353,7 @@ godot --headless --path . --script res://tests/test_card_layout.gd  # 卡面文�
 godot --headless --path . --script res://tests/test_fusion.gd      # 合成：3 同名同级→1 高一级、无词条
 godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数值：代价不随等级变大
 godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里
+godot --headless --path . --script res://tests/test_enemy_art.gd       # 敌人立绘：id/PNG/加载/回退/图鉴 3 列 5 行布局
 godot --headless --path . --script res://tests/test_modes.gd        # 三档：入场费/强度/收益递增，只有新手不丢牌组
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场景全部实例化一遍（防「灰屏启动」）
@@ -450,6 +452,19 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - **只改显示文本，不碰任何数值**（伤害 / 倍率 / 价格 / 爆率都不动）；空字段回退原版数据。
 - 想恢复原版：编辑器里点「全部还原」，或直接删掉 `user://card_overrides.cfg`。
 - 说明书 PDF（`docs/`）从原始数据生成，不受覆盖影响，保持"官方版"。
+
+## 敌人立绘（占位符，等真美术换图）
+
+图鉴的**敌人页**每个敌人左边有一张 120×160 的立绘。现在全是**代码生成的占位符**：
+
+- 图在 `assets/enemies/<id>.png`（15 张，300×400），`<id>` 是英文名
+  （`novice`/`imp`/`cheater`/`abacus`/`taxman`/`rake`/`doubleshift`/`jinx`/
+  `bookkeeper`/`madman`/`croupier`/`mirror`/`duo`/`boss`/`corroder`），
+  文件不存在时会退回「首字 + 档位色带」的纯代码占位。
+- **换真美术 = 用同名文件覆盖这张 PNG**（建议 3:4 竖版），一行代码都不用改。
+- 占位符由 `tools/gen_enemy_art.py` 生成（PIL，读 `game_data.gd` 的名字/档位，不漂移）；
+  OPPONENTS 里的 `"id"` 字段由 `tools/add_enemy_ids.py` 写入，运行时用 `GameData.opponent_id()` 取。
+- 想重新生成：`python tools/gen_enemy_art.py`；总览图 `_enemies_placeholders.png`、图鉴截图 `_enemies.png`。
 
 ## 3D 试验（已停用，代码保留但游戏里不走）
 

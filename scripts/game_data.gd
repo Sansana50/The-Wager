@@ -175,6 +175,10 @@ static func card_def(card) -> Dictionary:
 	return CARDS.get(card_id(card), {})
 
 
+static func opponent_id(opp) -> String:
+	return str(opp.get("id", ""))
+
+
 # ============================================================
 #  卡牌编辑器覆盖层（user://card_overrides.cfg）
 #
@@ -903,6 +907,7 @@ const OPPONENTS := [
 	# ================= tier 1：开胃菜，伤害统一 13 =================
 	{
 		"name": "新手庄家",
+		"id": "novice",
 		"tier": 1,
 		"bankroll": 40,
 		"deck": STANDARD_DECK,
@@ -913,6 +918,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "庄家·小鬼",
+		"id": "imp",
 		"tier": 1,
 		"bankroll": 50,
 		"deck": STANDARD_DECK,
@@ -923,6 +929,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "老千",
+		"id": "cheater",
 		"tier": 1,
 		"bankroll": 58,
 		"deck": STANDARD_DECK,
@@ -933,6 +940,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "铁算盘",
+		"id": "abacus",
 		"tier": 1,
 		"bankroll": 46,
 		"deck": ALL_PRESS_DECK,
@@ -945,6 +953,7 @@ const OPPONENTS := [
 	# ================= tier 2：开始有针对性 =================
 	{
 		"name": "收税人",
+		"id": "taxman",
 		"tier": 2,
 		"bankroll": 52,
 		"deck": STANDARD_DECK,
@@ -955,6 +964,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "抽水机",
+		"id": "rake",
 		"tier": 2,
 		"bankroll": 50,
 		"deck": STANDARD_DECK,
@@ -965,6 +975,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "双薪",
+		"id": "doubleshift",
 		"tier": 2,
 		"bankroll": 46,
 		"deck": STANDARD_DECK,
@@ -976,6 +987,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "霉运",
+		"id": "jinx",
 		"tier": 2,
 		"bankroll": 44,
 		"deck": GAMBLER_DECK,
@@ -986,6 +998,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "账房",
+		"id": "bookkeeper",
 		"tier": 2,
 		"bankroll": 50,
 		"deck": TANKY_DECK,
@@ -998,6 +1011,7 @@ const OPPONENTS := [
 	# ================= tier 3：Boss =================
 	{
 		"name": "疯子",
+		"id": "madman",
 		"tier": 3,
 		"bankroll": 52,
 		"deck": GAMBLER_DECK,
@@ -1008,6 +1022,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "荷官",
+		"id": "croupier",
 		"tier": 3,
 		"bankroll": 44,
 		"deck": STANDARD_DECK,
@@ -1019,6 +1034,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "镜像·你",
+		"id": "mirror",
 		"tier": 3,
 		"bankroll": 58,
 		"deck": STANDARD_DECK,
@@ -1030,6 +1046,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "双簧",
+		"id": "duo",
 		"tier": 3,
 		"bankroll": 46,
 		"deck": STANDARD_DECK,
@@ -1041,6 +1058,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "庄家·本尊",
+		"id": "boss",
 		"tier": 3,
 		"bankroll": 40,
 		"deck": STANDARD_DECK,
@@ -1051,6 +1069,7 @@ const OPPONENTS := [
 	},
 	{
 		"name": "腐蚀者",
+		"id": "corroder",
 		"tier": 3,
 		"bankroll": 75,
 		"deck": STANDARD_DECK,

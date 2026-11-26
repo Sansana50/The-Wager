@@ -3,6 +3,7 @@ extends Control
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
+const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
 
 # 网格里卡面的缩放：一屏 6 列 × 3 行，36 张卡两屏看完
 const GRID_SC := 0.72
@@ -336,15 +337,7 @@ func _render(kind: String) -> void:
 		"enemies":
 			grid.columns = 3
 			for opp in GameData.OPPONENTS:
-				var sub := "本金 %d　每张押 %d" % [opp["bankroll"], opp["bet"]]
-				if opp["can_bust"]:
-					sub += "　会爆"
-				grid.add_child(_make_entry(
-					str(opp["name"]),
-					sub,
-					str(opp["desc"]),
-					UiTheme.C_DEALER,
-				))
+				grid.add_child(_make_enemy_entry(opp))
 		"glossary":
 			# 注意：每个分支都必须自己设 columns —— 它会被上一个页签的值带走，
 			# 之前 enemies / glossary 没设，从「卡牌」（6 列）切过来就会撑出屏幕右边。
@@ -393,6 +386,75 @@ func _make_entry(title: String, sub: String, desc: String, tint: Color) -> Contr
 	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_label.custom_minimum_size = Vector2(348, 0)
+	vb.add_child(desc_label)
+
+	return panel
+
+
+# 敌人条目：左立绘（占位 PNG，缺失时回退色框首字）+ 右文字。
+func _make_enemy_entry(opp: Dictionary) -> Control:
+	var tier := clampi(int(opp.get("tier", 1)), 1, 3)
+	var tint: Color = GameData.TIER_COLORS[tier - 1]
+
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#131C18")
+	style.border_color = tint.darkened(0.25)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	style.set_content_margin_all(14)
+	panel.add_theme_stylebox_override("panel", style)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+
+	var tex: Texture2D = EnemyPortrait.load_texture(GameData.opponent_id(opp))
+	if tex != null:
+		var portrait := TextureRect.new()
+		portrait.texture = tex
+		portrait.custom_minimum_size = Vector2(120, 160)
+		# 关键：默认 SIZE_FILL 会吃掉 HBox 的全部剩余宽度，把立绘撑到整列宽
+		# （300px 原图尺寸），3 列直接溢出屏幕。必须收住。
+		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		# 关键2：TextureRect 的 expand_mode 默认 KEEP_SIZE，纹理尺寸会参与最小
+		# 尺寸计算 → custom_minimum_size(120,160) 被 300×400 顶掉。必须
+		# EXPAND_IGNORE_SIZE 让纹理不影响布局，再由 stretch_mode 负责缩放。
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(portrait)
+	else:
+		var fb: Control = EnemyPortrait.make_fallback(opp, 120.0, 160.0)
+		fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		row.add_child(fb)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	row.add_child(vb)
+
+	var name_label := Label.new()
+	name_label.text = str(opp["name"])
+	name_label.add_theme_font_size_override("font_size", 20)
+	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	vb.add_child(name_label)
+
+	var sub := "本金 %d　每张押 %d" % [opp["bankroll"], opp["bet"]]
+	if opp["can_bust"]:
+		sub += "　会爆"
+	var sub_label := Label.new()
+	sub_label.text = sub
+	sub_label.add_theme_font_size_override("font_size", 13)
+	sub_label.add_theme_color_override("font_color", tint)
+	vb.add_child(sub_label)
+
+	var desc_label := Label.new()
+	desc_label.text = str(opp["desc"])
+	desc_label.add_theme_font_size_override("font_size", 14)
+	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.custom_minimum_size = Vector2(216, 0)
+	desc_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	vb.add_child(desc_label)
 
 	return panel
