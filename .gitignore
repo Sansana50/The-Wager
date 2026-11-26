@@ -17,3 +17,6 @@ Thumbs.db
 desktop.ini
 autoload/
 build/
+
+# 截图导入副作用
+_*.png.import
