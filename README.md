@@ -1,20 +1,25 @@
-# 下注 · 原型 v7
+# 下注 · 正式版 v1.0
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：项目可编译、三个场景可加载、逻辑测试通过。
+> 已用 **Godot 4.7.2** 验证：28 个测试全部通过；Windows exe 与 Android APK 均已打包。
 
 ---
 
 ## 怎么跑
 
+**玩家**：双击 `build/下注_v1.0.exe`（连同旁边的 `下注_v1.0.pck` 放在同一目录）；安卓装 `build/下注_v1.0.apk`。
+
+**开发者**（改代码后验证）：
+
 1. 打开 Godot 4.x。
 2. 项目管理器 → **导入** → 选中本文件夹里的 `project.godot`。
 3. 点右上角 **运行项目**（F5）。
 
-进入**主页**，有「开始游戏」「图鉴」「退出」。
+进入**主页**，有「开始游戏 / 卡组 / 卡店 / 合成 / 当铺 / 图鉴 / 设置（齿轮）/ 退出」。
 
 > 小提示：你下载的 Godot 解压后是一个**名字以 `.exe` 结尾的文件夹**，真正的程序在里面。
+> 工具场景另有直达入口：双击 `镭射工坊.bat`（卡面镭射样式）、`卡牌编辑器.bat`（改卡名/描述）、`看原型卡.bat` / `看镭射.bat`（早期 3D 试验，已停用）。
 
 ---
 
@@ -43,10 +48,10 @@
 | 金币掉落 | ×0.2 | ×1.0 | **×4.0** |
 | 战利品 | **永远裸 Lv1** | Lv2 35% · 词条 30% | Lv2 60% · 词条 60% |
 | 海克斯 | 2 个 | 3 个 | 4 个 |
-| 起手牌组 撤离点① / ② | 94% / 82% | 74% / 36% | 50% / 13% |
+| 起手牌组 撤离点① / ② | 约 85% / 50% | 约 70% / 26% | 约 40% / 10% |
 
 - **入场费是成本，不是血量**：三档本金都是 100。否则「困难入场费更贵」就等于「困难开局血更厚」。
-- **银行不够也照样能进**（扣到 0，欠的不追），所以永远能再开一局。
+- **银行不够就直接拒绝入场**：难度卡上会写「入场费 100 —— 银行只有 50」并压暗、右下角弹红字提示。新手场永远免费，所以永远还有地方可去。
 - **困难场的金币 ×4 不是装饰**：从上到下的通过率掉 2.8 倍，掉落只涨 15% 的话
   期望收益只有普通的 42%。×4 之后它才对「一套真牌组」成立（通过率 40% 时 +25 金／局），
   对起手牌组仍然是 −116。
@@ -57,10 +62,10 @@
 - **海克斯只在"新阶段开始"时给**，数量按档位（2 / 3 / 4）。拿满之后成长就到头了 —— 庄家没有。
 - **破产**：本金、本局金币、本局战利品全部消失；**新手场例外**，牌组还在。
   普通 / 困难场丢掉的牌组**进当铺**（不是删除），下一局之后可以按身价 60% 赎回。
-- **血量恒定 100**：每场战斗回满，赢钱不会让你更抗打。
+- **本金跨场次保留**：一场打完剩多少血，下一场就带多少血进场；**只有推进到新阶段才回满**。赢钱不会让你更抗打。
 - **掉落 = 敌人本金的百分比**：普通局 30% · 小 Boss 60% · 大 Boss **100%**（赢走他全部本金）。
   所以阶段越深，掉落自动越厚：阶段 1 打满约 150，阶段 5 约 330（2.2×），阶段 20 约 940（6.1×）。
-- **战斗界面右上角实时显示「本局已获 +N ｜ 银行 N」**，庄家信息里还会写「赢下可获 +N 金币（他的本金 30%）」。
+- **战斗界面左侧实时显示「本局收益 +N｜战利品 N 张」**（数字变动带滚动动画），右侧「牌组」按钮看当局实时牌组与已收战利品（标明「撤离成功才带得走」）；庄家信息里会写「赢下可获 +N 金币」。
 
 **每阶段从 15 个敌人里按 tier 随机抽**。每个 tier 的池子都有 ≥3 个，所以一阶段内不会重复出场。
 
@@ -95,7 +100,7 @@
 ## 已实现的内容
 
 - **36 张卡**，4 个流派（压 / 守 / 穷 / 快），每流派 9 张、**9 张全不同**
-- **卡实例化**：每张卡是 `{id, lv, affix}`，同一张卡可以带不同的等级和词条
+- **卡实例化**：每张卡是 `{id, lv, affix, uid}`，同一张卡可以带不同的等级和词条，`uid` 让「哪张卡在卡组里」不会丢
 - **12 个词条**：条件型（孤张/共鸣/末手）、转化型（硬提/回本/折算）、连锁型（接力/铺路）、风险型（险注/赤贫/贱卖/变币）
 - **战利品**：只有 Boss 掉卡，三选一，**撤离成功才进收藏**
   - 抽卡按**你这一局牌组的流派加权**（`LOOT_TAG_WEIGHT = 3`）：9 张「压」的牌组抽到「压」类卡从 25% → **53%**
@@ -128,9 +133,10 @@
   - 词条按比例 ×1.45，不用固定值（固定 +80 会让小注词条卖到 3 倍卡价）
 - **卡面（734:1024，TCG 标准竖版）**：卡图**铺满整张卡**，圆角烘进卡图本身，文字压在卡图上
   - 左上角罗马数字等级 / 右上角档位 / 中下偏左卡名 / 换行效果描述 / 最下面「词条 · 名字 + 一行效果」
+  - **卡面底色按等级**：Lv1 绿 / Lv2 蓝 / Lv3 紫（`LV_FACE` + `lv_face_color()`），等级色全部由卡面承担；罗马数字和「小注 / 中注 / 重注」都改成和卡名一样的正文色。彩蛋「底牌」仍是金卡金框
   - 名字 / 描述 / 词条三块给固定高度（58 / 54），一整排手牌的名字排在同一条水平线上
   - 文字带黑影、下半有渐变压暗，所以卡图换成任何画面字都还压得住
-  - `make_card(card, on_click, on_hover, scale)` —— **手牌 / 卡店 / 战利品 / 卡组页全用这一个**，只改 scale
+  - `make_card(card, on_click, on_hover, scale, desc_override)` —— **手牌 / 卡店 / 战利品 / 卡组页全用这一个**，只改 scale；`desc_override` 是战斗手牌专用的动态文案通道
 - **卡分三档**：小注 / 中注 / 重注 —— 分级不是"好卡/废卡"，是**下注的大小**
   - 小注：无副作用、上限低，负责铺路（每流派 4 张）
   - 中注：标准强度（每流派 3 张）
@@ -158,8 +164,8 @@
 - **图鉴**：查卡牌、海克斯、**词条**、敌人、**名词解释**（5 个页签）
   - 卡牌页：每张卡只出现一次，显示 **Lv1 卡面**；点开看放大卡面
   - 放大视图右上角切 I / II / III，下方小字灰显另外两级（保留升级对比）
-  - 描述里的**数值和术语高亮**，且**每级颜色不同**：Lv1 青绿 / Lv2 金 / Lv3 暖橙红
-  - 卡面左上的罗马数字也用同一套颜色 ——「颜色 = 等级」在全游戏统一
+  - 描述里的**数值和术语高亮**，且**每级颜色不同**：Lv1 绿 / Lv2 蓝 / Lv3 紫（`LV_HIGHLIGHT`）
+  - 卡面的等级三色与图鉴高亮是同一套色板 ——「颜色 = 等级」在全游戏统一
 - **押注行**：三档各是一张卡片，直接写「倍率 +N / 成功率 / 连打 N 张的概率」
   - 成功率按风险上色（90% 绿 / 80% 黄 / 65% 红）；底栏的箭头**只表示「打出这张牌之后」**
 - **骰子判定**：每次押注都掷两个十面骰（十位 + 个位），`掷出值 ≤ 成功率` 就是成功
@@ -170,12 +176,14 @@
   - 滚动满 0.3 秒后，点击 / 空格 / 回车 = 直接落定（`_input` 里吃掉这一下，不会顺手打出牌）
   - 托盘 `z_index = Z_TOOLTIP`：手牌 slot 的 z 是 `0..n`，不给它压不住
   - 术语统一成**成功率**：卡面 / 词条 / 海克斯 / 名词解释里不再出现「爆率」
-- **设置**（主页右上角的小齿轮；**局内右上角也有**）：目前唯一写进磁盘的设置项（`user://settings.cfg`）
+- **设置**（主页右上角的小齿轮；**局内右上角也有**）：全部落盘 `user://settings.cfg`
+  - 其余落盘文件：`user://profile.json`（银行 / 收藏 / 卡组 / 当铺）、`user://foil_styles.cfg`（镭射工坊）、`user://card_overrides.cfg`（卡牌编辑器）
   - 局内打开是**覆盖层**（`settings_panel.gd`），不切场景 —— 切了这场就没了
   - 面板上有「关闭」（回牌桌）和「返回主页」；在局内点后者才会弹确认框，确认后按**撤离失败**结算
   - 演出速度（慢 / 正常 / 快，系数 1.45 / 1.0 / 0.62）—— 只作用于**重复性**演出：骰子、飞卡、飘字、落位、爆牌暂停
   - 骰子动画（每次都掷 / 只押 2·3 / 不播）；爆牌暂停 0.2–1.5 秒
   - 音效开关 + 音量（0–100%，默认开 / 70%），音效全是代码合成的
+  - 卡面镭射开关（默认开；单卡样式去镭射工坊调）
   - 悬停预览开关、成功率图标（✓/!/✗，色弱友好）
   - 战斗日志（全部 / 只显示关键：爆牌、撤离、破产、海克斯、腐蚀…）
   - 界面缩放（小 / 正常 / 大，系数 0.85 / 1.0 / 1.2）；窗口尺寸变化会自动重新套用
@@ -221,10 +229,20 @@
 
 ```
 godot-m0/
-├── project.godot
-├── menu.tscn / codex.tscn / main.tscn / deck.tscn / shop.tscn / fuse.tscn / pawn.tscn / settings.tscn
+├── project.godot          # 项目名「下注」、图标、渲染/清晰度、默认清屏色（深绿黑）
+├── export_presets.cfg     # Windows Desktop / Android 两个导出预设
+├── xiazhu.keystore        # ★ 安卓签名密钥（密码 [REDACTED]，务必备份）
+├── icon.png               # 512×512 应用图标（tools/gen_icon.py 生成）
+├── 游戏场景：menu.tscn / main.tscn / codex.tscn / deck.tscn / shop.tscn /
+│            fuse.tscn / pawn.tscn / settings.tscn
+├── 工具/截图场景：foil_studio.tscn（镭射工坊）/ card_editor.tscn（卡牌编辑器）/
+│            ace_shot.tscn（底牌对比图）/ enemy_shot.tscn（图鉴敌人页）/
+│            sheet.tscn（卡面阵列图）/ card_art_preview.tscn（卡面装饰预览，未启用）
+├── 3D 试验（停用，代码保留）：holo_proto.tscn / holo_card.tscn / hand3d.tscn /
+│            battle3d.tscn / table3d.tscn
+├── *.bat                  # 镭射工坊.bat / 卡牌编辑器.bat / 看原型卡.bat / 看镭射.bat
 ├── scripts/
-│   ├── game_data.gd        # ★ 卡牌、海克斯、起始牌组、敌人、难度档位、阶段与奖励
+│   ├── game_data.gd        # ★ 卡牌、海克斯、起始牌组、敌人、难度档位、阶段与奖励、隐藏卡
 │   ├── gambler.gd          # ★ 一个赌徒 + 押注涨幅/成功率表
 │   ├── combat.gd           # ★ 牌桌流程 + 兑现系数
 │   ├── ui_theme.gd         # ★ 配色 / 主题 / 背景（所有场景共用）
@@ -232,54 +250,51 @@ godot-m0/
 │   ├── overlays.gd         # ★ 遮罩层：选档 / 牌组选择 / 海克斯 / 撤离点 / 破产 / 结算
 │   ├── juice.gd            # ★ 手感层：飞卡 / 飘字 / 血条追赶 / 收手结算演出
 │   ├── sfx.gd              # ★ 音效：代码合成 5 个 WAV（骰子/出牌/收手/爆牌/抽牌），零素材
-│   ├── profile.gd          # ★ 局外数据（银行 / 收藏 / 卡组 / 当铺），现在只是 static var
+│   ├── profile.gd          # ★ 局外数据（银行 / 收藏 / 卡组 / 当铺），无痕存档
+│   ├── settings.gd         # ★ 设置：12 项落盘（user://settings.cfg）
+│   ├── enemy_portrait.gd   # 敌人立绘：加载 / 圆角蒙版 / 占位回退 / 悬停描述
+│   ├── foil_styles.gd      # 镭射样式配置（user://foil_styles.cfg，按 card_id）
+│   ├── table_felt.gd       # 战斗牌桌装饰（柔光）
+│   ├── card_art.gd         # 卡面装饰层（色带/纹样/水印，方案未启用）
 │   ├── menu.gd             # 主页
 │   ├── codex.gd            # 图鉴
 │   ├── collection_screen.gd # 卡组编辑器（详情里带升星台）
 │   ├── shop_screen.gd      # 卡店
 │   ├── fuse_screen.gd      # 合成（3 同名同级 → 1 高一级）
 │   ├── pawn_screen.gd      # 当铺（赎回破产丢掉的牌组）
-│   ├── settings.gd         # ★ 设置：写进磁盘（user://settings.cfg）
 │   ├── settings_panel.gd   # 设置界面本体（独立场景和局内覆盖层共用）
 │   ├── settings_screen.gd  # 独立场景版（主页入口）
-│   └── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
-├── tests/
-│   ├── test_combat.gd
-│   ├── test_archetypes.gd
-│   ├── test_augments.gd
-│   ├── test_stage.gd       # 阶段结构 / 掉落 / 撤离点 / 无尽成长
-│   ├── test_stage_odds.gd  # 阶段通关率估算
-│   ├── test_cards.gd       # 卡实例模型（等级 / 词条）
-│   ├── test_juice.gd       # 手感层：界面显示的伤害必须等于真实伤害
-│   ├── test_preview.gd     # 悬停预览：每一张手牌都要有，且不会被误清
-│   ├── test_extract_flow.gd # 撤离点「继续」之后必须真的开下一场
-│   ├── test_fusion.gd      # 合成规则
-│   ├── test_card_levels.gd # 卡牌三级数值与文案
-│   ├── test_modes.gd       # 三档难度：入场费/强度/收益递增
-│   ├── test_rewards.gd     # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
-│   ├── test_scenes.gd      # 8 个场景全部加载 + 实例化（防「启动灰屏」）
-│   ├── test_settings.gd    # 设置：默认值 / 落盘 / 读回 / 非法值兜底
-│   ├── test_save.gd        # 无痕存档：写盘 → 清内存 → 读回，uid 不撞车
-│   ├── test_invariants.gd  # 随机对局：数值不越界、每局都能结束
-│   ├── test_content.gd     # 全内容冒烟：每张卡 / 词条 / 海克斯都真的打一次
-│   ├── test_ui.gd          # 界面契约：卡片上的数字必须等于战斗层的数字
-│   ├── test_enemy_strength.gd # 敌人强度回归
-│   ├── test_enemy_art.gd      # 敌人立绘：id / PNG / 加载 / 回退 / 图鉴布局
-│   ├── test_card_editor.gd # 卡牌编辑器覆盖层：改名/描述、清除恢复、场景实例化
-│   └── test_sfx.gd        # 音效流：格式/时长/非静音、播放池数量、开关与音量
+│   ├── foil_studio.gd      # 镭射工坊本体
+│   ├── card_editor.gd      # 卡牌编辑器本体
+│   ├── ace_shot.gd / enemy_shot.gd / card_sheet.gd / card_art_preview.gd  # 截图/预览场景
+│   ├── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
+│   └── 3D 试验：holo_card3d.gd / hand3d.gd / battle3d.gd / table3d.gd / card_foil_driver.gd
+├── shaders/
+│   ├── card_foil_2d.gdshader   # ★ 卡面镭射（2D 加色层，正式方案，8 种样式）
+│   ├── rounded_mask.gdshader   # 敌人立绘圆角蒙版（SDF）
+│   └── 3D 试验：card_foil_3d.gdshader / card_side_3d.gdshader / card_back_3d.gdshader / card_foil.gdshader
+├── assets/
+│   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
+├── tests/                  # 28 个测试（见「二十八个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
-│   ├── 下注-设计与系统说明书.pdf  # ★ 32 页图文说明书（卡牌全表 / 海克斯 / 敌人 / 平衡数据）
-│   ├── 下注-设计与系统说明书.docx # 同一份的 docx 源
-│   ├── content.json        # 游戏内容导出（说明书的数据源，由 tools/dump_content.gd 生成）
+│   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 海克斯 / 敌人 / 平衡数据）
+│   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
+│   ├── content.json / cards_dump.json  # 游戏内容导出（两份说明书的数据源）
 │   ├── img/                # 卡面阵列图（由 card_sheet.gd 渲染）
-│   ├── 赌场搜打撤_v1.md
-│   ├── 赌博流派设计_v1.md
-│   ├── 肉鸽卡牌设计文档_v1.md
-│   └── 界面美化指南.md
+│   ├── 卡牌全解_v1.md / 卡牌动态文本_敲定稿_v1.md / 卡牌文本修改提案_v1.md
+│   ├── 平衡报告_v1.md / 敌人立绘提示词_v1.md / 教学局思路_v1.md
+│   └── 赌场搜打撤_v1.md / 赌博流派设计_v1.md / 肉鸽卡牌设计文档_v1.md / 界面美化指南.md
 ├── tools/                  # 文档生成流水线（不参与游戏运行）
 │   ├── dump_content.gd     # Godot：把 GameData 导成 docs/content.json
-│   └── build_doc.py        # Python：content.json + 截图 → docx（再转 pdf）
-├── sheet.tscn / scripts/card_sheet.gd  # 渲染卡面阵列图用
+│   ├── build_doc.py        # Python：content.json + 截图 → 系统说明书 docx
+│   ├── dump_cards.gd       # Godot：把卡面文案导成 docs/cards_dump.json
+│   ├── build_cards_doc.py  # Python：cards_dump.json → 卡牌效果详解 docx
+│   ├── gen_enemy_art.py    # PIL：生成 15 张敌人占位立绘
+│   ├── add_enemy_ids.py    # 幂等脚本：给 OPPONENTS 补 "id" 字段
+│   ├── gen_icon.py         # PIL：生成 icon.png
+│   ├── stitch_styles.py    # PIL：拼 8 种镭射样式对比图
+│   └── check_dump.py / _chk.py  # 数据核对小工具
+├── build/                  # 导出成品（gitignore）：下注_v1.0.exe + .pck + .apk
 └── README.md
 ```
 
@@ -288,9 +303,16 @@ godot-m0/
 文档里的卡名、数值、价格、敌人数值全部读自游戏代码，改完卡不会和文档脱节：
 
 ```
-godot --headless --path godot-m0 --script res://tools/dump_content.gd
+godot --headless --path godot-m0 --script res://tools/dump_content.gd   # → docs/content.json
 godot --path godot-m0 sheet.tscn -- tier1 tier1     # 卡面阵列图（tier1/2/3、affix、levels、archetype）
 python tools/build_doc.py                          # → docs/下注-设计与系统说明书.docx
+```
+
+卡牌效果详解（给玩家的逐张说明）同理：
+
+```
+godot --headless --path godot-m0 --script res://tools/dump_cards.gd    # → docs/cards_dump.json
+python tools/build_cards_doc.py                                        # → docs/下注-卡牌效果详解.docx
 ```
 
 ---
@@ -308,18 +330,19 @@ const TIER_NAMES := ["小注", "中注", "重注"]
 每张卡用 `"tier": 0/1/2` 标档位。加新卡时只要写进 `CARDS`，
 在图鉴里会自动按 小注 → 中注 → 重注 排序。
 
-**每张卡有两个文案字段**：
+**每张卡的文案字段**：
 
-- `desc` —— 卡面用，**≤ 30 字**，只写"这张卡干什么"，把数值换成玩家听得懂的收益
-- `detail` —— 图鉴用，可以写算式、举例、和什么卡配合
+- `CARD_DESC[id] = [Lv1, Lv2, Lv3]` —— 卡面三级文案，**每级一条**，把数值写成人话
+- `CARD_STRATEGY[id]` —— 图鉴「怎么理解」，**不写数字**（数字进 CARD_LV），防止三处文案各自漂移
+- 战斗手牌的动态数字由 `desc_at_bet(card, bet)` 按当前押注档位生成（见「战斗卡面动态数字」）
 
-> 写 `desc` 的规矩：不写 `+=` / `×` 这类符号，不解释术语，
+> 写卡面文案的规矩：不写 `+=` / `×` 这类符号，不解释术语，
 > 把"每 1 点保险 +0.006 兑现"改写成"每 10 点保险，伤害 +15%"。
 
 **押注涨幅和成功率** → `scripts/gambler.gd` 顶部：
 
 ```gdscript
-const BET_GAIN := [1, 3, 6]
+const BASE_BET_GAIN := [1, 3, 6]
 var bet_bust: Array = [0.10, 0.20, 0.35]
 ```
 
@@ -406,6 +429,15 @@ godot --path . res://main.tscn     -- shotmany      # 9 张手牌：扇形自动
 godot --path . res://main.tscn     -- shotplay      # 出牌飞行（半路）
 godot --path . res://main.tscn     -- shotcash      # 收手结算（倍率→伤害）
 godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追赶
+godot --path . res://main.tscn     -- shotdesc      # 战斗手牌（押 1）动态卡面数字
+godot --path . res://main.tscn     -- shotdesc3     # 战斗手牌（押 3）动态卡面数字 + 等级三色
+godot --path . res://main.tscn     -- shotaug2      # 海克斯三选一（只剩两张转行，看「会给这些牌」）
+godot --path . res://main.tscn     -- shotwindup    # 庄家回合前摇（「庄家要出 N」）
+godot --path . res://main.tscn     -- shotrundeck   # 局内「牌组」按钮打开的覆盖层
+godot --path . res://main.tscn     -- shotportraittip # 悬停敌人头像的描述 tooltip
+godot --path . res://foil_studio.tscn -- shotstudio style=N card=guard   # 镭射工坊指定样式
+godot --path . res://enemy_shot.tscn  # 图鉴敌人页（3 列 5 行带立绘）
+godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 ```
 
 > `shotplay` / `shotcash` / `shotdmg` 抓的是动画中间帧，会先等 0.4 秒让界面渲染出来。
@@ -421,12 +453,12 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - 文字永远不被压花：镭射层插在 `CardView` 的"卡图"和"文字"之间，两层都是普通 2D 控件。
 - 不糊、不掉帧：没有 3D 视口、没有烘焙、没有 `ViewportTexture`；一屏十几张卡也只是多了十几个矩形。
 - 每张卡的色相由 `GameData.card_uid(card) % 97` 决定，一排卡片不会闪成同一个颜色。
-- 强度是设置项：**设置 → 画面 → 卡面镭射：关 / 低 / 中 / 高**，
-  对应 `Settings.FOIL_MODES` = 0 / 0.14 / 0.26 / 0.44（默认中），存进 `settings.cfg`。
+- **正式版默认态**：全部卡（彩蛋「底牌」除外）都是 0 号「平滑箔面」，强度 0.8、光带密度 1.0、流速 0.18（`FoilStyles._params` 默认值，`reset_all()` 同值）；单张卡的样式仍可在镭射工坊里改。
+- 开关是设置项：**设置 → 画面 → 卡面镭射：开 / 关**（`Settings.FOIL_MODES` = 0.8 / 0，默认开），存进 `settings.cfg`。
 - 手牌、卡店、图鉴大卡、战利品三选一用的是同一个 `CardView`，所以镭射到处都是一致的
   —— 图鉴那张大卡是静态的，不跟鼠标。
 
-命令行可以临时压过设置对比四档：`godot --path godot-m0 main.tscn -- foil=off|low|mid|high`。
+命令行可以临时压过设置：`godot --path godot-m0 main.tscn -- foil=off|on`。
 
 ### 镭射工坊（给卡挑样式的工具）
 
@@ -435,7 +467,7 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 左边是同一张卡的三种真实尺寸预览（手牌 1.0 / 卡店 0.65 / 图鉴 1.15），右边是：
 
 - **8 种样式**：0 平滑箔面 / 1 棱镜条带 / 2 光谱扫 / 3 雨幕 / 4 星屑 / 5 星云 / 6 雨滴涟漪 / 7 猫眼
-- **三个全局参数**：强度 0~0.8、光带密度 0.4~6、流动速度 0~0.6
+- **三个全局参数**：强度 0~0.8、光带密度 0.4~6、流动速度 0~0.6（默认 0.8 / 1.0 / 0.18）
 - **套用**：只给这张卡 / 所有卡 / 清除这张 / 上一张 下一张 / 全部重置
 
 配置存 `user://foil_styles.cfg`（`card_id → 样式`，不是 uid：同名卡在玩家眼里是同一张牌）。
@@ -459,16 +491,18 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 
 ## 敌人立绘（占位符，等真美术换图）
 
-图鉴的**敌人页**每个敌人左边有一张 120×160 的立绘。现在全是**代码生成的占位符**：
+图鉴的**敌人页**每个敌人左边有一张 120×160 的立绘，**战斗界面**庄家行左侧也有一张 86×114 的（悬停可看敌人描述）。现在全是**代码生成的占位符**：
 
 - 图在 `assets/enemies/<id>.png`（15 张，300×400），`<id>` 是英文名
   （`novice`/`imp`/`cheater`/`abacus`/`taxman`/`rake`/`doubleshift`/`jinx`/
   `bookkeeper`/`madman`/`croupier`/`mirror`/`duo`/`boss`/`corroder`），
   文件不存在时会退回「首字 + 档位色带」的纯代码占位。
 - **换真美术 = 用同名文件覆盖这张 PNG**（建议 3:4 竖版），一行代码都不用改。
+- 显示时挂 `shaders/rounded_mask.gdshader` 圆角蒙版（SDF 画圆角，不重做图），所以图鉴里立绘是圆角的。
 - 占位符由 `tools/gen_enemy_art.py` 生成（PIL，读 `game_data.gd` 的名字/档位，不漂移）；
   OPPONENTS 里的 `"id"` 字段由 `tools/add_enemy_ids.py` 写入，运行时用 `GameData.opponent_id()` 取。
 - 想重新生成：`python tools/gen_enemy_art.py`；总览图 `_enemies_placeholders.png`、图鉴截图 `_enemies.png`。
+- 注意：立绘必须走 `ResourceLoader.load()`（导入产物），`Image.load_from_file("res://...")` 在导出后的 exe/apk 里拿不到图。
 
 ## 卡面等级三色 + 海克斯竖卡
 
@@ -489,7 +523,7 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - **主页**：标题「下 注」呼吸金闪（正弦循环）、全部按钮金棕 stylebox + hover 抬升 1.04、进入场景黑幕淡入。
 - **过渡**：所有场景跳转走黑幕淡出（menu.gd `_go`），战斗/图鉴进入时淡入；黑幕插在背景之上、齿轮之下（保住「齿轮是最后一个子节点」的不变量，见 `test_scenes`）。
 - **截图模式不受影响**：`-- shot*` 参数下跳过所有动画，保证开发截图确定性。
-- **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、横屏 sensor_landscape）。导出需要先装模板：`AppData\Roaming\Godot\export_templates\4.7.2.stable\`；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`；安卓导出若报 apksigner「拒绝访问」，把环境变量 `TMP/TEMP` 指到可写目录即可。
+- **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、横屏 sensor_landscape）。`build/` 在 `.gitignore` 里（成品不进库，需要时再导）。导出需要先装模板（`AppData\Roaming\Godot\export_templates\4.7.2.stable\`）；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`；安卓导出若报 apksigner「拒绝访问」，把环境变量 `TMP/TEMP` 指到可写目录即可。**只在用户说「封装」时重新打包**（开发约定）。
 - **签名密钥**：`xiazhu.keystore`（别名 xiazhu、密码 [REDACTED]）—— 安卓后续升级必须用同一把钥匙，**务必备份**。
 - **已出成品**：`build/下注_v1.0.exe` + `下注_v1.0.pck`（两文件放一起运行）、`build/下注_v1.0.apk`（已签名，可直装）。
 - **图标**：`icon.png`（512×512，牌桌绿 + 金边 + 「注」）由 `tools/gen_icon.py` 生成，`project.godot` 的 `config/icon` 指向它；想换图标改脚本重跑，别手 P。
@@ -561,26 +595,35 @@ python tools/build_cards_doc.py                                 # 生成 docx
 `hand3d.tscn`、`holo_proto.tscn`。
 
 
-## 数值现状（贪心 AI，每张押 3，25 次）
+## 数值现状
 
-| 敌人 | 胜率 |
-|---|---|
-| 庄家·小鬼 | 96% |
-| 老千 | 92% |
-| 收税人 | 64% |
-| 抽水机 | 52% |
-| 疯子 | 48% |
-| 荷官 | 52% |
+详见 `docs/平衡报告_v1.md`。基线（贪心 AI、每张押 3）：
 
-Tier 1 是入门（90%+），Tier 2 中等（50–65%），Tier 3 硬（约 50%）。
-注意这是不会攒筹码、不会算账的 AI，25 次样本噪声也有 ±10%。
+- 撤离点① 通过率约 **65–70%**，撤离点② 约 **26%** —— ②是搜打撤的「赌徒时刻」，故意不设成白送场
+- 普通场一阶段约 139 金（大 Boss 占 38%）；困难场金币 ×4 才追得上通过率指数掉
+- ② 的补偿靠**深潜阶梯**（Lv2/词条保底、深层 Lv3），不靠提高通过率
+- 明确不改的四条：伤害公式（兑现 × 倍率²）、兑现系数 0.8 vs 0.4、押注表 [1,3,6]、6 场一阶段
+
+> 旧版 6 敌人的 25 次小样本快照已删（噪声 ±10% 且敌人早扩到 15 个），一切以平衡报告为准。
 
 ---
+
+## 开发约定（给以后的自己和下一个接手的人）
+
+- **只在用户明确说「封装 / 打包」时才重新导出 exe/apk**（用户 2026-11-27 定的规矩）；平时改完代码跑测试 + 提交即可。
+- **绝不用 PowerShell 重写含中文的文件**（`Set-Content`/`Out-File` 会把编码弄坏，历史上毁过一次 `main.gd`）；改中文文件用 Python `io.open(..., encoding='utf-8', newline='\n')` 或本会话的编辑工具。
+- **`.bat` 文件的注释必须是 ASCII**（cmd 里中文注释会乱码），正文想显示中文就 `chcp 65001`。
+- **PCRE 不认 `\u2013` 转义**：正则里要 en-dash 就写真的 `–` 字符。
+- **提交前跑全量测试**（下面 28 个，判据=退出码 + 无 `FAIL` 行 + 无 `SCRIPT ERROR`）；加新场景必须把它加进 `test_scenes.gd` 的 SCENES 列表（有过一次主页灰屏就是这么漏的）。
+- **删 `if` 分支必须连 `else` 一起删**（漏过一次，`overlays.gd` 解析失败拖挂 3 个测试）；改完立刻跑一遍对应测试而不是只看 diff。
+- 截图验证用 PIL 做像素统计（均值/色板普查/连通域），别靠「肉眼看图」。
+- 存档四个文件：`profile.json` / `settings.cfg` / `foil_styles.cfg` / `card_overrides.cfg`，都在 `user://`（现在映射到 `%APPDATA%\Godot\app_userdata\下注`）。
+- 安卓升级必须沿用 `xiazhu.keystore`（密码 `[REDACTED]`），丢了只能换包名重上架。
 
 ## 玩完请回答
 
 1. **六个对手打起来，你能感觉到"性格"吗？** 哪个最明显？
 2. **回到主页 / 重新开始，够不够顺手？**
-3. **图鉴里 20 张卡，有没有你一次都没用过的？**
+3. **图鉴里 36 张卡，有没有你一次都没用过的？**
 
 第 3 题能告诉我哪些卡是废的。
