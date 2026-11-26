@@ -505,6 +505,22 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
   修法：`project.godot` 加 `application/run/max_fps=120` + `display/window/vsync/vsync_mode=1`。
 - **顺带修的第五个**：出牌时飞出去的那张「幽灵卡」是 `juice.fly_card` 重新造的，没带战斗手牌的动态文案 —— 牌一飞出去文字就从「+6 倍率」变回公式。现在 `fly_card(..., desc)` 带上同一份文案（`test_bugfix` 里有断言）。
 
+## 上桌规则修正（2026-11-27 第二批）
+
+上架前玩家报的六个漏洞 + 三个界面要求，全部改完并写进 `test_bugfix.gd` 的 `_test_run_rules()`：
+
+- **① 入场费不够也能进** —— 以前 `_pay_entry_fee()` 是「把剩下的花光也算你入场，欠的不追」。现在 `_can_afford_mode(id)` 先判余额：钱不够直接拒绝、右下角弹一条红字 `overlays.notice()`，难度卡上会写「入场费 100 —— 银行只有 50」并压暗；新手场永远免费，所以永远还有地方可去。
+- **② 每换一个敌人就回满血** —— 以前 `_start_battle()` 每次都把 `GameData.RUN_HP` 传给 `combat.setup()`。现在有 `var run_hp`：赢下一场时记 `combat.player.bankroll`，**只有推进到新阶段才回满**。
+- **③ 卡组页 / 图鉴第一排卡面被削平、左边被切** —— 卡面边框往外扩 2px，正好贴住 `ScrollContainer` 的裁剪边界，被 `clip_contents` 削掉。修法：两个页面都在 grid 外面包 6px `MarginContainer`。
+- **④ 直接杀进程能带不满 9 张的牌组进游戏** —— `_start_battle()` 入口现在做强校验：不满 `Profile.MAX_DECK` 就先试 `ensure_deck_ready()` 自动补齐，补齐不了直接弹选牌组、不许开打（不管从哪条路进来）。
+- **⑤ 图鉴敌人立绘没圆角** —— 新增 `shaders/rounded_mask.gdshader`（SDF 圆角蒙版），`EnemyPortrait.make_portrait()` 给 TextureRect 挂这个材质。**用蒙版而不是把 PNG 切成圆角**，是为了以后换真美术时不用重做图。
+- **⑥ 战利品直接进了战斗牌组** —— 删掉 `_on_loot_picked()` 里的 `run_deck.append(card)`（以及底牌的同类一行）。战利品现在只进 `run_loot_cards`，**撤离成功才 `Profile.add_to_collection()`**。
+- **界面要求 A：悬停敌人头像看描述** —— `EnemyPortrait.describe(opp)` 拼「名字 · 档位 / 描述 / 本金 · 每张押多少 · 特殊规则」，用自绘 tooltip 显示（内置 tooltip 没中文字体）。
+- **界面要求 B：左侧金币收益** —— 战斗左边「本局收益 +N」，数字变化用 `tween_method` 滚动 0.55s（CUBIC/EASE_OUT）+ 数字弹一下，下面一行「战利品 N 张」。
+- **界面要求 C：右侧「牌组」按钮** —— 打开本局实时牌组：按 `card_id` 聚合（`Lv2 压注 ×3`）、桌上金币、剩余本金、战利品列表（标明「撤离成功才带得走」）。截图开关 `-- shotrundeck`。
+
+**顺带修掉一个导出隐患**：`EnemyPortrait.load_texture()` 原来用 `Image.load_from_file("res://...")`，导出后 `res://` 里的 PNG 只有导入产物，这条读法在 exe/apk 里拿不到图（编辑器里还会警告 `Loaded resource as image file, this will not work on export`）—— 现在优先 `ResourceLoader.load()`，只有开发期刚生成、还没导入的图才回退到 `Image` 读法。
+
 ## 卡牌效果说明书（Word / PDF）
 
 给「看不懂卡面」的玩家写的逐张说明，**卡面文字由代码直接导出**（`tools/dump_cards.gd` → `docs/cards_dump.json`），所以永远和游戏内一致：

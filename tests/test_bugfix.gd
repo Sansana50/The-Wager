@@ -13,6 +13,7 @@ extends SceneTree
 const GameData = preload("res://scripts/game_data.gd")
 const Combat = preload("res://scripts/combat.gd")
 const Juice = preload("res://scripts/juice.gd")
+const Profile = preload("res://scripts/profile.gd")
 
 var fails := 0
 var _msgs: Array = []
@@ -31,6 +32,7 @@ func _initialize() -> void:
 	_test_moat_keeps_insurance()
 	_test_damage_message()
 	_test_fly_card_desc()
+	await _test_run_rules()
 	print("")
 	if fails == 0:
 		print("ALL PASS")
@@ -171,3 +173,69 @@ func _collect_labels(n: Node, out: Array) -> void:
 		out.append(n.text.replace("\n", " "))
 	for c in n.get_children():
 		_collect_labels(c, out)
+
+
+# ------------------------------------------------------------
+#  用户 2026-11-27 第二批：入场费 / 血量跨场 / 战利品 / 牌组校验
+# ------------------------------------------------------------
+func _test_run_rules() -> void:
+	print("== 第二批：上桌规则 ==")
+	Profile.disable_persistence()
+	Profile.bank = 500
+	Profile.mode = GameData.MODE_NORMAL
+	Profile.collection = []
+	Profile.active_deck = []
+
+	var main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await self.process_frame
+	await self.process_frame
+
+	# 入场费：钱不够就上不了这张桌子（以前是「把剩下的花光也算你入场」）
+	check(main._can_afford_mode("normal"), "银行 500 → 普通场进得去")
+	Profile.bank = 50
+	check(not main._can_afford_mode("normal"), "银行 50 → 普通场进不去")
+	check(not main._can_afford_mode("hard"), "银行 50 → 困难场进不去")
+	check(main._can_afford_mode("rookie"), "新手场永远免费（永远还有地方可去）")
+
+	# 扣费是真的扣
+	Profile.bank = 500
+	Profile.mode = GameData.MODE_NORMAL
+	main._pay_entry_fee()
+	check(Profile.bank == 400, "普通场入场费 100 真扣了（500 → %d）" % Profile.bank)
+
+	# 血量跨场保留：赢一场不回满，只有进新阶段才回满
+	main.run_deck = GameData.normalize_deck(GameData.STARTER_DECKS[0]["cards"])
+	main.stage_index = 0
+	main.fight_index = 0
+	main.stage_fights = GameData.pick_stage(0, Profile.mode)
+	main.run_hp = GameData.RUN_HP
+	main._start_battle()
+	check(main.run_hp == GameData.RUN_HP, "新的一局第一场满血（%d）" % main.run_hp)
+	check(main.combat.player.bankroll == GameData.RUN_HP, "第一场开局本金 = 100")
+
+	main.combat.player.bankroll = 63
+	main._on_combat_won()
+	check(main.run_hp == 63, "赢下一场后血量留在 63（不自动回满）")
+	check(main.combat.player.bankroll == 63, "下一场开局本金 = 63")
+
+	main.fight_index = main.stage_fights.size()   # 这一段打完了 → 下一场就是新阶段
+	main.run_hp = 41
+	main._start_battle()
+	check(main.run_hp == GameData.RUN_HP, "进新阶段才回满（41 → %d）" % main.run_hp)
+
+	# 战利品：选进 run_loot_cards，但不进战斗中的牌组（撤离成功才带出）
+	main.run_deck = GameData.normalize_deck(GameData.STARTER_DECKS[0]["cards"])
+	var deck_before: int = main.run_deck.size()
+	main.run_loot_cards = []
+	main.loot_choices = [GameData.make_card("press", 1, "")]
+	main._on_loot_picked(0)
+	check(main.run_loot_cards.size() == 1, "战利品记在 run_loot_cards")
+	check(main.run_deck.size() == deck_before, "战利品不进战斗中的牌组（%d 张不变）" % deck_before)
+
+	# 牌组不满 9 张不许开打：收藏又凑不出一副 → 弹选牌组，而不是带半副牌进场
+	main.run_deck = main.run_deck.slice(0, 3)
+	Profile.active_deck = []
+	Profile.collection = []
+	main._start_battle()
+	check(main.overlay.visible, "牌组只有 3 张且收藏不够 → 不能开打（弹选牌组）")

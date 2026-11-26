@@ -136,7 +136,13 @@ func _rebuild() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(grid)
+	# 卡面边框往外扩 2px 且圆角，ScrollContainer 会把它裁掉：
+	# 第一行看起来「上面被削平」、第一列「左边被切掉」。留 6px 余量。
+	var grid_wrap := MarginContainer.new()
+	for side in ["left", "top", "right", "bottom"]:
+		grid_wrap.add_theme_constant_override("margin_" + side, 6)
+	scroll.add_child(grid_wrap)
+	grid_wrap.add_child(grid)
 
 	_refresh()
 	if overlay != null:
@@ -334,6 +340,7 @@ func _refresh() -> void:
 		grid.add_child(chip)
 
 
+
 func _add_card(index: int) -> void:
 	if index < 0 or index >= Profile.collection.size():
 		return
@@ -371,3 +378,4 @@ func _go_back() -> void:
 		hint_label.add_theme_color_override("font_color", Color("#C0392B"))
 		return
 	get_tree().change_scene_to_file("res://menu.tscn")
+

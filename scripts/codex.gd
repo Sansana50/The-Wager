@@ -126,7 +126,13 @@ func _build() -> void:
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
-	center.add_child(grid)
+	# 卡面边框往外扩 2px，滚动区会把它裁掉（和卡组页同款问题）。
+	# 外面包 6px 余量，标题行下面的第一排卡才不会被削平。
+	var grid_wrap := MarginContainer.new()
+	for side in ["left", "top", "right", "bottom"]:
+		grid_wrap.add_theme_constant_override("margin_" + side, 6)
+	center.add_child(grid_wrap)
+	grid_wrap.add_child(grid)
 
 	_build_overlay()
 
@@ -449,24 +455,13 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 	row.add_theme_constant_override("separation", 14)
 	panel.add_child(row)
 
-	var tex: Texture2D = EnemyPortrait.load_texture(GameData.opponent_id(opp))
-	if tex != null:
-		var portrait := TextureRect.new()
-		portrait.texture = tex
-		portrait.custom_minimum_size = Vector2(120, 160)
-		# 关键：默认 SIZE_FILL 会吃掉 HBox 的全部剩余宽度，把立绘撑到整列宽
-		# （300px 原图尺寸），3 列直接溢出屏幕。必须收住。
-		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		# 关键2：TextureRect 的 expand_mode 默认 KEEP_SIZE，纹理尺寸会参与最小
-		# 尺寸计算 → custom_minimum_size(120,160) 被 300×400 顶掉。必须
-		# EXPAND_IGNORE_SIZE 让纹理不影响布局，再由 stretch_mode 负责缩放。
-		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		row.add_child(portrait)
-	else:
-		var fb: Control = EnemyPortrait.make_fallback(opp, 120.0, 160.0)
-		fb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		row.add_child(fb)
+	# 立绘统一走 make_portrait：有图带圆角蒙版，没图回退到色框占位。
+	# （关键1/2 两条坑现在藏在 EnemyPortrait 里：SHRINK_CENTER 防 HBox 撑满整列、
+	#  EXPAND_IGNORE_SIZE 防 300×400 原图尺寸顶掉 custom_minimum_size）
+	var portrait: Control = EnemyPortrait.make_portrait(opp, 120.0, 160.0, 14.0)
+	portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	portrait.custom_minimum_size = Vector2(120, 160)
+	row.add_child(portrait)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)

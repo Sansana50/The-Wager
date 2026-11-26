@@ -52,7 +52,7 @@ const DICE_SKIP_AFTER := 0.30      # 滚动这么久之后，点一下就直接�
 # ============================================================
 
 var run_deck: Array = []
-var entry_stake := GameData.RUN_HP   # 本局本金（= 血量上限），三档都是 100
+var run_hp := GameData.RUN_HP   # 本局当前血量（= 本金）。跨场保留，只有进新阶段才回满
 var run_loot := 0            # 本局赢到的钱：离场才入袋，破产就没了
 var run_loot_cards: Array = []  # 本局拿到的战利品卡：撤离才进收藏
 var loot_choices: Array = []
@@ -72,6 +72,13 @@ var _dice_start_ms := 0
 var starter_choices: Array = []
 var combat: Combat = null
 var _loot_shown := 0
+# 左侧「本局收益」浮条 + 右侧「牌组」小按钮（v6：让玩家随时知道这局挣了多少、手上有什么）
+var loot_panel: VBoxContainer
+var loot_value_label: Label
+var loot_cards_label: Label
+var deck_btn: Button
+var _loot_display := 0.0
+var _loot_tween: Tween
 
 var selected_bet := 1
 var input_locked := false
@@ -172,7 +179,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args or "shotaug2" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args or "shotaug2" in cli_args or "shotrundeck" in cli_args or "shotportraittip" in cli_args:
 		_capture_and_quit()
 	elif cli_args.is_empty():
 		_fade_in()
@@ -330,6 +337,24 @@ func _capture_and_quit() -> void:
 		_refresh_bar()
 		_play_card_at(0)
 		_shot_delay = 1.62
+	elif "shotportraittip" in args:
+		# 悬停敌人头像 → 显示这个人的底细
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		_refresh_bar()
+		_on_portrait_hover(true)
+		_shot_delay = 0.40
+	elif "shotrundeck" in args:
+		# 「牌组」按钮打开的当局卡组覆盖层
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		run_loot = 47
+		run_loot_cards = [GameData.make_card("press", 2, "")]
+		_refresh_bar()
+		_open_run_deck()
+		_shot_delay = 0.45
 	elif "shotplay" in args:
 		# 出牌飞行：抓到卡片飞在半路的画面
 		if starter_choices.size() > 0:
@@ -561,7 +586,6 @@ func _build_ui() -> void:
 	hand_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_row.resized.connect(_layout_hand)
 	root.add_child(hand_row)
-
 	# 牌桌（只是氛围）：垫在手牌区最底下，第一张牌叠上去之前就在
 	table_felt = TableFelt.new()
 	table_felt.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -668,6 +692,54 @@ func _build_ui() -> void:
 	end_turn_button.pressed.connect(_on_end_turn_pressed)
 	action_row.add_child(end_turn_button)
 
+	# ---- 本局收益（左侧浮条）----
+	# 战斗中「这局挣了多少」只有在撤离时才结算，但那正是玩家最想知道的数字之一。
+	# 放在手牌区左侧空白里，不占布局；数字变动滚动着走。
+	loot_panel = VBoxContainer.new()
+	loot_panel.add_theme_constant_override("separation", 0)
+	loot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(loot_panel)
+	loot_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	loot_panel.offset_left = 22
+	loot_panel.offset_right = 186
+	loot_panel.offset_top = -46
+	loot_panel.offset_bottom = 46
+
+	var loot_caption := Label.new()
+	loot_caption.text = "本局收益"
+	loot_caption.add_theme_font_size_override("font_size", 12)
+	loot_caption.add_theme_color_override("font_color", C_TEXT_DIM)
+	loot_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	loot_panel.add_child(loot_caption)
+
+	loot_value_label = Label.new()
+	loot_value_label.text = "+0"
+	loot_value_label.add_theme_font_size_override("font_size", 28)
+	loot_value_label.add_theme_color_override("font_color", C_GOLD)
+	loot_value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	loot_panel.add_child(loot_value_label)
+
+	loot_cards_label = Label.new()
+	loot_cards_label.text = "战利品 0 张"
+	loot_cards_label.add_theme_font_size_override("font_size", 12)
+	loot_cards_label.add_theme_color_override("font_color", Color("#8FE0B0"))
+	loot_cards_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	loot_panel.add_child(loot_cards_label)
+
+	# ---- 牌组按钮（右侧浮钮）：随时看本局牌组 + 还没带出的战利品 ----
+	deck_btn = Button.new()
+	deck_btn.text = "牌组"
+	deck_btn.tooltip_text = "本局牌组与战利品"
+	deck_btn.custom_minimum_size = Vector2(78, 34)
+	deck_btn.add_theme_font_size_override("font_size", 14)
+	deck_btn.pressed.connect(_open_run_deck)
+	add_child(deck_btn)
+	deck_btn.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	deck_btn.offset_left = -100
+	deck_btn.offset_right = -22
+	deck_btn.offset_top = -17
+	deck_btn.offset_bottom = 17
+
 	# ---- 特效层（在手牌之上、遮罩层之下）----
 	juice.setup(self)
 
@@ -746,7 +818,7 @@ func _start_run() -> void:
 	stage_index = 0
 	fight_index = 0
 	stage_fights = []
-	entry_stake = 0
+	run_hp = GameData.RUN_HP
 	run_augments = []
 	used_augments = []
 	starter_choices = []
@@ -759,13 +831,19 @@ func _start_run() -> void:
 
 
 func _on_mode_picked(id: String) -> void:
+	# 钱不够就不许上桌 —— 以前是「把剩下的花光也算你入场」，等于破产了还能随便进
+	if not _can_afford_mode(id):
+		overlays.notice("银行不够：%s 要 %d 金，你现在只有 %d。" % [
+			str(GameData.mode(id)["name"]), GameData.mode_fee(id), Profile.bank])
+		return
 	Profile.mode = id
 	ace_taken = false   # 新的一局，彩蛋重新开放
 	# 记住这张桌子，下次开局默认还站这儿
 	if Settings.default_mode != id:
 		Settings.default_mode = id
 		Settings.save_to_disk()
-	entry_stake = _pay_entry_fee()
+	_pay_entry_fee()
+	run_hp = GameData.RUN_HP
 	stage_fights = GameData.pick_stage(0, Profile.mode)
 
 	# 还没配过卡组 → 让新手先三选一；配过就直接用
@@ -776,13 +854,16 @@ func _on_mode_picked(id: String) -> void:
 		overlays.show_deck_select()
 
 
-# 入场费按档位扣（新手 0 / 普通 100 / 困难 233），但本金永远是 100。
+# 入场费按档位扣（新手 0 / 普通 100 / 困难 233）。
 # 入场费是成本，不是血量 —— 否则「困难入场费更贵」就等于「困难开局血更厚」。
-# 银行不够时把剩下的花光也算你入场了 —— 欠的不追，你永远能再开一局。
-func _pay_entry_fee() -> int:
+# 银行不够 = 上不了这张桌子（新手场永远免费，所以永远还有地方可去）。
+func _can_afford_mode(id: String) -> bool:
+	return Profile.bank >= GameData.mode_fee(id)
+
+
+func _pay_entry_fee() -> void:
 	Profile.bank = maxi(0, Profile.bank - GameData.mode_fee(Profile.mode))
 	Profile.save_now()
-	return GameData.RUN_HP
 
 
 # 开局选档时后面还没有战场，把遮罩做成完全不透明，
@@ -800,13 +881,28 @@ func _start_battle() -> void:
 	overlay.visible = false
 	overlays.clear()
 	_set_overlay_solid(false)
+
+	# 牌组必须满 9 张才开打：强杀进程、中途改牌组都可能留下半副牌。
+	# 这里再兜一次底 —— 宁可把玩家送回选牌组，也不让他拿 5 张牌进场。
+	if run_deck.size() != Profile.MAX_DECK:
+		if Profile.ensure_deck_ready():
+			run_deck = GameData.normalize_deck(Profile.active_deck)
+		if run_deck.size() != Profile.MAX_DECK:
+			overlays.show_deck_select()
+			return
+
 	busts_this_fight = 0
 
 	# 打完大 Boss 选"继续" → 自动进入下一阶段
+	var new_stage := false
 	while fight_index >= stage_fights.size():
 		stage_index += 1
 		stage_fights = GameData.pick_stage(stage_index, Profile.mode)
 		fight_index = 0
+		new_stage = true
+	if new_stage:
+		# 血量只在新阶段回满：同一阶段里连打 6 场，血是攒着用的
+		run_hp = GameData.RUN_HP
 
 	combat = Combat.new()
 	combat.state_changed.connect(_refresh_ui)
@@ -830,7 +926,7 @@ func _start_battle() -> void:
 	log_box.clear()
 	_log_hold = false
 	_log_buffer.clear()
-	combat.setup(run_deck, entry_stake, stage_fights[fight_index], run_augments, stage_index)
+	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index)
 	current_opponent = stage_fights[fight_index]   # combat 不存对手字典，UI 自己留一份
 	_refresh_ui()
 
@@ -954,6 +1050,8 @@ func _loot_of_slot(i: int) -> int:
 
 
 func _on_combat_won() -> void:
+	# 把这一场剩下的血带到下一场（没进新阶段就不回满）
+	run_hp = maxi(1, combat.player.bankroll)
 	run_loot += _loot_of_slot(fight_index)
 	var was_boss := GameData.is_boss_slot(fight_index)
 	var kind := GameData.slot_kind(fight_index)
@@ -978,8 +1076,7 @@ func _on_combat_busted() -> void:
 func _grant_ace() -> void:
 	ace_taken = true
 	var ace := GameData.make_card("ace", 3, "")
-	run_loot_cards.append(ace)
-	run_deck.append(ace)   # 和普通战利品一样，这一局立刻能用
+	run_loot_cards.append(ace)   # 也是战利品：撤离成功才进收藏
 	combat.message.emit("庄家把底牌留在了桌上 —— 你得到了「底牌」。")
 	Sfx.play("cash")
 	juice.pop_text("庄家把底牌留在了桌上", get_viewport_rect().size * Vector2(0.5, 0.42),
@@ -1012,7 +1109,8 @@ func _on_loot_picked(index: int) -> void:
 		return
 	var card: Dictionary = loot_choices[index]
 	run_loot_cards.append(card)
-	run_deck.append(card)  # 这一局立刻能用
+	# 战利品只在撤离成功那一刻才真正归你（_do_extract 里进收藏）。
+	# 以前这里顺手塞进 run_deck，等于战利品当场就能用 —— 那是白送的。
 	overlays.show_extract()
 
 
@@ -1133,6 +1231,43 @@ func _pop_loot() -> void:
 	tw.tween_property(loot_label, "modulate", Color.WHITE, 0.45)
 
 
+# 左侧「本局收益」：数字从旧值滚到新值（0.55 秒），再弹一下。
+# 直接改字会像「跳变」——从 +88 跳到 +145 玩家根本看不见中间过程。
+func _refresh_loot_panel() -> void:
+	if loot_value_label == null:
+		return
+	var target := float(run_loot)
+	if absf(target - _loot_display) > 0.01:
+		if _loot_tween != null and _loot_tween.is_valid():
+			_loot_tween.kill()
+		_loot_tween = create_tween()
+		_loot_tween.tween_method(_set_loot_display, _loot_display, target, 0.55) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		juice.punch(loot_value_label, 1.22, 0.3)
+		_loot_display = target
+	loot_cards_label.text = "战利品 %d 张" % run_loot_cards.size()
+
+
+func _set_loot_display(v: float) -> void:
+	if loot_value_label != null:
+		loot_value_label.text = "+%d" % int(round(v))
+
+
+func _open_run_deck() -> void:
+	if overlays == null or input_locked:
+		return
+	input_locked = true
+	_set_hand_lift(-1, Vector2.ZERO)
+	overlays.show_run_deck(run_deck, run_loot_cards, run_loot, run_hp)
+
+
+func _close_run_deck() -> void:
+	overlays.clear()
+	overlay.visible = false
+	input_locked = false
+	_refresh_ui()
+
+
 func _shake(amount := 10.0) -> void:
 	if ui_margin == null:
 		return
@@ -1190,6 +1325,7 @@ func _refresh_bar() -> void:
 	if run_loot != _loot_shown:
 		_loot_shown = run_loot
 		_pop_loot()
+	_refresh_loot_panel()
 
 	dealer_name_label.text = combat.dealer.display_name
 	_update_dealer_portrait()
@@ -1246,19 +1382,25 @@ func _update_dealer_portrait() -> void:
 	for child in dealer_portrait_box.get_children():
 		dealer_portrait_box.remove_child(child)
 		child.queue_free()
-	var tex: ImageTexture = EnemyPortrait.load_texture(id)
-	if tex != null:
-		var tr := TextureRect.new()
-		tr.texture = tex
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		dealer_portrait_box.add_child(tr)
-	else:
-		var fb := EnemyPortrait.make_fallback(current_opponent, 86.0, 114.0)
-		fb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		dealer_portrait_box.add_child(fb)
+	# 立绘统一走 make_portrait：有图带圆角蒙版，没图回退到色框占位
+	var face: Control = EnemyPortrait.make_portrait(current_opponent, 86.0, 114.0, 10.0)
+	if face is TextureRect:
+		(face as TextureRect).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dealer_portrait_box.add_child(face)
+	# 鼠标停在脸上能读这个人是谁：名字 + 一句话 + 硬指标（会爆 / 押几 / 本金）
+	dealer_portrait_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	if not dealer_portrait_box.mouse_entered.is_connected(_on_portrait_hover):
+		dealer_portrait_box.mouse_entered.connect(_on_portrait_hover.bind(true))
+		dealer_portrait_box.mouse_exited.connect(_on_portrait_hover.bind(false))
+
+
+func _on_portrait_hover(on: bool) -> void:
+	if cards == null:
+		return
+	if not on:
+		cards.hide_tooltip()
+		return
+	cards.show_tooltip(EnemyPortrait.describe(current_opponent))
 
 
 func _refresh_dealer_hp() -> void:

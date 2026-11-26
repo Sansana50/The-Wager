@@ -62,6 +62,43 @@ func _row(separation: int) -> HBoxContainer:
 	return row
 
 
+# 临时提示条（不切界面）：银行不够、牌组不合法这类「点不动」的反馈。
+# 2.6 秒后自己消失，不挡按钮。
+func notice(text: String) -> void:
+	m.overlay.visible = true
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.20, 0.09, 0.08, 0.97)
+	style.border_color = Color("#D2685A")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(12)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.z_index = 400
+
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color("#FFB3A6"))
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(420, 0)
+	panel.add_child(label)
+
+	m.add_child(panel)
+	panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	panel.offset_left = -230
+	panel.offset_right = 230
+	panel.offset_top = -108
+	panel.offset_bottom = -46
+
+	var tw := panel.create_tween()
+	tw.tween_interval(2.6)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(panel.queue_free)
+
+
 # 新手引导条：只在第一次遇到时弹出来
 func _tip(text: String) -> void:
 	var panel := PanelContainer.new()
@@ -131,13 +168,23 @@ func _make_mode_widget(id: String) -> Control:
 	vb.add_child(name_label)
 
 	var fee := int(prof["fee"])
+	var affordable := Profile.bank >= fee
 	var fee_label := Label.new()
-	fee_label.text = "入场费 免费" if fee == 0 else "入场费 %d 金币" % fee
+	if fee == 0:
+		fee_label.text = "入场费 免费"
+	elif affordable:
+		fee_label.text = "入场费 %d 金币" % fee
+	else:
+		fee_label.text = "入场费 %d —— 银行只有 %d" % [fee, Profile.bank]
 	fee_label.add_theme_font_size_override("font_size", 17)
-	fee_label.add_theme_color_override(
-		"font_color", Color("#8FE3B0") if fee == 0 else Color("#E0B453"))
+	var fee_col := Color("#8FE3B0") if fee == 0 else (Color("#E0B453") if affordable else Color("#D2685A"))
+	fee_label.add_theme_color_override("font_color", fee_col)
 	fee_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(fee_label)
+	# 上不了这张桌子：整张卡压暗，点它只会在底部弹一句「银行不够」
+	if not affordable:
+		style.border_color = Color("#5A3630")
+		panel.modulate = Color(1, 1, 1, 0.55)
 
 	# 四条硬指标 —— 三档的差别全在这里，玩家不用猜
 	var tiers: Array = GameData.mode_tiers(id)
@@ -340,15 +387,15 @@ func show_game_over() -> void:
 	if GameData.mode_loses_deck(Profile.mode):
 		if m.run_augments.has("policy"):
 			_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n「保单」生效 —— 带进来的这副牌组还在，也没进当铺。\n银行里的 %d 还在。" % [
-				m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+				m.run_hp, m.run_loot, m.run_loot_cards.size(), Profile.bank,
 			], 16, Color(0.75, 0.75, 0.8))
 		else:
 			_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n带进来的这副牌组进了当铺 —— 下一局起可以按身价的 60%% 赎回来。\n银行里的 %d 还在。" % [
-				m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+				m.run_hp, m.run_loot, m.run_loot_cards.size(), Profile.bank,
 			], 16, Color(0.75, 0.75, 0.8))
 	else:
 		_sub("本金 %d、桌面上的 %d 金币和 %d 张战利品，全部输光。\n但这是新手场 —— 带进来的这副牌组还在。\n银行里的 %d 也还在。" % [
-			m.entry_stake, m.run_loot, m.run_loot_cards.size(), Profile.bank,
+			m.run_hp, m.run_loot, m.run_loot_cards.size(), Profile.bank,
 		], 16, Color(0.75, 0.75, 0.8))
 
 	m.run_loot = 0
@@ -429,6 +476,67 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 		_tip("这 %d 金币进了银行 —— 下次开局前能去「卡店」买卡。" % carried)
 
 	add_end_buttons("再进一次赌场")
+
+
+# ------------------------------------------------------------
+#  本局牌组 / 还没带出的战利品（战斗里右边那个小按钮）
+# ------------------------------------------------------------
+func show_run_deck(deck: Array, loot: Array, gold: int, hp: int) -> void:
+	_begin()
+	_title("本 局 牌 组", 28, UiTheme.C_GOLD)
+	_sub("本金 %d　｜　桌上金币 +%d　｜　牌组 %d 张" % [hp, gold, deck.size()],
+		15, Color(0.78, 0.78, 0.82))
+
+	# 牌组：按档位色写一行一张，同名卡标数量（能一眼看出合成素材够不够）
+	var counts := {}
+	for c in deck:
+		var cid := GameData.card_id(c)
+		counts[cid] = int(counts.get(cid, 0)) + 1
+	var lines: Array[String] = []
+	for cid in counts:
+		var sample: Dictionary = {}
+		for c in deck:
+			if GameData.card_id(c) == cid:
+				sample = c
+				break
+		var lv := GameData.card_lv(sample)
+		var affix_id := GameData.card_affix(sample)
+		var affix := "" if affix_id == "" else GameData.affix_short(affix_id)
+		var name := GameData.card_name(sample)
+		var suffix := ""
+		if affix != "":
+			suffix = "（%s）" % affix
+		lines.append("Lv%d  %s%s%s" % [lv, name, suffix,
+			"" if int(counts[cid]) <= 1 else "  ×%d" % int(counts[cid])])
+	var deck_label := Label.new()
+	deck_label.text = "\n".join(lines) if lines.size() > 0 else "（空）"
+	deck_label.add_theme_font_size_override("font_size", 15)
+	deck_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	# 左对齐成一列才好扫读（居中的话每一行长短不一，看起来是散开的）
+	deck_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	deck_label.custom_minimum_size = Vector2(236, 0)
+	m.overlay_box.add_child(deck_label)
+
+	# 战利品：撤离成功才进收藏 —— 这句话必须出现在界面上，不然玩家以为是白给的
+	var loot_head := Label.new()
+	loot_head.text = "战利品 %d 张（撤离成功才带得走）" % loot.size()
+	loot_head.add_theme_font_size_override("font_size", 15)
+	loot_head.add_theme_color_override("font_color", Color("#E0B453"))
+	loot_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.overlay_box.add_child(loot_head)
+
+	if loot.size() > 0:
+		var row := _row(10)
+		for c in loot:
+			row.add_child(m.cards.make_mini(c))
+	else:
+		_sub("这一局还没拿到战利品。", 14, UiTheme.C_TEXT_DIM)
+
+	var close := Button.new()
+	close.text = "关 闭"
+	close.custom_minimum_size = Vector2(160, 44)
+	close.pressed.connect(m._close_run_deck)
+	m.overlay_box.add_child(close)
 
 
 # ------------------------------------------------------------
