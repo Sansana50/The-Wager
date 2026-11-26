@@ -63,11 +63,11 @@ func mult_color(m: float) -> Color:
 # ------------------------------------------------------------
 #  ① 出牌：卡片从手牌飞上牌桌
 # ------------------------------------------------------------
-func fly_card(card: Dictionary, cards_ref, from_global: Vector2, to_global: Vector2) -> void:
+func fly_card(card: Dictionary, cards_ref, from_global: Vector2, to_global: Vector2, desc := "") -> void:
 	if layer == null:
 		return
 	# 手牌马上会被重建，所以这里先抄一张「幽灵卡」出来飞
-	var ghost: Control = cards_ref.make_card(card, func() -> void: pass)
+	var ghost: Control = cards_ref.make_card(card, func() -> void: pass, Callable(), 1.0, desc)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ghost)
 
@@ -140,6 +140,20 @@ func _pop_delay() -> float:
 # ------------------------------------------------------------
 #  ③ 血条延迟追赶：先看到数字，再看到血条掉下来
 # ------------------------------------------------------------
+## 打断某根血条上还在跑的补间。
+## 换敌人 / 回满血这种「直接对齐」的情况必须先调它 ——
+## 否则上一个敌人死亡时启动的「掉到 0」补间会继续跑，把新血条再拉一次。
+func stop_bar_tween(bar: ProgressBar) -> void:
+	if bar == null:
+		return
+	var key := bar.get_instance_id()
+	if _bar_tweens.has(key):
+		var prev = _bar_tweens[key]
+		if prev != null and prev.is_valid():
+			prev.kill()
+		_bar_tweens.erase(key)
+
+
 func catch_up_bar(bar: ProgressBar, to: float, delay := 0.14, dur := 0.22) -> void:
 	if bar == null or not is_instance_valid(bar):
 		return

@@ -191,6 +191,9 @@ func _apply_augments(ids: Array) -> void:
 
 
 func _begin_round() -> void:
+	# 护城河：上一回合剩下的保险会被 start_turn 保留，flag 在那一刻被消费掉。
+	# 所以要先把「保留了多少」记下来，回合开始后播报给玩家看。
+	var kept_ins := player.insurance if player.insurance_keep else 0
 	player.start_turn()
 	dealer.start_turn()
 
@@ -205,6 +208,8 @@ func _begin_round() -> void:
 
 	player_turn_active = true
 	message.emit("—— 第 %d 回合 ——" % round_index)
+	if kept_ins > 0:
+		message.emit("护城河：%d 点保险留到了这一回合。" % kept_ins)
 	state_changed.emit()
 
 
@@ -637,7 +642,14 @@ func _deal_damage(target: Gambler, amount: int) -> void:
 	target.bankroll -= (amount - blocked)
 	if target.bankroll < 0:
 		target.bankroll = 0
-	message.emit("%s 受到 %d 点伤害。" % [target.display_name, amount - blocked])
+	# 保险吃掉的点数必须写出来。全挡的时候原来只会打印「受到 0 点伤害」，
+	# 玩家看不到保险干了什么，就会以为「护城河/保险没生效」。
+	if blocked >= amount and amount > 0:
+		message.emit("%s 的保险挡下了全部 %d 点伤害。" % [target.display_name, amount])
+	elif blocked > 0:
+		message.emit("%s 的保险挡下 %d 点，实际受到 %d 点伤害。" % [target.display_name, blocked, amount - blocked])
+	else:
+		message.emit("%s 受到 %d 点伤害。" % [target.display_name, amount])
 
 
 func _finish(won_by_player: bool) -> void:

@@ -17,6 +17,9 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 config/name="Roguelike Card M0"
 run/main_scene="res://menu.tscn"
 config/features=PackedStringArray("4.7")
+; 帧率封顶。不封的话窗口模式下 vsync 一旦失效，2D 游戏也能被跑到上千帧，
+; 显卡占用会莫名其妙飙到 50% 以上（RTX 5060 实测）。
+run/max_fps=120
 
 [display]
 
@@ -25,11 +28,15 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
+window/vsync/vsync_mode=1
 
 [rendering]
 
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
+; 切场景时旧场景先被释放、新场景还没画完，中间会露出「清屏色」。
+; 默认是浅灰 → 玩家看到的就是「爆闪白一下」。改成背景同色的深绿黑，过渡就是黑的。
+environment/defaults/default_clear_color=Color(0.024, 0.055, 0.043, 1)
 
 [autoload]
 

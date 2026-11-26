@@ -1267,6 +1267,7 @@ func _refresh_dealer_hp() -> void:
 	dealer_bar.max_value = maxhp
 	# 换了敌人 / 回满 / 第一帧：直接对齐，不做动画
 	if maxhp != _shown_dealer_max or _shown_dealer_bank < 0 or hp > _shown_dealer_bank:
+		juice.stop_bar_tween(dealer_bar)   # 杀掉上一场残留的「掉到 0」补间
 		dealer_bar.value = hp
 		_shown_dealer_bank = hp
 		_shown_dealer_max = maxhp
@@ -1286,6 +1287,7 @@ func _refresh_player_hp() -> void:
 	var maxhp: int = combat.player.max_bankroll
 	bankroll_bar.max_value = maxhp
 	if maxhp != _shown_player_max or _shown_player_bank < 0 or hp > _shown_player_bank:
+		juice.stop_bar_tween(bankroll_bar)
 		bankroll_bar.value = hp
 		_shown_player_bank = hp
 		_shown_player_max = maxhp
@@ -1384,6 +1386,7 @@ func _refresh_hand() -> void:
 	for i in combat.player.hand.size():
 		var card: Dictionary = combat.player.hand[i]
 		# 预览不靠鼠标信号驱动（enter/exit 的到达顺序不可靠），改成每帧轮询，见 _process
+		# 战斗手牌传动态文案：按当前押注档位把公式换成数字（desc_at_bet）
 		# 战斗手牌传动态文案：按当前押注档位把公式换成数字（desc_at_bet）
 		var widget := cards.make_card(card, _play_card_at.bind(i), Callable(), 1.0, GameData.desc_at_bet(card, selected_bet))
 		widget.position = Vector2.ZERO
@@ -2045,7 +2048,9 @@ func _spawn_play_fx(index: int) -> void:
 	# 几乎不位移：手牌上下都是别的界面，往上抬就会压住日志或庄家。
 	# 改成就地朝观众放大一下再化掉 —— 一样是「打出去了」，但不挡任何东西。
 	var to := from + Vector2(0, -16)
-	juice.fly_card(combat.player.hand[index], cards, from, to)
+	var flying_card: Dictionary = combat.player.hand[index]
+	# 幽灵卡必须和手牌显示同一份文案，否则牌一飞出去文字就变回公式
+	juice.fly_card(flying_card, cards, from, to, GameData.desc_at_bet(flying_card, selected_bet))
 
 
 func _on_end_turn_pressed() -> void:

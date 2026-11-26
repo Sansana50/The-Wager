@@ -337,7 +337,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十七个测试
+## 二十八个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -367,6 +367,7 @@ godot --headless --path . --script res://tests/test_sfx.gd          # 五个音�
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 海克斯竖卡 + 「会给这些牌」
+godot --headless --path . --script res://tests/test_bugfix.gd      # 血条补间 / 护城河保留 / 伤害播报 / 幽灵卡文案
 ```
 
 ---
@@ -491,6 +492,29 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、横屏 sensor_landscape）。导出需要先装模板：`AppData\Roaming\Godot\export_templates\4.7.2.stable\`；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`；安卓导出若报 apksigner「拒绝访问」，把环境变量 `TMP/TEMP` 指到可写目录即可。
 - **签名密钥**：`xiazhu.keystore`（别名 xiazhu、密码 [REDACTED]）—— 安卓后续升级必须用同一把钥匙，**务必备份**。
 - **已出成品**：`build/下注_v1.0.exe` + `下注_v1.0.pck`（两文件放一起运行）、`build/下注_v1.0.apk`（已签名，可直装）。
+
+## 发布后修掉的四个 bug（2026-11-27）
+
+- **① 秒杀敌人后，下一个敌人的血条被清空** —— 上一场敌人死亡时启动了「血条补间到 0」（`juice.catch_up_bar`，带 0.14s 延迟），秒杀后立刻进下一场，旧补间跑完就把新敌人的血条拉到 0；再打一下才「恢复」，是因为下一次伤害走了另一条分支、而那条分支会先杀旧补间。
+  修法：`juice.stop_bar_tween(bar)` 暴露出来，`_refresh_dealer_hp()` / `_refresh_player_hp()` 的「直接对齐」分支先杀旧补间再赋值。回归测试 `test_bugfix.gd`。
+- **② 护城河的「保留保险到下回合」看起来没生效** —— 机制本身没坏（`combat.gd` 置 `insurance_keep`，`gambler.start_turn` 保留并消费它），坏的是**可读性**：保险会先挡本回合庄家的攻击，押 1 只给 5 点、通常被一次攻击吃光；而伤害播报只写「受到 0 点伤害」，从不提保险。
+  修法：`_deal_damage()` 分三种播报（全挡/挡一部分/无保险），`_begin_round()` 在回合开始时播报「护城河：N 点保险留到了这一回合」。
+- **③ 主页跳转「爆闪白」** —— `change_scene_to_file` 之后旧场景（连黑幕）被释放、新场景还没 `_ready`，中间有一帧用默认清屏色渲染，浅灰就是那下白闪。
+  修法：`project.godot` 的 `rendering/environment/defaults/default_clear_color` 设成深绿黑 `#060E0B`。
+- **④ 显卡占用 50%+** —— 窗口模式下没有 vsync/帧率上限，2D 游戏被跑到上千帧。
+  修法：`project.godot` 加 `application/run/max_fps=120` + `display/window/vsync/vsync_mode=1`。
+- **顺带修的第五个**：出牌时飞出去的那张「幽灵卡」是 `juice.fly_card` 重新造的，没带战斗手牌的动态文案 —— 牌一飞出去文字就从「+6 倍率」变回公式。现在 `fly_card(..., desc)` 带上同一份文案（`test_bugfix` 里有断言）。
+
+## 卡牌效果说明书（Word / PDF）
+
+给「看不懂卡面」的玩家写的逐张说明，**卡面文字由代码直接导出**（`tools/dump_cards.gd` → `docs/cards_dump.json`），所以永远和游戏内一致：
+
+```bash
+godot --headless --path . --script res://tools/dump_cards.gd   # 导出卡面数据
+python tools/build_cards_doc.py                                 # 生成 docx
+```
+
+产物：`docs/下注-卡牌效果详解.docx`（22 页，含术语表、押注为什么是平方收益、36 张卡 × 三级 × 三档的表格、每张卡的「怎么理解」和「注意」、8 条 FAQ）。PDF 副本 `docs/下注-卡牌效果详解.pdf` 由 docx 转出。
 
 ## 彩蛋：隐藏卡「底牌」
 
