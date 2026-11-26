@@ -482,6 +482,14 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - 生成入口：`game_data.gd` 的 `desc_at_bet(card, bet)`（与战斗结算共用同一张数值表，`test_desc_bet.gd` 逐卡 × 三级 × 三档锁「卡面数字 = 结算增量」）；卡面经 `card_view.gd make_card` 的第 5 参 `desc_override` 传入。
 - 文案清单（含 5 处「随押注涨但原卡面没写」的漏写修复）：`docs/卡牌动态文本_敲定稿_v1.md`（用户敲定的 v2 稿）；逐张效果解释见 `docs/卡牌全解_v1.md`。
 
+## 正式版打磨（UI 美化 + 过渡动画 + 打包）
+
+- **图鉴**：页签金框选中态（选中金字）、切页签子项错峰淡入、卡牌详情覆盖层弹出动画（0.94→1 + 淡入）、标题描边阴影、条目面板投影、返回按钮样式化。
+- **主页**：标题「下 注」呼吸金闪（正弦循环）、全部按钮金棕 stylebox + hover 抬升 1.04、进入场景黑幕淡入。
+- **过渡**：所有场景跳转走黑幕淡出（menu.gd `_go`），战斗/图鉴进入时淡入；黑幕插在背景之上、齿轮之下（保住「齿轮是最后一个子节点」的不变量，见 `test_scenes`）。
+- **截图模式不受影响**：`-- shot*` 参数下跳过所有动画，保证开发截图确定性。
+- **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、竖屏沉浸）。导出需要先装模板：`AppData\Roaming\Godot\export_templates\4.7.2.stable\`；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`。
+
 ## 彩蛋：隐藏卡「底牌」
 
 - **获取条件**：击败 Boss「庄家·本尊」且**整场战斗一次都没爆牌**（每局只能拿一次）。结算时会跳出特殊战利品「庄家把底牌留在了桌上」。
