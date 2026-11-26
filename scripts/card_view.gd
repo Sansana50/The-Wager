@@ -180,7 +180,7 @@ func _stack_label(text: String, font_size: int, color: Color) -> Label:
 #
 # 材质不能共享还有第二个原因：驱动会往材质里写 light / strength，
 # 共享就是后建的卡把前面的覆盖掉。
-func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 1.0) -> Control:
+func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 1.0, desc_override := "") -> Control:
 	var tint := UiTheme.archetype_color(GameData.card_tags(card))
 	# 彩蛋「底牌」：金卡 + 金框 + 永远带猫眼镭射
 	var is_ace := GameData.card_id(card) == "ace"
@@ -331,8 +331,9 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(rule)
 
-	# 效果描述
-	var desc_label := _stack_label(GameData.card_desc(card), f_desc, Color(0.86, 0.85, 0.80))
+	# 效果描述（战斗手牌传 desc_override 动态文案，其余用原版）
+	var desc_text := desc_override if desc_override != "" else GameData.card_desc(card)
+	var desc_label := _stack_label(desc_text, f_desc, Color(0.86, 0.85, 0.80))
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP

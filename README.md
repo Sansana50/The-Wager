@@ -337,7 +337,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十五个测试
+## 二十六个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -365,6 +365,7 @@ godot --headless --path . --script res://tests/test_ui.gd           # 界面契�
 godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层：改卡名/描述生效、清除恢复、编辑器能实例化
 godot --headless --path . --script res://tests/test_sfx.gd          # 五个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
+godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 ```
 
 ---
@@ -466,6 +467,13 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - 占位符由 `tools/gen_enemy_art.py` 生成（PIL，读 `game_data.gd` 的名字/档位，不漂移）；
   OPPONENTS 里的 `"id"` 字段由 `tools/add_enemy_ids.py` 写入，运行时用 `GameData.opponent_id()` 取。
 - 想重新生成：`python tools/gen_enemy_art.py`；总览图 `_enemies_placeholders.png`、图鉴截图 `_enemies.png`。
+
+## 战斗卡面动态数字（战斗中把公式换成真数字）
+
+- 战斗里手牌卡面的描述按**当前押注档位**动态显示：押 1/2/3 时「倍率随押注涨」直接写成 `+1 / +3 / +6`，`保险 +押注×3` 写成 `+9 保险`——数字放前，符号全用语言（「失去 3 本金」「成功率降低 15%」）。
+- 只在**战斗手牌**生效（图鉴/卡店/编辑器/预览保持公式写法）；押注档位一变，手牌立刻重刷（`main.gd` 的 `selected_bet`）。
+- 生成入口：`game_data.gd` 的 `desc_at_bet(card, bet)`（与战斗结算共用同一张数值表，`test_desc_bet.gd` 逐卡 × 三级 × 三档锁「卡面数字 = 结算增量」）；卡面经 `card_view.gd make_card` 的第 5 参 `desc_override` 传入。
+- 文案清单（含 5 处「随押注涨但原卡面没写」的漏写修复）：`docs/卡牌动态文本_敲定稿_v1.md`（用户敲定的 v2 稿）；逐张效果解释见 `docs/卡牌全解_v1.md`。
 
 ## 彩蛋：隐藏卡「底牌」
 

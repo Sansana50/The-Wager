@@ -168,7 +168,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args:
 		_capture_and_quit()
 
 
@@ -184,9 +184,24 @@ func _capture_and_quit() -> void:
 	if not ("shot" in args or "shotmode" in args):
 		_on_mode_picked(Profile.mode)
 	# 动画类截图必须先让界面真的渲染出来，否则抓到的是空白帧
-	if "shotplay" in args or "shotcash" in args or "shotdmg" in args:
+	if "shotplay" in args or "shotcash" in args or "shotdmg" in args or "shotdesc" in args or "shotdesc3" in args:
 		await get_tree().create_timer(0.4).timeout
-	if "shotaug" in args:
+	# 动态卡面文案：同一手牌分别在押 1 / 押 3 两个档位下截图对比
+	if "shotdesc" in args or "shotdesc3" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+		_on_augment_clicked("iron_grip")
+		combat.player.hand = [
+			GameData.make_card("press", 2, ""),
+			GameData.make_card("moat", 2, ""),
+			GameData.make_card("burn", 1, ""),
+			GameData.make_card("chain", 1, ""),
+			GameData.make_card("thin", 3, ""),
+		]
+		selected_bet = 3 if "shotdesc3" in args else 1
+		_refresh_hand()
+		_shot_delay = 0.25
+	elif "shotaug" in args:
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)
 	elif "shotbattle" in args:
@@ -1302,7 +1317,8 @@ func _refresh_hand() -> void:
 	for i in combat.player.hand.size():
 		var card: Dictionary = combat.player.hand[i]
 		# 预览不靠鼠标信号驱动（enter/exit 的到达顺序不可靠），改成每帧轮询，见 _process
-		var widget := cards.make_card(card, _play_card_at.bind(i))
+		# 战斗手牌传动态文案：按当前押注档位把公式换成数字（desc_at_bet）
+		var widget := cards.make_card(card, _play_card_at.bind(i), Callable(), 1.0, GameData.desc_at_bet(card, selected_bet))
 		widget.position = Vector2.ZERO
 		widget.size = widget.custom_minimum_size
 
