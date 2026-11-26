@@ -70,6 +70,10 @@ func _test_battle_ui() -> void:
 	check(main.combat != null, "进入了战斗")
 	check(main.bet_cards.size() == 3, "三档押注各有一张卡片（%d）" % main.bet_cards.size())
 	check(main.dice_tray != null and not main.dice_tray.visible, "骰子托盘存在且默认隐藏")
+	check(main.dealer_portrait_box != null, "庄家区有敌人立绘框")
+	if main.dealer_portrait_box != null:
+		check(main.dealer_portrait_box.get_child_count() == 1,
+			"立绘框里有且只有一张敌人立绘，实际 %d" % main.dealer_portrait_box.get_child_count())
 
 	print("== 押注卡片写的成功率 = 战斗层的实际成功率 ==")
 	main.selected_bet = 1

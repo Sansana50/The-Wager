@@ -12,6 +12,7 @@ const Settings = preload("res://scripts/settings.gd")
 const SettingsPanel = preload("res://scripts/settings_panel.gd")
 const TableFelt = preload("res://scripts/table_felt.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -126,6 +127,9 @@ var dealer_bar: ProgressBar
 var dealer_bankroll_label: Label
 var dealer_info_label: Label
 var dealer_hand_row: HBoxContainer
+var dealer_portrait_box: Control  # 敌人立绘（占位符 PNG / fallback），换对手时重建
+var _shown_opp_id := ""
+var current_opponent: Dictionary = {}   # combat 不存对手字典，UI 自己留一份（立绘/彩蛋判定用）
 var log_box: RichTextLabel
 var log_line: Label
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
@@ -474,9 +478,19 @@ func _build_ui() -> void:
 	dealer_panel.add_theme_stylebox_override("panel", dealer_style)
 	root.add_child(dealer_panel)
 
+	# 立绘在左、信息在右：给每个敌人一张脸，玩家记得住对手
+	var dealer_row := HBoxContainer.new()
+	dealer_row.add_theme_constant_override("separation", 12)
+	dealer_panel.add_child(dealer_row)
+
+	dealer_portrait_box = Control.new()
+	dealer_portrait_box.custom_minimum_size = Vector2(86, 114)   # 3:4 竖版
+	dealer_row.add_child(dealer_portrait_box)
+
 	var dealer_vb := VBoxContainer.new()
 	dealer_vb.add_theme_constant_override("separation", 4)
-	dealer_panel.add_child(dealer_vb)
+	dealer_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dealer_row.add_child(dealer_vb)
 
 	var dealer_top := HBoxContainer.new()
 	dealer_top.add_theme_constant_override("separation", 12)
@@ -803,6 +817,7 @@ func _start_battle() -> void:
 	_log_hold = false
 	_log_buffer.clear()
 	combat.setup(run_deck, entry_stake, stage_fights[fight_index], run_augments, stage_index)
+	current_opponent = stage_fights[fight_index]   # combat 不存对手字典，UI 自己留一份
 	_refresh_ui()
 
 
@@ -931,7 +946,7 @@ func _on_combat_won() -> void:
 	fight_index += 1
 	# 彩蛋「底牌」：零爆牌击败 庄家·本尊。
 	# 用对手 id 判，而不是「本阶段最后一场」——大 Boss 位不一定随机到本尊。
-	if GameData.ace_condition(GameData.opponent_id(combat.opponent), busts_this_fight) \
+	if GameData.ace_condition(GameData.opponent_id(current_opponent), busts_this_fight) \
 			and not ace_taken:
 		_grant_ace()
 	if was_boss:
@@ -1163,6 +1178,7 @@ func _refresh_bar() -> void:
 		_pop_loot()
 
 	dealer_name_label.text = combat.dealer.display_name
+	_update_dealer_portrait()
 	_refresh_dealer_hp()
 	dealer_bankroll_label.text = "本金 %d/%d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
 
@@ -1204,6 +1220,33 @@ func _bar_center(c: Control) -> Vector2:
 
 
 # 庄家掉血：先弹数字，血条延迟 0.14 秒再追上来 —— 有延迟才疼
+func _update_dealer_portrait() -> void:
+	# 敌人立绘：assets/enemies/<id>.png（占位符）；没有图就画简易占位。
+	# 只在「换了对手」时重建一次，回合刷新不会闪。
+	if combat == null or dealer_portrait_box == null:
+		return
+	var id := GameData.opponent_id(current_opponent)
+	if id == _shown_opp_id:
+		return
+	_shown_opp_id = id
+	for child in dealer_portrait_box.get_children():
+		dealer_portrait_box.remove_child(child)
+		child.queue_free()
+	var tex: ImageTexture = EnemyPortrait.load_texture(id)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dealer_portrait_box.add_child(tr)
+	else:
+		var fb := EnemyPortrait.make_fallback(current_opponent, 86.0, 114.0)
+		fb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dealer_portrait_box.add_child(fb)
+
+
 func _refresh_dealer_hp() -> void:
 	var hp: int = combat.dealer.bankroll
 	var maxhp: int = combat.dealer.max_bankroll
