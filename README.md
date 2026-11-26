@@ -337,7 +337,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十六个测试
+## 二十七个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -366,6 +366,7 @@ godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层�
 godot --headless --path . --script res://tests/test_sfx.gd          # 五个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
+godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 海克斯竖卡 + 「会给这些牌」
 ```
 
 ---
@@ -467,6 +468,12 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - 占位符由 `tools/gen_enemy_art.py` 生成（PIL，读 `game_data.gd` 的名字/档位，不漂移）；
   OPPONENTS 里的 `"id"` 字段由 `tools/add_enemy_ids.py` 写入，运行时用 `GameData.opponent_id()` 取。
 - 想重新生成：`python tools/gen_enemy_art.py`；总览图 `_enemies_placeholders.png`、图鉴截图 `_enemies.png`。
+
+## 卡面等级三色 + 海克斯竖卡
+
+- 卡面底色按等级：Lv1 绿 / Lv2 蓝 / Lv3 紫（`game_data.gd` 的 `LV_FACE` + `lv_face_color()`），等级色全部由卡面承担；罗马数字和「小注 / 中注 / 重注」都改成和卡名一样的正文色。图鉴的高亮色板（`LV_HIGHLIGHT`）同步换成 绿 / 蓝 / 紫，保持「颜色 = 等级」全局一致。彩蛋「底牌」仍是金卡金框，不受影响。
+- 海克斯三选一的卡改成和卡牌一样的比例（734:1024）竖卡（`card_view.gd make_augment`）。
+- 牌组类海克斯（血洗 / 重甲 / 赌徒 / 转行·穷途 / 转行·节奏）卡面上直接列出「会给这些牌：」——每张卡名 + 数量 + Lv1 描述，玩家不用背卡名。映射在 `game_data.gd` 的 `AUGMENT_GRANTS`。
 
 ## 战斗卡面动态数字（战斗中把公式换成真数字）
 

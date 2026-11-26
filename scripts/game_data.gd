@@ -611,8 +611,12 @@ static func card_strategy(id: String) -> String:
 	return str(CARD_STRATEGY.get(id, ""))
 
 
-# 等级主色：卡面罗马数字和图鉴高亮都用它，让「颜色 = 等级」在全游戏统一。
-const LV_HIGHLIGHT := ["#8FE3B0", "#E0B453", "#FF9E6B"]
+# 等级主色：图鉴高亮用它，让「颜色 = 等级」在全游戏统一。
+# 卡面底色另用 LV_FACE（同色系深色版），罗马数字与档位文字改用正文色。
+const LV_HIGHLIGHT := ["#8FE3B0", "#7FB2E5", "#C9A6F0"]
+
+# 卡面底色按等级：Lv1 绿 / Lv2 蓝 / Lv3 紫（等级色全由卡面承担）
+const LV_FACE := ["#4FAE7C", "#4E86C7", "#9A6BD4"]
 
 # 图鉴大视图里要上色的术语。数值由正则自动识别，不用写进来。
 const HIGHLIGHT_TERMS := ["筹码", "本金", "保险", "倍率", "兑现系数", "押注", "伤害", "成功率", "抽牌", "当前倍率"]
@@ -620,6 +624,10 @@ const HIGHLIGHT_TERMS := ["筹码", "本金", "保险", "倍率", "兑现系数"
 
 static func lv_color(lv: int) -> Color:
 	return Color(LV_HIGHLIGHT[clampi(lv, 1, LV_HIGHLIGHT.size()) - 1])
+
+
+static func lv_face_color(lv: int) -> Color:
+	return Color(LV_FACE[clampi(lv, 1, LV_FACE.size()) - 1])
 
 
 # 把一段描述变成 BBCode：数值和术语按等级上色。
@@ -941,6 +949,29 @@ const AUGMENTS := {
 	"policy": {"name": "保单", "kind": "meta", "desc": "本局撤离失败，牌组不进当铺（战利品照样丢）。"},
 	"forge": {"name": "锻炉", "kind": "meta", "desc": "撤离成功时，牌组里随机一张卡永久 +1 级。"},
 }
+
+# 牌组类海克斯会给这些卡：id -> [[card_id, 数量], ...]。
+# 数量为 0 表示「整组替换」，不写 ×N；海克斯卡面上要展示这些卡的描述。
+const AUGMENT_GRANTS := {
+	"swap_strike": [["double", 0]],
+	"swap_guard": [["bulwark", 0]],
+	"add_allin": [["allin", 2]],
+	"to_poor": [["bloodpact", 4], ["laststand", 3], ["riposte", 2]],
+	"to_tempo": [["greedy", 4], ["skim", 3], ["reshuffle", 2]],
+}
+
+
+static func augment_grants(id: String) -> Array:
+	return AUGMENT_GRANTS.get(id, [])
+
+
+# 海克斯卡面用：按 id 取卡名 / 某级卡面描述（不建实例、不吃覆盖层之外的逻辑）
+static func card_name_by_id(id: String) -> String:
+	return str(card_def(make_card(id, 1, "")).get("name", id))
+
+
+static func card_desc_by_id(id: String, lv: int) -> String:
+	return card_desc(make_card(id, clampi(lv, 1, MAX_LV), ""))
 
 
 # 这一档能抽到的海克斯。

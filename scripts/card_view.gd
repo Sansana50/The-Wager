@@ -181,13 +181,15 @@ func _stack_label(text: String, font_size: int, color: Color) -> Label:
 # 材质不能共享还有第二个原因：驱动会往材质里写 light / strength，
 # 共享就是后建的卡把前面的覆盖掉。
 func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 1.0, desc_override := "") -> Control:
-	var tint := UiTheme.archetype_color(GameData.card_tags(card))
+	var tier := GameData.card_tier(card)
+	var lv := GameData.card_lv(card)
+	# 卡面底色按等级：Lv1 绿 / Lv2 蓝 / Lv3 紫（等级色全由卡面承担，
+	# 罗马数字与档位文字都改成和卡名一样的正文色）
+	var tint := GameData.lv_face_color(lv)
 	# 彩蛋「底牌」：金卡 + 金框 + 永远带猫眼镭射
 	var is_ace := GameData.card_id(card) == "ace"
 	if is_ace:
 		tint = UiTheme.C_GOLD
-	var tier := GameData.card_tier(card)
-	var lv := GameData.card_lv(card)
 	var affix_id := GameData.card_affix(card)
 
 	var w := int(round(CARD_W * sc))
@@ -296,8 +298,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(top)
 
-	# 罗马数字按等级上色：「颜色 = 等级」在全游戏统一
-	var lv_label := _stack_label(GameData.roman_level(lv), f_lv, GameData.lv_color(lv))
+	# 罗马数字与档位都跟卡名同色：等级色全部由卡面底色承担
+	var lv_label := _stack_label(GameData.roman_level(lv), f_lv, UiTheme.C_TEXT)
 	top.add_child(lv_label)
 
 	var top_spacer := Control.new()
@@ -305,9 +307,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(top_spacer)
 
-	# 有装饰时档位文字压在同色色带上，得换成近白，否则糊成一片
-	var tier_col: Color = Color(0.98, 0.96, 0.92) if art_style > 0 else GameData.TIER_COLORS[tier]
-	var tier_label := _stack_label(GameData.TIER_NAMES[tier], f_tier, tier_col)
+	# 档位文字和罗马数字、卡名同一个颜色（等级色由卡面承担）
+	var tier_label := _stack_label(GameData.TIER_NAMES[tier], f_tier, UiTheme.C_TEXT)
 	tier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top.add_child(tier_label)
 
@@ -386,7 +387,8 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 
 
 func make_mini(card) -> Control:
-	var tint := UiTheme.archetype_color(GameData.card_tags(card))
+	# 小牌的边框也按等级上色，和卡面一致
+	var tint := GameData.lv_face_color(GameData.card_lv(card))
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(104, 50)
 
@@ -426,8 +428,14 @@ func make_augment(aug_id: String, on_click: Callable) -> Control:
 	var aug: Dictionary = GameData.AUGMENTS[aug_id]
 	var tint := UiTheme.kind_color(str(aug["kind"]))
 
+	# 和卡牌一样的比例（734:1024）竖卡，玩家扫一眼就知道是「卡」
+	var w := 250
+	var h := int(round(float(w) / CARD_RATIO))
+
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(262, 150)
+	panel.custom_minimum_size = Vector2(w, h)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var style := StyleBoxFlat.new()
@@ -435,38 +443,49 @@ func make_augment(aug_id: String, on_click: Callable) -> Control:
 	style.border_color = tint
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(14)
-	style.set_content_margin_all(16)
+	style.set_content_margin_all(14)
 	style.shadow_color = Color(0, 0, 0, 0.5)
 	style.shadow_size = 10
 	style.shadow_offset = Vector2(0, 4)
 	panel.add_theme_stylebox_override("panel", style)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 5)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(vb)
 
-	var kind_label := Label.new()
-	kind_label.text = str(UiTheme.KIND_NAMES.get(aug["kind"], ""))
-	kind_label.add_theme_font_size_override("font_size", 13)
-	kind_label.add_theme_color_override("font_color", tint)
-	kind_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var kind_label := _stack_label(str(UiTheme.KIND_NAMES.get(aug["kind"], "")), 12, tint)
 	vb.add_child(kind_label)
 
-	var name_label := Label.new()
-	name_label.text = str(aug["name"])
-	name_label.add_theme_font_size_override("font_size", 23)
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var name_label := _stack_label(str(aug["name"]), 20, UiTheme.C_TEXT)
 	vb.add_child(name_label)
 
-	var desc_label := Label.new()
-	desc_label.text = str(aug["desc"])
-	desc_label.add_theme_font_size_override("font_size", 14)
-	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	var desc_label := _stack_label(str(aug["desc"]), 13, UiTheme.C_TEXT_DIM)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_label.custom_minimum_size = Vector2(238, 0)
-	desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(desc_label)
+
+	# 牌组类海克斯：把会给的卡和它们的描述直接写在卡面上，
+	# 不然玩家不知道「血契」是什么牌（用户要求）
+	var grants: Array = GameData.augment_grants(aug_id)
+	if grants.size() > 0:
+		var gap := Control.new()
+		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(gap)
+
+		var title := _stack_label("会给这些牌：", 12, UiTheme.C_GOLD)
+		vb.add_child(title)
+
+		for g in grants:
+			var cid := str(g[0])
+			var cnt := int(g[1])
+			var line := "「%s」×%d" % [GameData.card_name_by_id(cid), cnt] if cnt > 0 \
+				else "「%s」" % GameData.card_name_by_id(cid)
+			var grant_name := _stack_label(line, 12, UiTheme.C_TEXT_DIM)
+			vb.add_child(grant_name)
+			var grant_desc := _stack_label(GameData.card_desc_by_id(cid, 1), 11, Color(0.66, 0.64, 0.56))
+			grant_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(grant_desc)
 
 	panel.mouse_entered.connect(_on_aug_hover.bind(style, tint, true))
 	panel.mouse_exited.connect(_on_aug_hover.bind(style, tint, false))

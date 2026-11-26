@@ -168,7 +168,7 @@ func _ready() -> void:
 	_build_ui()
 	_start_run()
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args:
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args or "shotaug2" in cli_args:
 		_capture_and_quit()
 
 
@@ -202,6 +202,16 @@ func _capture_and_quit() -> void:
 		_refresh_hand()
 		_shot_delay = 0.25
 	elif "shotaug" in args:
+		if starter_choices.size() > 0:
+			_on_deck_selected(0)
+	elif "shotaug2" in args:
+		# 海克斯竖卡验证：先把池子里除两张转行外全部标记为已用，
+		# 再选牌组 —— show_augment_select 在 _on_deck_selected 里同步弹出，
+		# 顺序反了就来不及过滤，三选一里必然只剩 转行·穷途 / 转行·节奏
+		used_augments = []
+		for aid in GameData.augment_pool(Profile.mode):
+			if aid != "to_poor" and aid != "to_tempo":
+				used_augments.append(aid)
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)
 	elif "shotbattle" in args:
