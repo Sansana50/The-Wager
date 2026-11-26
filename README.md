@@ -488,7 +488,9 @@ godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追�
 - **主页**：标题「下 注」呼吸金闪（正弦循环）、全部按钮金棕 stylebox + hover 抬升 1.04、进入场景黑幕淡入。
 - **过渡**：所有场景跳转走黑幕淡出（menu.gd `_go`），战斗/图鉴进入时淡入；黑幕插在背景之上、齿轮之下（保住「齿轮是最后一个子节点」的不变量，见 `test_scenes`）。
 - **截图模式不受影响**：`-- shot*` 参数下跳过所有动画，保证开发截图确定性。
-- **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、竖屏沉浸）。导出需要先装模板：`AppData\Roaming\Godot\export_templates\4.7.2.stable\`；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`。
+- **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、横屏 sensor_landscape）。导出需要先装模板：`AppData\Roaming\Godot\export_templates\4.7.2.stable\`；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`；安卓导出若报 apksigner「拒绝访问」，把环境变量 `TMP/TEMP` 指到可写目录即可。
+- **签名密钥**：`xiazhu.keystore`（别名 xiazhu、密码 [REDACTED]）—— 安卓后续升级必须用同一把钥匙，**务必备份**。
+- **已出成品**：`build/下注_v1.0.exe` + `下注_v1.0.pck`（两文件放一起运行）、`build/下注_v1.0.apk`（已签名，可直装）。
 
 ## 彩蛋：隐藏卡「底牌」
 
