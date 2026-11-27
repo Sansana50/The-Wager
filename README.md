@@ -546,11 +546,12 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 上架前玩家报的六个漏洞 + 三个界面要求，全部改完并写进 `test_bugfix.gd` 的 `_test_run_rules()`：
 
 - **① 入场费不够也能进** —— 以前 `_pay_entry_fee()` 是「把剩下的花光也算你入场，欠的不追」。现在 `_can_afford_mode(id)` 先判余额：钱不够直接拒绝、右下角弹一条红字 `overlays.notice()`，难度卡上会写「入场费 100 —— 银行只有 50」并压暗；新手场永远免费，所以永远还有地方可去。
-- **② 每换一个敌人就回满血** —— 以前 `_start_battle()` 每次都把 `GameData.RUN_HP` 传给 `combat.setup()`。现在有 `var run_hp`：赢下一场时记 `combat.player.bankroll`，**只有推进到新阶段才回满**。
+- **② 每换一个敌人就回满血** —— 以前 `_start_battle()` 每次都把 `GameData.RUN_HP` 传给 `combat.setup()`。现在有 `var run_hp`：赢下一场时记 `combat.player.bankroll`，**只有推进到新阶段才回满**（血**上限**恒为 100，跨场只带当前血量）。
 - **③ 卡组页 / 图鉴第一排卡面被削平、左边被切** —— 卡面边框往外扩 2px，正好贴住 `ScrollContainer` 的裁剪边界，被 `clip_contents` 削掉。修法：两个页面都在 grid 外面包 6px `MarginContainer`。
 - **④ 直接杀进程能带不满 9 张的牌组进游戏** —— `_start_battle()` 入口现在做强校验：不满 `Profile.MAX_DECK` 就先试 `ensure_deck_ready()` 自动补齐，补齐不了直接弹选牌组、不许开打（不管从哪条路进来）。
 - **⑤ 图鉴敌人立绘没圆角** —— 新增 `shaders/rounded_mask.gdshader`（SDF 圆角蒙版），`EnemyPortrait.make_portrait()` 给 TextureRect 挂这个材质。**用蒙版而不是把 PNG 切成圆角**，是为了以后换真美术时不用重做图。
 - **⑥ 战利品直接进了战斗牌组** —— 删掉 `_on_loot_picked()` 里的 `run_deck.append(card)`（以及底牌的同类一行）。战利品现在只进 `run_loot_cards`，**撤离成功才 `Profile.add_to_collection()`**。
+- **⑦ 血量上限跟着当前血量一起变小**（2026-11-28 玩家报）—— `run_hp` 跨场传递时，`Gambler.setup(cards, hp)` 里 `max_bankroll = hp` 把上限也设成了当前血量：100 → 80 之后，下一场变成 80/80。修法：`combat.setup()` 尾部加 `player_max_hp: int = -1`，`_setup_gambler()` 里 `if max_hp > 0: g.max_bankroll = maxi(max_hp, g.bankroll)`；`main.gd` 传 `GameData.RUN_HP`，于是界面显示 80/100。`_test_run_rules()` 里锁了这条。
 - **界面要求 A：悬停敌人头像看描述** —— `EnemyPortrait.describe(opp)` 拼「名字 · 档位 / 描述 / 本金 · 每张押多少 · 特殊规则」，用自绘 tooltip 显示（内置 tooltip 没中文字体）。
 - **界面要求 B：左侧金币收益** —— 战斗左边「本局收益 +N」，数字变化用 `tween_method` 滚动 0.55s（CUBIC/EASE_OUT）+ 数字弹一下，下面一行「战利品 N 张」。
 - **界面要求 C：右侧「牌组」按钮** —— 打开本局实时牌组：按 `card_id` 聚合（`Lv2 压注 ×3`）、桌上金币、剩余本金、战利品列表（标明「撤离成功才带得走」）。截图开关 `-- shotrundeck`。

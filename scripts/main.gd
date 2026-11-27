@@ -926,7 +926,7 @@ func _start_battle() -> void:
 	log_box.clear()
 	_log_hold = false
 	_log_buffer.clear()
-	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index)
+	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index, GameData.RUN_HP)
 	current_opponent = stage_fights[fight_index]   # combat 不存对手字典，UI 自己留一份
 	_refresh_ui()
 

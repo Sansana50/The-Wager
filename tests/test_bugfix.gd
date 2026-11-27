@@ -219,6 +219,14 @@ func _test_run_rules() -> void:
 	check(main.run_hp == 63, "赢下一场后血量留在 63（不自动回满）")
 	check(main.combat.player.bankroll == 63, "下一场开局本金 = 63")
 
+	# 同阶段再开一场：当前血量带着走，但**血量上限必须还是 100**（曾经把上限也跟着设成 63）
+	main.fight_index = 1
+	main.run_hp = 63
+	main._start_battle()
+	check(main.combat.player.bankroll == 63, "同阶段下一场：当前本金仍是 63")
+	check(main.combat.player.max_bankroll == GameData.RUN_HP,
+			"同阶段下一场：血量上限还是 %d（不是 %d）" % [GameData.RUN_HP, main.combat.player.max_bankroll])
+
 	main.fight_index = main.stage_fights.size()   # 这一段打完了 → 下一场就是新阶段
 	main.run_hp = 41
 	main._start_battle()

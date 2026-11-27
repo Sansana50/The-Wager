@@ -55,7 +55,7 @@ var forced_bet_roll := -1.0    # >= 0 时代替随机（UI 掷出来的就是它
 
 
 func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
-		augments: Array = [], depth: int = 0) -> void:
+		augments: Array = [], depth: int = 0, player_max_hp: int = -1) -> void:
 	stage_index = depth
 	finished = false
 	player_won = false
@@ -72,7 +72,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 
 	player = Gambler.new()
 	player.display_name = "你"
-	_setup_gambler(player, player_deck, player_bankroll)
+	_setup_gambler(player, player_deck, player_bankroll, player_max_hp)
 
 	dealer_bet = int(opponent.get("bet", 1))
 	dealer_rule = str(opponent.get("rule", ""))
@@ -115,7 +115,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 	_begin_round()
 
 
-func _setup_gambler(g: Gambler, deck_cards: Array, hp: int) -> void:
+func _setup_gambler(g: Gambler, deck_cards: Array, hp: int, max_hp: int = -1) -> void:
 	g.hand_size = BASE_HAND_SIZE
 	g.chips_per_turn = BASE_CHIPS_PER_TURN
 	g.chip_cap = BASE_CHIP_CAP
@@ -130,6 +130,9 @@ func _setup_gambler(g: Gambler, deck_cards: Array, hp: int) -> void:
 	g.free_first_card = false
 	g.damage_mult = 1.0
 	g.setup(deck_cards, hp)
+	# 血上限与当前血量分开：跨场带过来的血只有当前值变低，上限永远是 100
+	if max_hp > 0:
+		g.max_bankroll = maxi(max_hp, g.bankroll)
 
 
 # 只处理"打在战斗数值上"的海克斯；改牌组的由 main 负责
