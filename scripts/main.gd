@@ -176,10 +176,10 @@ func _ready() -> void:
 			var _lv := str(_a).substr(5)
 			if Settings.FOIL_MODES.has(_lv):
 				Settings.foil = _lv
-	# 截图/调试：-- battle3d=off 强制 2D 经典界面（截 2D 对比图用；默认窗口模式走 3D）
+	# 截图/调试：-- battle3d=on 强制开 3D 牌桌（已退役，仅开发自拍用；正式版恒 2D）
 	for _a in OS.get_cmdline_user_args():
-		if str(_a) == "battle3d=off":
-			Settings.battle3d = false
+		if str(_a) == "battle3d=on":
+			Settings.battle3d = true
 	# 窗口大小变了要重新套界面缩放（全屏 / 拖窗口 / 换显示器都走这里）
 	if not get_tree().root.size_changed.is_connected(Settings.apply_scale):
 		get_tree().root.size_changed.connect(Settings.apply_scale)

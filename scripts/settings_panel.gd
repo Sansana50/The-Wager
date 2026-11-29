@@ -162,12 +162,7 @@ func _build() -> void:
 		func(v: bool) -> void:
 			Settings.foil = "on" if v else "off"
 			Settings.save_to_disk())
-	# 3D 牌桌：正式版默认开；关掉回 2D 经典界面（老手/低配机逃生门）
-	_toggle("3D 牌桌", "战斗换成玩家主视角赌桌：金币堆=本金、筹码柱=筹码、骰子掷判定、铜铃收手。关掉就是原来的 2D 界面。",
-		Settings.battle3d,
-		func(v: bool) -> void:
-			Settings.battle3d = v
-			Settings.save_to_disk())
+	# 3D 牌桌已退役（不达预期），设置里不再提供开关；开发调试用 -- battle3d=on
 	_section("声音")
 	_toggle("音效", "掷骰、出牌、收手、爆牌、抽牌这些短音效。全部是代码合成的，不是素材文件。",
 		Settings.sfx,

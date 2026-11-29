@@ -543,18 +543,17 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
   修法：`project.godot` 加 `application/run/max_fps=120` + `display/window/vsync/vsync_mode=1`。
 - **顺带修的第五个**：出牌时飞出去的那张「幽灵卡」是 `juice.fly_card` 重新造的，没带战斗手牌的动态文案 —— 牌一飞出去文字就从「+6 倍率」变回公式。现在 `fly_card(..., desc)` 带上同一份文案（`test_bugfix` 里有断言）。
 
-## 3D 牌桌战斗（2026-11-29）
+## 3D 牌桌战斗（2026-11-29）——已退役，正式版隐藏
 
-战斗界面可以切成全 3D：玩家主视角赌桌，敌人立绘板站桌对面，本金=左手金币堆、保险=蓝白币堆、筹码=实体筹码柱、战利品=桌中金堆、双 d10 骰子判定、铜铃收手、倍率铜牌；手牌也是世界内 3D 扇形（悬停抬起、点击出牌、飞行落桌）。
+全 3D 牌桌（玩家主视角赌桌、本金金币堆、筹码柱、双 d10 骰子、铜铃收手、3D 扇形手牌）做了完整原型，但用户评审判定「完全不达预期」，**正式版不启用、设置面板不再提供开关**：`Settings.battle3d` 默认且强制 `false`（load 时忽略旧存档里的 true），战斗恒走 2D 经典界面。
 
-- 开关是设置项：**设置 → 画面 → 3D 牌桌：开 / 关**（`Settings.battle3d`，默认开），存进 `settings.cfg`。关掉就是原来的 2D 经典界面，两条渲染路径共用同一套 `Combat` 逻辑（**战斗结算零改动**）。
+- 开发调试仍可用 `godot --path . main.tscn -- battle3d=on` 强制开（`scripts/main.gd` 的 CLI 分支），截图 flag `shot3d`/`shotplay` 需先传该参数。
 - **headless 强制 2D**：`main.gd` 的 `_battle3d_on = Settings.battle3d and DisplayServer.get_name() != "headless"`，所以全部测试与无头 CI 都不建 3D 视口。
-- 结构：`scripts/battle3d_view.gd`（825 行，实体层+手牌层+驱动接口 set_enemy/sync_player_hp/sync_dealer_hp/sync_insurance/sync_chips/sync_loot/set_multiplier/roll_dice/set_hand/fly_card_from_hand/fly_dealer_card）、`battle3d_v2.tscn` + `scripts/battle3d_demo.gd`（独立冒烟场景）、main.gd 在 `_build_ui` 建 `SubViewportContainer + SubViewport(1280×720) + Battle3DView`。
+- 结构：`scripts/battle3d_view.gd`（825 行，实体层+手牌层+驱动接口 set_enemy/sync_player_hp/sync_dealer_hp/sync_insurance/sync_chips/sync_loot/set_multiplier/roll_dice/set_hand/fly_card_from_hand/fly_dealer_card）、`battle3d_v2.tscn` + `scripts/battle3d_demo.gd`（独立冒烟场景）、main.gd 在 `_build_ui` 建 `SubViewportContainer + SubViewport(1280×720) + Battle3DView`（代码保留，未启用）。
 - 三个实战坑（都有回归断言）：
   1. **卡面必须 opaque**：圆角由 `_rounded_face_mesh` 几何承担，不走 `TRANSPARENCY_ALPHA` —— SubViewport 里透明队列不写深度，卡会整片渲染不出来（或叠放错乱）。`_card_material()` 统一造材质，`test_battle3d.gd` 断言 transparent/cull/shading/srgb 四项。
   2. **PlaneMesh 默认 orientation 是 FACE_Y**（水平躺平），立绘板必须显式 `qm.orientation = PlaneMesh.FACE_Z`，否则只剩一条透视缩短的横带（诊断花了整晚，AABB 的 Y 分量=0 是铁证）。
   3. **unshaded 材质的 albedo_texture 不做 sRGB 解码**，必须 `albedo_texture_force_srgb = true`，否则卡面/立绘整体偏青。
-- 截图：`godot --path . main.tscn -- shot3d`（3D 全景）、`-- shotplay`（出牌飞行）、`-- shotdesc3 battle3d=off`（2D fallback 对照）。
 - 卡片文字 = 2D 烘焙贴图（`CardView.square_corners=true` 渲染进 SubViewport 再取 ImageTexture 贴 3D 面片），所以动态文案、等级三色、镭射全部天然一致，也不会有 3D 镭射的楔形 NaN 问题。
 
 ## 上桌规则修正（2026-11-27 第二批）
