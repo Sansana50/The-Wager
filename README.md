@@ -237,6 +237,7 @@ godot-m0/
 │            fuse.tscn / pawn.tscn / settings.tscn
 ├── 工具/截图场景：foil_studio.tscn（镭射工坊）/ card_editor.tscn（卡牌编辑器）/
 │            ace_shot.tscn（底牌对比图）/ enemy_shot.tscn（图鉴敌人页）/
+│            battle3d_v2.tscn（3D 牌桌冒烟场景）
 │            sheet.tscn（卡面阵列图）/ card_art_preview.tscn（卡面装饰预览，未启用）
 ├── 3D 试验（停用，代码保留）：holo_proto.tscn / holo_card.tscn / hand3d.tscn /
 │            battle3d.tscn / table3d.tscn
@@ -275,7 +276,7 @@ godot-m0/
 │   └── 3D 试验：card_foil_3d.gdshader / card_side_3d.gdshader / card_back_3d.gdshader / card_foil.gdshader
 ├── assets/
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 28 个测试（见「二十八个测试」一节的完整命令清单）
+├── tests/                  # 29 个测试（见「二十九个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 海克斯 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -360,7 +361,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十八个测试
+## 二十九个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -390,6 +391,7 @@ godot --headless --path . --script res://tests/test_sfx.gd          # 五个音�
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 海克斯竖卡 + 「会给这些牌」
+godot --headless --path . --script res://tests/test_battle3d.gd  # 3D 牌桌：材质守卫 / 接口冒烟 / headless 强制 2D
 godot --headless --path . --script res://tests/test_bugfix.gd      # 血条补间 / 护城河保留 / 伤害播报 / 幽灵卡文案
 ```
 
@@ -540,6 +542,20 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **④ 显卡占用 50%+** —— 窗口模式下没有 vsync/帧率上限，2D 游戏被跑到上千帧。
   修法：`project.godot` 加 `application/run/max_fps=120` + `display/window/vsync/vsync_mode=1`。
 - **顺带修的第五个**：出牌时飞出去的那张「幽灵卡」是 `juice.fly_card` 重新造的，没带战斗手牌的动态文案 —— 牌一飞出去文字就从「+6 倍率」变回公式。现在 `fly_card(..., desc)` 带上同一份文案（`test_bugfix` 里有断言）。
+
+## 3D 牌桌战斗（2026-11-29）
+
+战斗界面可以切成全 3D：玩家主视角赌桌，敌人立绘板站桌对面，本金=左手金币堆、保险=蓝白币堆、筹码=实体筹码柱、战利品=桌中金堆、双 d10 骰子判定、铜铃收手、倍率铜牌；手牌也是世界内 3D 扇形（悬停抬起、点击出牌、飞行落桌）。
+
+- 开关是设置项：**设置 → 画面 → 3D 牌桌：开 / 关**（`Settings.battle3d`，默认开），存进 `settings.cfg`。关掉就是原来的 2D 经典界面，两条渲染路径共用同一套 `Combat` 逻辑（**战斗结算零改动**）。
+- **headless 强制 2D**：`main.gd` 的 `_battle3d_on = Settings.battle3d and DisplayServer.get_name() != "headless"`，所以全部测试与无头 CI 都不建 3D 视口。
+- 结构：`scripts/battle3d_view.gd`（825 行，实体层+手牌层+驱动接口 set_enemy/sync_player_hp/sync_dealer_hp/sync_insurance/sync_chips/sync_loot/set_multiplier/roll_dice/set_hand/fly_card_from_hand/fly_dealer_card）、`battle3d_v2.tscn` + `scripts/battle3d_demo.gd`（独立冒烟场景）、main.gd 在 `_build_ui` 建 `SubViewportContainer + SubViewport(1280×720) + Battle3DView`。
+- 三个实战坑（都有回归断言）：
+  1. **卡面必须 opaque**：圆角由 `_rounded_face_mesh` 几何承担，不走 `TRANSPARENCY_ALPHA` —— SubViewport 里透明队列不写深度，卡会整片渲染不出来（或叠放错乱）。`_card_material()` 统一造材质，`test_battle3d.gd` 断言 transparent/cull/shading/srgb 四项。
+  2. **PlaneMesh 默认 orientation 是 FACE_Y**（水平躺平），立绘板必须显式 `qm.orientation = PlaneMesh.FACE_Z`，否则只剩一条透视缩短的横带（诊断花了整晚，AABB 的 Y 分量=0 是铁证）。
+  3. **unshaded 材质的 albedo_texture 不做 sRGB 解码**，必须 `albedo_texture_force_srgb = true`，否则卡面/立绘整体偏青。
+- 截图：`godot --path . main.tscn -- shot3d`（3D 全景）、`-- shotplay`（出牌飞行）、`-- shotdesc3 battle3d=off`（2D fallback 对照）。
+- 卡片文字 = 2D 烘焙贴图（`CardView.square_corners=true` 渲染进 SubViewport 再取 ImageTexture 贴 3D 面片），所以动态文案、等级三色、镭射全部天然一致，也不会有 3D 镭射的楔形 NaN 问题。
 
 ## 上桌规则修正（2026-11-27 第二批）
 

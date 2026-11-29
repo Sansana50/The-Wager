@@ -54,6 +54,7 @@ static var foil := "on"
 static var sfx := true
 static var sfx_volume := 0.7
 static var default_mode := GameData.MODE_NORMAL
+static var battle3d := true   # 3D 牌桌战斗（关 = 2D 经典界面 fallback）
 
 static var _loaded := false
 # apply_display 的重入锁（见 apply_display 里的说明）
@@ -101,6 +102,7 @@ static func load_from_disk() -> void:
 	sfx_volume = clampf(float(cfg.get_value("audio", "volume", sfx_volume)), 0.0, 1.0)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
+	battle3d = bool(cfg.get_value("video", "battle3d", battle3d))
 
 
 static func save_to_disk() -> void:
@@ -120,6 +122,7 @@ static func save_to_disk() -> void:
 	cfg.set_value("audio", "sfx", sfx)
 	cfg.set_value("audio", "volume", sfx_volume)
 	cfg.set_value("run", "default_mode", default_mode)
+	cfg.set_value("video", "battle3d", battle3d)
 	cfg.save(PATH)
 
 

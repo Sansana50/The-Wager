@@ -557,6 +557,16 @@ func set_hand(cards: Array, descs: Array = []) -> void:
 	_layout_hand()
 
 
+# 卡面/庄家牌的共用材质：opaque + unshaded + 双面。
+# 圆角由 _rounded_face_mesh 的几何承担，不走 TRANSPARENCY_ALPHA：
+# SubViewport 里透明队列不写深度、叠放顺序会错（实战踩坑）。
+func _card_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # 烘焙贴图即最终色
+	m.albedo_texture_force_srgb = true
+	return m
+
 func _make_hand_card(card: Dictionary, index: int, desc: String) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3.ZERO
@@ -565,12 +575,7 @@ func _make_hand_card(card: Dictionary, index: int, desc: String) -> Dictionary:
 	# 卡面：圆角三角扇 + 烘焙贴图（镭射/等级色 baked-in，绕开 3D 镭射的楔形 NaN 问题）
 	var face := MeshInstance3D.new()
 	face.mesh = _rounded_face_mesh()
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # 烘焙贴图即最终色，别再被灯光压暗
-	mat.albedo_texture_force_srgb = true  # unshaded 路径必须显式开 sRGB 解码，否则卡面偏青
-	mat.albedo_texture = null
+	var mat := _card_material()
 	mat.roughness = 0.85
 	face.material_override = mat
 	root.add_child(face)
@@ -779,11 +784,7 @@ func fly_dealer_card(card: Dictionary, desc: String) -> void:
 	var root := Node3D.new()
 	var face := MeshInstance3D.new()
 	face.mesh = _rounded_face_mesh()
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_texture_force_srgb = true
+	var mat := _card_material()
 	mat.roughness = 0.85
 	face.material_override = mat
 	root.add_child(face)
@@ -797,3 +798,28 @@ func fly_dealer_card(card: Dictionary, desc: String) -> void:
 	tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(root, "position", Vector3(0.35 - dealer_quads.size() * 0.16, 0.88, -0.3), 0.45)
 	tw.parallel().tween_property(root, "rotation_degrees", Vector3(-86, 0, 0), 0.45)
+
+## 庄家当前手牌静态同步：清掉旧牌按当前手牌重摆（新回合抽牌后调用）
+func set_dealer_hand(cards: Array) -> void:
+	for q in dealer_quads:
+		if is_instance_valid(q):
+			q.queue_free()
+	dealer_quads.clear()
+	for i in cards.size():
+		var card: Dictionary = cards[i]
+		var root := Node3D.new()
+		var face := MeshInstance3D.new()
+		face.mesh = _rounded_face_mesh()
+		var mat := _card_material()
+		mat.roughness = 0.85
+		face.material_override = mat
+		root.add_child(face)
+		root.position = Vector3(0.35 - i * 0.16, 0.88, -0.3)
+		root.rotation_degrees = Vector3(-86, 0, 0)
+		add_child(root)
+		dealer_quads.append(root)
+		var idx := i
+		var tex := await _bake_face(card, "")
+		if tex != null and is_instance_valid(mat):
+			mat.albedo_texture = tex
+
