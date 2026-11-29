@@ -162,8 +162,7 @@ func _make_mode_widget(id: String) -> Control:
 
 	var name_label := Label.new()
 	name_label.text = str(prof["name"])
-	name_label.add_theme_font_size_override("font_size", 23)
-	name_label.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	UiTheme.style_subtitle(name_label)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(name_label)
 
@@ -276,8 +275,7 @@ func _make_deck_widget(deck: Dictionary, index: int) -> Control:
 
 	var name_label := Label.new()
 	name_label.text = str(deck["name"])
-	name_label.add_theme_font_size_override("font_size", 23)
-	name_label.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	UiTheme.style_subtitle(name_label)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(name_label)
 

@@ -69,8 +69,7 @@ func _build() -> void:
 
 	var title := Label.new()
 	title.text = "当 铺"
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	UiTheme.style_title(title)
 	top.add_child(title)
 
 	var spacer := Control.new()

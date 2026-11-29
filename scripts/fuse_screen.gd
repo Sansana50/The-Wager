@@ -85,8 +85,7 @@ func _build() -> void:
 
 	var title := Label.new()
 	title.text = "合 成"
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	UiTheme.style_title(title)
 	top.add_child(title)
 
 	var spacer := Control.new()
@@ -193,8 +192,7 @@ func _row(g: Dictionary) -> Control:
 		GameData.roman_level(lv),
 		GameData.roman_level(lv + 1),
 	]
-	name_label.add_theme_font_size_override("font_size", 22)
-	name_label.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	UiTheme.style_subtitle(name_label)
 	info.add_child(name_label)
 
 	var count_label := Label.new()

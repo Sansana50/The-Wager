@@ -80,9 +80,7 @@ func _build() -> void:
 
 	var title := Label.new()
 	title.text = "图 鉴"
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
-	title.add_theme_constant_override("outline_size", 10)
+	UiTheme.style_title(title)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	top.add_child(title)
 

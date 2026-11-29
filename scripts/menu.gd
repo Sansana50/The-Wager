@@ -49,7 +49,7 @@ func _build() -> void:
 	title.text = "下 注"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 64)
-	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	title.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
 	title.add_theme_constant_override("outline_size", 14)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
 	vb.add_child(title)

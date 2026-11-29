@@ -3,14 +3,25 @@ extends RefCounted
 # ============================================================
 #  全局视觉：配色、主题、背景、流派颜色。
 #  menu / codex / game 三个场景共用。
+#
+#  质感原则（2026-11 用户拍板：暗金哑光）：
+#  - 金色三档：C_GOLD_HI 高光 / C_GOLD 主金 / C_GOLD_LO 暗部
+#    （哑光 = 低对比、低饱和，不刺眼）
+#  - 所有面板带投影 + 顶部内高光（RaisedBox），不再平贴
+#  - 按钮三态：hover 金色外发光、pressed 下压
+#  - 背景渐变去 banding + 绒面噪点
+#  - 字号层级：Title 26 / SubTitle 19 / Body 15 / Dim 13
 # ============================================================
 
-const C_BG_TOP := Color("#12362A")
+const C_BG_TOP := Color("#143D2E")
+const C_BG_MID := Color("#0C261E")
 const C_BG_BOTTOM := Color("#060E0B")
-const C_PANEL := Color("#0E1A15")
-const C_PANEL_EDGE := Color("#2C4438")
-const C_GOLD := Color("#E0B453")
-const C_GOLD_DIM := Color("#8C6A2A")
+const C_PANEL := Color("#12241E")
+const C_PANEL_EDGE := Color("#1C2E26")
+const C_GOLD_HI := Color("#E3C98F")
+const C_GOLD := Color("#C9A25B")
+const C_GOLD_LO := Color("#7A5A2E")
+const C_GOLD_DIM := C_GOLD_LO
 const C_TEXT := Color("#EDE4CF")
 const C_TEXT_DIM := Color("#8F968C")
 const C_DEALER := Color("#D2685A")
@@ -19,22 +30,69 @@ const C_DANGER := Color("#C0392B")
 const KIND_COLORS := {
 	"rule": Color("#5B9BD5"),
 	"deck": Color("#B07CE8"),
-	"num": Color("#E0B453"),
+	"num": Color("#C9A25B"),
 	"meta": Color("#5FC08A"),
 }
 
 const KIND_NAMES := {"rule": "规则", "deck": "牌组", "num": "数值", "meta": "收益"}
 
 
-static func make_font() -> SystemFont:
+# ------------------------------------------------------------
+#  浮雕面板：投影 + 外暗边 + 顶部内高光，一次绘制完成。
+#  用 draw_style_box 委托三个 StyleBoxFlat 叠加。
+# ------------------------------------------------------------
+class RaisedBox extends StyleBox:
+	var inner_box: StyleBoxFlat = null
+	var shadow_color := Color(0.0, 0.0, 0.0, 0.45)
+	var shadow_size := 8
+	var shadow_offset := Vector2(0, 4)
+	var hi_color := Color(0.0, 0.0, 0.0, 0.0)   # 顶部内高光，a > 0 才画
+	var hi_height := 2
+	var _shadow_box: StyleBoxFlat = null
+
+	func rebuild() -> void:
+		_shadow_box = StyleBoxFlat.new()
+		_shadow_box.bg_color = Color(0, 0, 0, 0)
+		_shadow_box.shadow_color = shadow_color
+		_shadow_box.shadow_size = shadow_size
+		_shadow_box.shadow_offset = shadow_offset
+		if inner_box != null:
+			_shadow_box.set_corner_radius_all(inner_box.corner_radius_top_left)
+
+	func _draw(rid: RID, rect: Rect2) -> void:
+		if _shadow_box == null:
+			rebuild()
+		_shadow_box.draw(rid, rect)
+		if inner_box != null:
+			inner_box.draw(rid, rect)
+		if hi_color.a > 0.0:
+			var r := Rect2(
+				rect.position + Vector2(1, 1),
+				Vector2(maxf(rect.size.x - 2.0, 0.0), float(hi_height))
+			)
+			RenderingServer.canvas_item_add_rect(rid, r, hi_color)
+
+	func get_style_margin(side: Side) -> float:
+		return inner_box.get_style_margin(side) if inner_box != null else 0.0
+
+
+static func make_font(bold := false) -> SystemFont:
 	var font := SystemFont.new()
-	font.font_names = PackedStringArray([
-		"Microsoft YaHei", "Microsoft YaHei UI", "SimHei",
-		"PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "sans-serif",
-	])
+	if bold:
+		font.font_names = PackedStringArray([
+			"Microsoft YaHei Bold", "Microsoft YaHei UI Bold", "Microsoft YaHei",
+			"SimHei", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "sans-serif",
+		])
+		font.font_weight = 700
+	else:
+		font.font_names = PackedStringArray([
+			"Microsoft YaHei", "Microsoft YaHei UI", "SimHei",
+			"PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "sans-serif",
+		])
 	return font
 
 
+# 纯色盒（卡面边框等不需要投影的地方）
 static func make_box(bg: Color, border: Color, radius: int, border_w: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = bg
@@ -48,46 +106,188 @@ static func make_box(bg: Color, border: Color, radius: int, border_w: int) -> St
 	return box
 
 
+# 浮雕面板：投影 + 外暗边 + 顶部金色高光
+static func make_panel(
+	bg: Color = C_PANEL,
+	border: Color = C_PANEL_EDGE,
+	radius: int = 12,
+	border_w: int = 1,
+	hi: Color = Color(C_GOLD_HI, 0.28),
+	shadow_size := 8
+) -> RaisedBox:
+	var rb := RaisedBox.new()
+	var inner := StyleBoxFlat.new()
+	inner.bg_color = bg
+	inner.border_color = border
+	inner.set_border_width_all(border_w)
+	inner.set_corner_radius_all(radius)
+	inner.content_margin_left = 16.0
+	inner.content_margin_right = 16.0
+	inner.content_margin_top = 10.0
+	inner.content_margin_bottom = 10.0
+	rb.inner_box = inner
+	rb.hi_color = hi
+	rb.shadow_size = shadow_size
+	rb.rebuild()
+	return rb
+
+
+# 按钮盒：无大投影（避免按钮群投影脏），hover 用金色外发光替代
+static func make_btn_box(
+	bg: Color,
+	border: Color,
+	radius: int,
+	border_w: int,
+	glow: Color = Color(0, 0, 0, 0),
+	shadow_size := 3
+) -> RaisedBox:
+	var rb := RaisedBox.new()
+	var inner := StyleBoxFlat.new()
+	inner.bg_color = bg
+	inner.border_color = border
+	inner.set_border_width_all(border_w)
+	inner.set_corner_radius_all(radius)
+	inner.content_margin_left = 14.0
+	inner.content_margin_right = 14.0
+	inner.content_margin_top = 6.0
+	inner.content_margin_bottom = 6.0
+	rb.inner_box = inner
+	rb.shadow_color = Color(0, 0, 0, 0.35)
+	rb.shadow_size = shadow_size
+	rb.shadow_offset = Vector2(0, 2)
+	rb.hi_color = Color(C_GOLD_HI, 0.10)
+	rb.hi_height = 1
+	rb.rebuild()
+	if glow.a > 0.0:
+		rb.shadow_color = glow
+		rb.shadow_size = 7
+		rb.shadow_offset = Vector2.ZERO
+		rb.rebuild()
+	return rb
+
+
+# 金色三段渐变（哑光）：用于进度条 fill（StyleBoxTexture 无圆角属性，
+# 直接程序生成带圆角 alpha 的渐变图）
+static func gold_fill() -> StyleBoxTexture:
+	var w := 48
+	var h := 12
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var grad := Gradient.new()
+	grad.set_color(0, C_GOLD_LO)
+	grad.set_color(0.55, C_GOLD)
+	grad.set_color(1, C_GOLD_HI)
+	var r := 4
+	var r2 := r * r
+	for y in h:
+		for x in w:
+			var c := grad.sample(x / float(w - 1))
+			var in_corner := false
+			var cx: float
+			var cy: float
+			if x < r and y < r:
+				cx = x; cy = y; in_corner = true
+			elif x > w - 1 - r and y < r:
+				cx = w - 1 - x; cy = y; in_corner = true
+			elif x < r and y > h - 1 - r:
+				cx = x; cy = h - 1 - y; in_corner = true
+			elif x > w - 1 - r and y > h - 1 - r:
+				cx = w - 1 - x; cy = h - 1 - y; in_corner = true
+			if in_corner and (r - cx) * (r - cx) + (r - cy) * (r - cy) > r2:
+				c.a = 0.0
+			img.set_pixel(x, y, c)
+	var sb := StyleBoxTexture.new()
+	sb.texture = ImageTexture.create_from_image(img)
+	return sb
+
+
 static func build_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = make_font()
-	t.default_font_size = 17
+	t.default_font_size = 16
 
-	t.set_stylebox("normal", "Button", make_box(Color("#1B2823"), Color("#3A5245"), 10, 1))
-	t.set_stylebox("hover", "Button", make_box(Color("#254237"), C_GOLD, 10, 2))
-	t.set_stylebox("pressed", "Button", make_box(Color("#2E4A2F"), C_GOLD, 10, 2))
-	t.set_stylebox("disabled", "Button", make_box(Color("#121A16"), Color("#212C26"), 10, 1))
+	t.set_stylebox("normal", "Button", make_btn_box(Color("#1B2823"), C_GOLD_LO, 10, 1))
+	t.set_stylebox("hover", "Button", make_btn_box(Color("#254237"), C_GOLD, 10, 1, Color(C_GOLD, 0.45)))
+	t.set_stylebox("pressed", "Button", make_btn_box(Color("#2E4A2F"), C_GOLD_HI, 10, 1, Color(0, 0, 0, 0), 0))
+	t.set_stylebox("disabled", "Button", make_btn_box(Color("#121A16"), Color("#212C26"), 10, 1, Color(0, 0, 0, 0), 0))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_color("font_color", "Button", C_TEXT)
 	t.set_color("font_hover_color", "Button", Color("#FFF4D6"))
-	t.set_color("font_pressed_color", "Button", C_GOLD)
+	t.set_color("font_pressed_color", "Button", C_GOLD_HI)
 	t.set_color("font_disabled_color", "Button", Color("#59615A"))
 
 	t.set_stylebox("background", "ProgressBar", make_box(Color("#0A1310"), Color("#24332C"), 8, 1))
-	t.set_stylebox("fill", "ProgressBar", make_box(Color("#3E7A5E"), Color(0, 0, 0, 0), 8, 0))
+	t.set_stylebox("fill", "ProgressBar", gold_fill())
 
 	t.set_color("font_color", "Label", C_TEXT)
 	t.set_color("default_color", "RichTextLabel", Color("#C8D2C6"))
+
+	# ---- 字号层级（theme type variation：set_type_variation(变体名, 基础类型)） ----
+	# Title：页面标题 26 粗金 + 投影
+	t.set_type_variation("Title", "Label")
+	t.set_font("font", "Title", make_font(true))
+	t.set_font_size("font_size", "Title", 26)
+	t.set_color("font_color", "Title", C_GOLD_HI)
+	t.set_color("font_shadow_color", "Title", Color(0, 0, 0, 0.55))
+	t.set_constant("shadow_offset_x", "Title", 0)
+	t.set_constant("shadow_offset_y", "Title", 2)
+	t.set_constant("shadow_outline_size", "Title", 4)
+	# SubTitle：区块标题 19 粗金
+	t.set_type_variation("SubTitle", "Label")
+	t.set_font("font", "SubTitle", make_font(true))
+	t.set_font_size("font_size", "SubTitle", 19)
+	t.set_color("font_color", "SubTitle", C_GOLD)
+	t.set_color("font_shadow_color", "SubTitle", Color(0, 0, 0, 0.45))
+	t.set_constant("shadow_offset_x", "SubTitle", 0)
+	t.set_constant("shadow_offset_y", "SubTitle", 1)
+	t.set_constant("shadow_outline_size", "SubTitle", 3)
+	# Body：正文 15
+	t.set_type_variation("Body", "Label")
+	t.set_font_size("font_size", "Body", 15)
+	# Dim：辅助说明 13 灰
+	t.set_type_variation("Dim", "Label")
+	t.set_font_size("font_size", "Dim", 13)
+	t.set_color("font_color", "Dim", C_TEXT_DIM)
 	return t
 
 
 static func add_background(parent: Control) -> void:
+	# 1) 垂直渐变：三段色 + 32x512 纹理，去色带
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
 	grad.set_color(0, C_BG_TOP)
+	grad.set_color(0.45, C_BG_MID)
 	grad.set_color(1, C_BG_BOTTOM)
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
 	tex.fill_from = Vector2(0.0, 0.0)
 	tex.fill_to = Vector2(0.0, 1.0)
-	tex.width = 8
-	tex.height = 256
+	tex.width = 32
+	tex.height = 512
 	bg.texture = tex
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	parent.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	# 2) 绒面噪点：低频 simplex，5% 透明度平铺
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.015
+	noise.seed = 17
+	var ntex := NoiseTexture2D.new()
+	ntex.noise = noise
+	ntex.width = 256
+	ntex.height = 256
+	ntex.seamless = true
+	var grain := TextureRect.new()
+	grain.texture = ntex
+	grain.modulate = Color(1, 1, 1, 0.045)
+	grain.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	grain.stretch_mode = TextureRect.STRETCH_TILE
+	parent.add_child(grain)
+	grain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# 3) 径向暗角
 	var vig := TextureRect.new()
 	var vg := Gradient.new()
 	vg.set_color(0, Color(0, 0, 0, 0.0))
@@ -104,6 +304,40 @@ static func add_background(parent: Control) -> void:
 	vig.stretch_mode = TextureRect.STRETCH_SCALE
 	parent.add_child(vig)
 	vig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+# ------------------------------------------------------------
+#  字体层级辅助：直接打节点 override，比 theme variation 可靠
+#  （4.7 下 get_theme_* 单参查找不解析变体，variation 仅作兜底）
+# ------------------------------------------------------------
+static func style_title(l: Label, size := 26) -> void:
+	l.add_theme_font_override("font", make_font(true))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", C_GOLD_HI)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("shadow_outline_size", 4)
+
+
+static func style_subtitle(l: Label, size := 19) -> void:
+	l.add_theme_font_override("font", make_font(true))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", C_GOLD)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 1)
+	l.add_theme_constant_override("shadow_outline_size", 3)
+
+
+static func style_body(l: Label, size := 15) -> void:
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", C_TEXT)
+
+
+static func style_dim(l: Label, size := 13) -> void:
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", C_TEXT_DIM)
 
 
 static func archetype_color(tags: Array) -> Color:

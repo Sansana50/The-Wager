@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：28 个测试全部通过；Windows exe 与 Android APK 均已打包。
+> 已用 **Godot 4.7.2** 验证：30 个测试全部通过；Windows exe 与 Android APK 均已打包。
 
 ---
 
@@ -276,7 +276,7 @@ godot-m0/
 │   └── 3D 试验：card_foil_3d.gdshader / card_side_3d.gdshader / card_back_3d.gdshader / card_foil.gdshader
 ├── assets/
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 29 个测试（见「二十九个测试」一节的完整命令清单）
+├── tests/                  # 30 个测试（见「三十个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 海克斯 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -361,7 +361,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 二十九个测试
+## 三十个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -392,6 +392,7 @@ godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「�
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 海克斯竖卡 + 「会给这些牌」
 godot --headless --path . --script res://tests/test_battle3d.gd  # 3D 牌桌：材质守卫 / 接口冒烟 / headless 强制 2D
+godot --headless --path . --script res://tests/test_theme_var.gd    # UI 质感：字体层级 / 面板投影高光 / 金色渐变填充
 godot --headless --path . --script res://tests/test_bugfix.gd      # 血条补间 / 护城河保留 / 伤害播报 / 幽灵卡文案
 ```
 
@@ -531,6 +532,17 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **图标**：`icon.png`（512×512，牌桌绿 + 金边 + 「注」）由 `tools/gen_icon.py` 生成，`project.godot` 的 `config/icon` 指向它；想换图标改脚本重跑，别手 P。
 - **存档位置变了**：游戏名改成「下注」后，`user://` 从 `AppData\Roaming\Godot\app_userdata\Roguelike Card M0` 变成 `...\app_userdata\下注`（存档/设置/镭射配置/卡牌覆盖都在里面）。老存档手动拷过去即可继续用。
 
+## UI 质感二轮（暗金哑光，2026-11-30）
+
+用户拍板「A+B+C+D 一起做，暗金哑光」，全部集中在 `scripts/ui_theme.gd`：
+
+- **A 面板投影 + 浮雕边框**：`RaisedBox`（StyleBox 内部类）把阴影盒（黑 0.45 / 8px / 偏移 (0,4)）与面板盒（`inner_box` + 顶部 2px 高光条）画在一起；`make_panel` / `make_btn_box` 产出。按钮四态走 make_btn_box：hover 金边 + 金色发光、pressed 无影下压。
+- **B 按钮三态质感**：normal 深棕底 / hover 抬亮 + 哑光金边 / pressed 更亮下压，整体低对比不反光（哑光）。
+- **C 背景去 banding + 噪点**：32×512 三段渐变（#143D2E→#0C261E→#060E0B）替代 8×256；叠加 FastNoiseLite 低频布纹（frequency 0.015、alpha 0.045、256² 无缝平铺）+ 径向暗角。
+- **D 字体层级**：`style_title(26 粗 哑光金高光 #E3C98F + 投影)` / `style_subtitle(19 粗 #C9A25B)` / `style_body(15)` / `style_dim(13)`。**坑：Godot 4.7 的 `get_theme_font_size("font_size")` 单参查找不解析节点 `theme_type_variation`**（主题侧 `get_font_size("font_size","Title")` 正常、节点侧回落默认）——所以标题统一用节点级 override（style_*），不用 variation。各场景顶栏标题（图鉴/卡组/合成/当铺/设置/卡店/战斗）与覆盖层标题已全部接线。
+- 金色三档统一：`C_GOLD_HI #E3C98F / C_GOLD #C9A25B / C_GOLD_LO #7A5A2E`（哑光 = 低对比高光）；进度条填充是程序生成的 48×12 圆角金色渐变纹理（`gold_fill`，圆角 alpha 逐像素裁剪）。
+- 测试：`tests/test_theme_var.gd`（style_* 字号/颜色、make_panel 投影高光、gold_fill 纹理与圆角）。
+
 ## 发布后修掉的四个 bug（2026-11-27）
 
 - **① 秒杀敌人后，下一个敌人的血条被清空** —— 上一场敌人死亡时启动了「血条补间到 0」（`juice.catch_up_bar`，带 0.14s 延迟），秒杀后立刻进下一场，旧补间跑完就把新敌人的血条拉到 0；再打一下才「恢复」，是因为下一次伤害走了另一条分支、而那条分支会先杀旧补间。
@@ -630,7 +642,7 @@ python tools/build_cards_doc.py                                 # 生成 docx
 - **绝不用 PowerShell 重写含中文的文件**（`Set-Content`/`Out-File` 会把编码弄坏，历史上毁过一次 `main.gd`）；改中文文件用 Python `io.open(..., encoding='utf-8', newline='\n')` 或本会话的编辑工具。
 - **`.bat` 文件的注释必须是 ASCII**（cmd 里中文注释会乱码），正文想显示中文就 `chcp 65001`。
 - **PCRE 不认 `\u2013` 转义**：正则里要 en-dash 就写真的 `–` 字符。
-- **提交前跑全量测试**（下面 28 个，判据=退出码 + 无 `FAIL` 行 + 无 `SCRIPT ERROR`）；加新场景必须把它加进 `test_scenes.gd` 的 SCENES 列表（有过一次主页灰屏就是这么漏的）。
+- **提交前跑全量测试**（下面 30 个，判据=退出码 + 无 `FAIL` 行 + 无 `SCRIPT ERROR`）；加新场景必须把它加进 `test_scenes.gd` 的 SCENES 列表（有过一次主页灰屏就是这么漏的）。
 - **删 `if` 分支必须连 `else` 一起删**（漏过一次，`overlays.gd` 解析失败拖挂 3 个测试）；改完立刻跑一遍对应测试而不是只看 diff。
 - 截图验证用 PIL 做像素统计（均值/色板普查/连通域），别靠「肉眼看图」。
 - 存档四个文件：`profile.json` / `settings.cfg` / `foil_styles.cfg` / `card_overrides.cfg`，都在 `user://`（现在映射到 `%APPDATA%\Godot\app_userdata\下注`）。

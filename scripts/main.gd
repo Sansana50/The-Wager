@@ -1065,8 +1065,7 @@ func _confirm_abandon() -> void:
 
 	var title := Label.new()
 	title.text = "离 开 本 局？"
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", C_GOLD)
+	UiTheme.style_title(title)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 
