@@ -12,6 +12,7 @@ const GameData = preload("res://scripts/game_data.gd")
 const Profile = preload("res://scripts/profile.gd")
 const Settings = preload("res://scripts/settings.gd")
 const SettingsPanel = preload("res://scripts/settings_panel.gd")
+const ToggleSwitch = preload("res://scripts/toggle_switch.gd")
 
 var fails := 0
 var main = null
@@ -301,7 +302,7 @@ func _test_settings_panel() -> void:
 
 	print("== 设置面板里的控件数量对得上 ==")
 	var sliders := _count_type(overlay_panel, "HSlider")
-	var toggles := _count_type(overlay_panel, "CheckButton")
+	var toggles := _count_switch(overlay_panel)
 	check(sliders == 3, "3 个滑块（爆牌暂停 / 音效音量 / 音乐音量），实际 %d" % sliders)
 	check(toggles == 6, "6 个开关（悬停预览 / 成功率图标 / 全屏 / 音效 / 音乐 / 卡面镭射；3D 牌桌已退役移除），实际 %d" % toggles)
 	# 「设计基准」是自动的，不该再出现在面板上（玩家没法选错，也少一个概念）
@@ -328,4 +329,14 @@ func _count_type(node: Node, cls: String) -> int:
 		if child.get_class() == cls:
 			n += 1
 		n += _count_type(child, cls)
+	return n
+
+
+# 开关是自绘控件（ToggleSwitch），不是 CheckButton —— 按脚本认，不按类名认
+func _count_switch(node: Node) -> int:
+	var n := 0
+	for child in node.get_children():
+		if child is Control and (child as Control).get_script() == ToggleSwitch:
+			n += 1
+		n += _count_switch(child)
 	return n

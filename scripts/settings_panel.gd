@@ -11,6 +11,7 @@ const Settings = preload("res://scripts/settings.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Audio = preload("res://scripts/audio.gd")
+const ToggleSwitch = preload("res://scripts/toggle_switch.gd")
 
 var on_close := Callable()
 var on_home := Callable()
@@ -238,12 +239,12 @@ func _row(title: String, desc: String, make_control: Callable) -> void:
 	st.border_color = Color("#2C4438")
 	st.set_border_width_all(1)
 	st.set_corner_radius_all(10)
-	st.set_content_margin_all(12)
+	st.set_content_margin_all(16)
 	panel.add_theme_stylebox_override("panel", st)
 	list.add_child(panel)
 
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 6)
+	rows.add_theme_constant_override("separation", 8)
 	panel.add_child(rows)
 
 	var head := HBoxContainer.new()
@@ -252,12 +253,20 @@ func _row(title: String, desc: String, make_control: Callable) -> void:
 
 	var name_label := Label.new()
 	name_label.text = title
-	name_label.custom_minimum_size = Vector2(190, 0)
+	name_label.custom_minimum_size = Vector2(200, 0)
 	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
 	head.add_child(name_label)
 
+	# 标题在左、控件推到右半区：整行 1200 多像素宽，控件要是紧跟标题，
+	# 右边会空出一大片，看着像"挤在左边"。
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(spacer)
+
 	var control: Control = make_control.call()
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(control)
 
 	if desc != "":
@@ -273,14 +282,18 @@ func _segment(title: String, desc: String, options: Array, names: Dictionary,
 		current: String, on_pick: Callable) -> void:
 	_row(title, desc, func() -> Control:
 		var box := HBoxContainer.new()
-		box.add_theme_constant_override("separation", 8)
+		box.add_theme_constant_override("separation", 12)
 		var group := ButtonGroup.new()
+		# 按文字宽度定按钮宽：主题给的左右内边距是 14+14，光靠固定最小宽 92
+		# 会让「每次都用」这种四字按钮刚好卡满、文字贴到边框上。
+		var font := UiTheme.make_font()
 		for opt in options:
 			var b := Button.new()
 			b.text = str(names.get(str(opt), str(opt)))
 			b.toggle_mode = true
 			b.button_group = group
-			b.custom_minimum_size = Vector2(0, 34)
+			var tw := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			b.custom_minimum_size = Vector2(maxf(96.0, ceilf(tw) + 44.0), 34)
 			b.add_theme_font_size_override("font_size", 16)
 			b.button_pressed = str(opt) == current
 			b.pressed.connect(func() -> void: on_pick.call(str(opt)))
@@ -290,12 +303,10 @@ func _segment(title: String, desc: String, options: Array, names: Dictionary,
 
 func _toggle(title: String, desc: String, value: bool, on_change: Callable) -> void:
 	_row(title, desc, func() -> Control:
-		var cb := CheckButton.new()
-		cb.button_pressed = value
-		cb.custom_minimum_size = Vector2(110, 34)
-		cb.add_theme_font_size_override("font_size", 16)
-		cb.toggled.connect(func(v: bool) -> void: on_change.call(v))
-		return cb)
+		var sw := ToggleSwitch.new()
+		sw.on = value
+		sw.toggled.connect(func(v: bool) -> void: on_change.call(v))
+		return sw)
 
 
 func _slider(title: String, desc: String, lo: float, hi: float, step: float,
