@@ -8,6 +8,7 @@ const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 var cards = null
 var bank_label: Label
@@ -20,6 +21,16 @@ func _ready() -> void:
 	UiTheme.add_background(self)
 	cards = CardView.new(self)
 	Profile.ensure_shop()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("bet="):
+			Settings.last_bet = clampi(int(a.substr(4)), 1, 3)
+		if a == "fixstock":
+			# 开发用：货架钉死三张，好拍押 1 / 押 3 的对照图
+			Profile.shop_stock = [
+				GameData.make_card("moat", 2, ""),
+				GameData.make_card("press", 1, ""),
+				GameData.make_card("burn", 1, "poor"),
+			]
 	_rebuild()
 	if "shot" in OS.get_cmdline_user_args():
 		_capture()
@@ -67,6 +78,10 @@ func _rebuild() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
+
+	# 卡面描述按哪一档押注算真数字。默认跟玩家上一次在战斗里选的那档，
+	# 这样店里看到的「+12 倍率」就是他下一局真会打出来的值。
+	top.add_child(UiTheme.make_bet_picker(Settings.last_bet, _pick_bet))
 
 	bank_label = Label.new()
 	bank_label.text = "银行 %d" % Profile.bank
@@ -126,7 +141,8 @@ func _slot(card, index: int) -> Control:
 	box.add_theme_constant_override("separation", 8)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 
-	box.add_child(cards.make_card(card, func() -> void: pass))
+	box.add_child(cards.make_card(card, func() -> void: pass, Callable(), 1.0,
+		GameData.desc_at_bet(card, Settings.last_bet)))
 
 	var price_label := Label.new()
 	price_label.text = "%d 金币" % price
@@ -144,6 +160,13 @@ func _slot(card, index: int) -> Control:
 	box.add_child(buy)
 
 	return box
+
+
+func _pick_bet(bet: int) -> void:
+	if Settings.last_bet == bet:
+		return
+	Settings.last_bet = bet
+	_rebuild()
 
 
 func _buy(index: int) -> void:

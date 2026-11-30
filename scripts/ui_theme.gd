@@ -335,6 +335,40 @@ static func style_dim(l: Label, size := 13) -> void:
 	l.add_theme_color_override("font_color", C_TEXT_DIM)
 
 
+# 押注档位切换器：卡店 / 卡组页用来决定卡面描述按哪一档算真数字。
+# 当前档高亮成金；点别的档会回调 on_pick(bet)，调用方通常重绘整页。
+static func make_bet_picker(current: int, on_pick: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.alignment = BoxContainer.ALIGNMENT_END
+
+	var cap := Label.new()
+	cap.text = "描述按"
+	cap.add_theme_font_size_override("font_size", 13)
+	cap.add_theme_color_override("font_color", C_TEXT_DIM)
+	row.add_child(cap)
+
+	for b in [1, 2, 3]:
+		var on: bool = int(current) == int(b)
+		var btn := Button.new()
+		btn.text = "押 %d" % int(b)
+		btn.custom_minimum_size = Vector2(66, 32)
+		btn.add_theme_font_size_override("font_size", 14)
+		btn.add_theme_color_override("font_color", Color("#FFE9AE") if on else C_TEXT_DIM)
+		btn.add_theme_color_override("font_hover_color", Color("#FFE9AE"))
+		btn.add_theme_color_override("font_pressed_color", Color("#FFE9AE"))
+		btn.add_theme_stylebox_override("normal", make_box(
+			Color("#4A3A18") if on else Color(0.055, 0.095, 0.075),
+			C_GOLD if on else C_PANEL_EDGE, 8, 2 if on else 1))
+		btn.add_theme_stylebox_override("hover", make_box(Color("#58451D"), C_GOLD, 8, 2))
+		btn.add_theme_stylebox_override("pressed", make_box(Color("#6B5520"), C_GOLD, 8, 2))
+		btn.tooltip_text = "卡面描述里随押注变化的数字，按押 %d 算" % int(b)
+		btn.pressed.connect(on_pick.bind(int(b)))
+		row.add_child(btn)
+
+	return row
+
+
 static func archetype_color(tags: Array) -> Color:
 	if tags.has("压"):
 		return Color("#D9553F")

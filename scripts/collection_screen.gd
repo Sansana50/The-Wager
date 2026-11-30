@@ -7,6 +7,7 @@ const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Settings = preload("res://scripts/settings.gd")
 
 # 卡组页的卡面尺寸。图鉴用 0.72，但卡组行要一行放下 9 张：
 # 9×144 + 间距 = 1360 > 可用 1236。所以取能放下的最大值 0.65（130 宽）。
@@ -38,6 +39,9 @@ func _ready() -> void:
 	cards = CardView.new(self)
 	Profile.ensure_ready()
 	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("bet="):
+			Settings.last_bet = clampi(int(a.substr(4)), 1, 3)
 	if "shotdeck" in args or "shotdetail" in args:
 		# 开发用：塞一副半满的牌组，看「已放入」的置灰效果
 		var starter := GameData.normalize_deck(GameData.STARTER_DECKS[1]["cards"])
@@ -95,6 +99,9 @@ func _rebuild() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
+
+	# 卡面描述按哪一档押注算真数字（和卡店同一套偏好）
+	top.add_child(UiTheme.make_bet_picker(Settings.last_bet, _pick_bet))
 
 	bank_label = Label.new()
 	bank_label.add_theme_font_size_override("font_size", 16)
@@ -193,7 +200,8 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 	overlay_box.add_child(title)
 
 	# 完整卡面
-	overlay_box.add_child(cards.make_card(card, func() -> void: pass, Callable(), 1.0))
+	overlay_box.add_child(cards.make_card(card, func() -> void: pass, Callable(), 1.0,
+		GameData.desc_at_bet(card, Settings.last_bet)))
 
 	var info := Label.new()
 	info.add_theme_font_size_override("font_size", 16)
@@ -304,6 +312,14 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 # ------------------------------------------------------------
 #  刷新卡组行 / 提示
 # ------------------------------------------------------------
+func _pick_bet(bet: int) -> void:
+	if Settings.last_bet == bet:
+		return
+	Settings.last_bet = bet
+	_close_detail()
+	_rebuild()
+
+
 func _refresh() -> void:
 	_refresh_bank()
 	for child in deck_row.get_children():
@@ -312,7 +328,8 @@ func _refresh() -> void:
 
 	for i in Profile.active_deck.size():
 		var card = Profile.active_deck[i]
-		deck_row.add_child(cards.make_card(card, _open_detail.bind(card, i, true), Callable(), CARD_SC))
+		deck_row.add_child(cards.make_card(card, _open_detail.bind(card, i, true), Callable(), CARD_SC,
+			GameData.desc_at_bet(card, Settings.last_bet)))
 
 	var n := Profile.active_deck.size()
 	deck_label.text = "当前卡组　%d / %d" % [n, Profile.MAX_DECK]
@@ -329,7 +346,8 @@ func _refresh() -> void:
 	var full := Profile.active_deck.size() >= Profile.MAX_DECK
 	for i in Profile.collection.size():
 		var card = Profile.collection[i]
-		var chip: Control = cards.make_card(card, _open_detail.bind(card, i, false), Callable(), CARD_SC)
+		var chip: Control = cards.make_card(card, _open_detail.bind(card, i, false), Callable(), CARD_SC,
+			GameData.desc_at_bet(card, Settings.last_bet))
 		var used := Profile.in_active_deck(card)
 		var capped := Profile.same_name_count(GameData.card_id(card)) >= Profile.MAX_SAME_CARD
 		if used:

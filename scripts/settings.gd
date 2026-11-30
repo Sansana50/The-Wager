@@ -80,6 +80,11 @@ static var music := true
 static var music_volume := 0.4
 static var default_mode := GameData.MODE_ROOKIE
 
+# 上一次在战斗里选的押注档位。卡店 / 卡组页的卡面按它显示真数字，
+# 这样玩家在店里看到的「+12 倍率」和他下一局真会打出来的值一致。
+# 只活在这一次运行里，不落盘、也不在设置面板上 —— 它是一次操作的结果，不是偏好。
+static var last_bet := 1
+
 static var _loaded := false
 # apply_display 的重入锁（见 apply_display 里的说明）
 static var _applying := false

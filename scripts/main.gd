@@ -2312,6 +2312,8 @@ func select_bet(bet: int) -> void:
 	if b != selected_bet:
 		Sfx.play("chip")
 	selected_bet = b
+	# 记到最后一次的档位：卡店 / 卡组页的卡面按它算真数字
+	Settings.last_bet = b
 	_refresh_ui()
 	if tutorial and tut_step == 0:
 		_tut_enter(1)

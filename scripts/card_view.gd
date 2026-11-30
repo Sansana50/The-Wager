@@ -358,7 +358,9 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	affix_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(affix_box)
 
-	if affix_id != "":
+	# 未知词条 id（旧存档、手写测试数据）时 affix_name 是空串 —— 那就当没词条，
+	# 不然卡面会留一个「词条 · 」的空标题，看着像渲染坏了。
+	if affix_id != "" and GameData.affix_name(affix_id) != "":
 		var affix_title := _stack_label("词条 · " + GameData.affix_name(affix_id), f_affix, UiTheme.C_GOLD)
 		affix_box.add_child(affix_title)
 
