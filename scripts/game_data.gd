@@ -205,7 +205,7 @@ static func ace_condition(opp_id: String, busts: int) -> bool:
 # ============================================================
 #  卡牌编辑器覆盖层（user://card_overrides.cfg）
 #
-#  玩家可以用「卡牌编辑器」（card_editor.tscn）改卡名和三级卡面
+#  卡面文字用 CARD_DESC，战斗中再按押注档位换成真数字（见 desc_at_bet）
 #  描述，改动存在 user://card_overrides.cfg 里；card_name() /
 #  card_desc() 优先读它，删掉文件或点「全部还原」即恢复原版数据。
 #  覆盖只改显示文本，不碰任何数值（伤害/倍率/价格都不变）。
@@ -1536,11 +1536,6 @@ static func loot_for_enemy(opp: Dictionary, slot: int, gold_mult: float = 1.0) -
 	return maxi(1, int(round(float(opp["bankroll"]) * loot_ratio(slot) * gold_mult)))
 
 
-# 给测试和"典型值"用：按槽位算基准掉落（敌人本金取该 tier 的平均）
-static func loot_for_slot(i: int) -> int:
-	return maxi(1, int(round(55.0 * loot_ratio(i))))
-
-
 # 无尽阶段：同一个敌人，阶段越深越强
 # bankroll_mult 是难度档位的敌人强度（新手 ×0.6 / 普通 ×1.0 / 困难 ×1.15）
 static func scale_opponent(opp: Dictionary, stage_index: int, bankroll_mult: float = 1.0) -> Dictionary:
@@ -1580,20 +1575,6 @@ static func pick_stage(stage_index: int = 0, mode_id: String = MODE_NORMAL) -> A
 			cursor[tier] = 0
 		out.append(scale_opponent(pool[cursor[tier]], stage_index, mult))
 		cursor[tier] = int(cursor[tier]) + 1
-	return out
-
-
-# 每局从三个 tier 各随机抽一个对手
-static func pick_run_opponents() -> Array:
-	var out: Array = []
-	for tier in [1, 2, 3]:
-		var pool: Array = []
-		for opp in OPPONENTS:
-			if int(opp["tier"]) == tier:
-				pool.append(opp)
-		pool.shuffle()
-		if pool.size() > 0:
-			out.append(pool[0])
 	return out
 
 

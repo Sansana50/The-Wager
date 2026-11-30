@@ -79,7 +79,6 @@ static var sfx_volume := 0.55
 static var music := true
 static var music_volume := 0.4
 static var default_mode := GameData.MODE_ROOKIE
-static var battle3d := false  # 3D 牌桌已退役：正式版强制 2D（开发可用 -- battle3d=on 强制开）
 
 static var _loaded := false
 # apply_display 的重入锁（见 apply_display 里的说明）
@@ -136,7 +135,6 @@ static func load_from_disk(force := false) -> void:
 	music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
-	battle3d = false  # 3D 已退役：忽略旧存档里的 true，强制 2D
 
 
 static func save_to_disk() -> void:
@@ -159,7 +157,6 @@ static func save_to_disk() -> void:
 	cfg.set_value("audio", "music", music)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("run", "default_mode", default_mode)
-	cfg.set_value("video", "battle3d", battle3d)
 	cfg.save(PATH)
 
 

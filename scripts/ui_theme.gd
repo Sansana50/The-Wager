@@ -330,11 +330,6 @@ static func style_subtitle(l: Label, size := 19) -> void:
 	l.add_theme_constant_override("shadow_outline_size", 3)
 
 
-static func style_body(l: Label, size := 15) -> void:
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", C_TEXT)
-
-
 static func style_dim(l: Label, size := 13) -> void:
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", C_TEXT_DIM)

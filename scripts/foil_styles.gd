@@ -30,18 +30,9 @@ static func lock_disk() -> void:
 	_disk_locked = true
 
 
-static func style_names() -> Array:
-	return STYLES
-
-
 static func style_for(card_id: String) -> int:
 	ensure_loaded()
 	return int(_map.get(card_id, 0))
-
-
-static func has_style(card_id: String) -> bool:
-	ensure_loaded()
-	return _map.has(card_id)
 
 
 static func set_style(card_id: String, style: int) -> void:
@@ -61,11 +52,6 @@ static func clear_style(card_id: String) -> void:
 	save_now()
 
 
-static func styled_count() -> int:
-	ensure_loaded()
-	return _map.size()
-
-
 static func param(key: String, fallback: float) -> float:
 	ensure_loaded()
 	return float(_params.get(key, fallback))
@@ -75,11 +61,6 @@ static func set_param(key: String, value: float) -> void:
 	ensure_loaded()
 	_params[key] = value
 	save_now()
-
-
-static func params_snapshot() -> Dictionary:
-	ensure_loaded()
-	return _params.duplicate()
 
 
 static func reset_all() -> void:

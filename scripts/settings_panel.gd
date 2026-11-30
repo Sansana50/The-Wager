@@ -178,7 +178,6 @@ func _build() -> void:
 		func(v: bool) -> void:
 			Settings.foil = "on" if v else "off"
 			Settings.save_to_disk())
-	# 3D 牌桌已退役（不达预期），设置里不再提供开关；开发调试用 -- battle3d=on
 	_section("声音")
 	_toggle("音效", "掷骰、出牌、收手、爆牌、抽牌、下注、受伤这些短音效。全部是代码合成的，不是素材文件。",
 		Settings.sfx,

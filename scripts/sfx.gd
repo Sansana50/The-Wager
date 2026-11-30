@@ -59,6 +59,36 @@ static func setup(host: Node) -> void:
 		var music := tree.root.get_node_or_null("Music")
 		if music != null:
 			music.apply_settings()
+		# 所有按钮按下都响（见 _hook_button）：一条通路管全场，
+		# 否则每加一个按钮就要记得补一次 Sfx.play("click")。
+		if not tree.node_added.is_connected(_on_node_added):
+			tree.node_added.connect(_on_node_added)
+		_wire_buttons(host)
+
+
+# 新加到树上的 BaseButton 自动接上点击音。已经接过的用 meta 标记，
+# 避免场景切换时重复连接（同一个按钮被 connect 两次会响两下）。
+static func _on_node_added(node: Node) -> void:
+	if node is BaseButton:
+		_hook_button(node as BaseButton)
+
+
+static func _wire_buttons(root: Node) -> void:
+	if root is BaseButton:
+		_hook_button(root as BaseButton)
+	for child in root.get_children():
+		_wire_buttons(child)
+
+
+static func _hook_button(b: BaseButton) -> void:
+	if b.has_meta("sfx_click"):
+		return
+	b.set_meta("sfx_click", true)
+	b.pressed.connect(_on_button_pressed)
+
+
+static func _on_button_pressed() -> void:
+	play("click")
 
 
 # 关掉音效时直接 no-op（省一次混音）。音量不在这里设 —— 交给 Sfx 总线，

@@ -15,7 +15,6 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
 const TutorialBar = preload("res://scripts/tutorial_bar.gd")
 const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
-const Battle3DView = preload("res://scripts/battle3d_view.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -118,13 +117,6 @@ const HAND_SHADOW_ON := 20.0   # 抬起时的阴影大小
 const HAND_SHADOW_OFF := 6.0   # 平时的阴影大小
 var hand_slots: Array = []     # [{slot, card, style}]
 var table_felt: Control = null  # 牌桌装饰层（手牌区的第一层，_refresh_hand 不能删它）
-var view3d = null               # 3D 牌桌视图（Settings.battle3d 开 + 非 headless 时才创建）
-var _battle3d_on := false       # 本局是否跑在 3D 牌桌模式
-var _vpc3d: SubViewportContainer = null   # 3D 视口容器（2D HUD 全浮在它上面）
-var _2d_dealer_panel: PanelContainer = null  # 3D 模式下隐藏的 2D 控件
-var _2d_info_row: HBoxContainer = null
-var _2d_mult_box: VBoxContainer = null
-var _expand3d: Control = null  # 3D 模式下代替手牌区的占位（把押注行挤回屏幕底部）
 var _hand_hover := -1
 var _hand_tweens: Array = []
 
@@ -138,7 +130,6 @@ var _shown_dealer_max := -1
 var _shown_player_bank := -1
 var _shown_player_max := -1
 var _shown_hand_size := -1
-var _shown_dealer_hand := -1  # 3D 庄家牌区同步节流
 var _ui_base := Vector2.INF
 var _shake_tween: Tween = null
 var _shot_delay := 0.8
@@ -203,10 +194,6 @@ func _ready() -> void:
 	# 和截图脚本补上 —— 否则窗口大小预设只在走菜单时生效。
 	if DisplayServer.get_name() != "headless":
 		Settings.apply_display()
-	# 截图/调试：-- battle3d=on 强制开 3D 牌桌（已退役，仅开发自拍用；正式版恒 2D）
-	for _a in OS.get_cmdline_user_args():
-		if str(_a) == "battle3d=on":
-			Settings.battle3d = true
 	# 窗口大小变了要重新套界面缩放（全屏 / 拖窗口 / 换显示器都走这里）
 	if not get_tree().root.size_changed.is_connected(Settings.apply_scale):
 		get_tree().root.size_changed.connect(Settings.apply_scale)
@@ -581,24 +568,6 @@ func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UiTheme.add_background(self)
 
-	# ---- 3D 牌桌视图（正式版默认开；headless/测试与设置关闭时走 2D 经典界面）----
-	# SubViewport 垫在最底，2D HUD（顶栏/日志/押注行/覆盖层）全浮在它上面。
-	_battle3d_on = Settings.battle3d and DisplayServer.get_name() != "headless"
-	if _battle3d_on:
-		_vpc3d = SubViewportContainer.new()
-		_vpc3d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_vpc3d.stretch = true
-		add_child(_vpc3d)
-		var vp := SubViewport.new()
-		vp.size = Vector2i(1280, 720)
-		vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-		_vpc3d.add_child(vp)
-		view3d = Battle3DView.new()
-		vp.add_child(view3d)
-		view3d.bell_pressed.connect(_on_end_turn_pressed)
-		view3d.card_clicked.connect(_play_card_at)
-		view3d.die_clicked.connect(_on_3d_die_clicked)
-
 	var margin := MarginContainer.new()
 	add_child(margin)
 	ui_margin = margin
@@ -648,7 +617,6 @@ func _build_ui() -> void:
 	top_row.add_child(gear)
 
 	# ---- 庄家区 ----
-	_2d_dealer_panel = PanelContainer.new()
 	var dealer_style := StyleBoxFlat.new()
 	dealer_style.bg_color = Color("#131A16")
 	dealer_style.border_color = Color("#5A3630")
@@ -657,13 +625,15 @@ func _build_ui() -> void:
 	dealer_style.set_content_margin_all(10)
 	dealer_style.shadow_color = Color(0, 0, 0, 0.4)
 	dealer_style.shadow_size = 8
-	_2d_dealer_panel.add_theme_stylebox_override("panel", dealer_style)
-	root.add_child(_2d_dealer_panel)
+
+	var dealer_panel := PanelContainer.new()
+	dealer_panel.add_theme_stylebox_override("panel", dealer_style)
+	root.add_child(dealer_panel)
 
 	# 立绘在左、信息在右：给每个敌人一张脸，玩家记得住对手
 	var dealer_row := HBoxContainer.new()
+	dealer_panel.add_child(dealer_row)
 	dealer_row.add_theme_constant_override("separation", 12)
-	_2d_dealer_panel.add_child(dealer_row)
 
 	dealer_portrait_box = Control.new()
 	dealer_portrait_box.custom_minimum_size = Vector2(86, 114)   # 3:4 竖版
@@ -750,11 +720,6 @@ func _build_ui() -> void:
 	bottom.add_theme_stylebox_override("panel", bottom_style)
 	# 3D 模式的手牌区占位：手牌区隐藏后 VBox 没有 expand 控件，
 	# 押注行会贴到顶栏下面去。这个透明 spacer 顶替手牌区的位置。
-	_expand3d = Control.new()
-	_expand3d.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_expand3d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_expand3d.visible = false
-	root.add_child(_expand3d)
 
 	root.add_child(bottom)
 
@@ -763,8 +728,7 @@ func _build_ui() -> void:
 	bottom.add_child(bottom_vb)
 
 	# ---- 信息区 ----
-	_2d_info_row = HBoxContainer.new()
-	var info_row: HBoxContainer = _2d_info_row
+	var info_row := HBoxContainer.new()
 	info_row.add_theme_constant_override("separation", 16)
 	bottom_vb.add_child(info_row)
 
@@ -821,8 +785,7 @@ func _build_ui() -> void:
 	# ---- 焦点：倍率 ----
 	# 屏幕上只有一个大数字，就是这个。伤害不写在它旁边，而是写在「收手」按钮上
 	# —— 原来「倍率 ×N　兑现系数 0.x → 收手 N 伤害」挤在一行里，没有任何一个是重点。
-	_2d_mult_box = VBoxContainer.new()
-	var mult_box: VBoxContainer = _2d_mult_box
+	var mult_box := VBoxContainer.new()
 	mult_box.add_theme_constant_override("separation", -4)
 	mult_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	action_row.add_child(mult_box)
@@ -967,34 +930,6 @@ func _build_ui() -> void:
 	cards.build_tooltip()
 	cards.tooltip.z_index = Z_TOOLTIP
 
-	_apply_battle3d_mode()
-
-
-# ---- 3D 牌桌模式开关：把 2D 战斗控件收起来，让 3D 视口接管 ----
-# 保留：顶栏（阶段坐标+设置齿轮）、单行日志、押注卡三张+倍率提示+收手钮、
-#       骰子托盘（判定演示）、覆盖层（战利品/结算）。
-# 隐藏：庄家面板（立绘板代替）、手牌区（3D 手牌代替）、本金/筹码/保险行
-#       （实体金币堆/筹码柱/保险堆代替）、倍率大数字（铜牌代替）、
-#       左侧收益浮条（桌中战利品堆代替）、右侧牌组按钮（用户说 3D 模式不要）。
-func _apply_battle3d_mode() -> void:
-	if not _battle3d_on:
-		return
-	_2d_dealer_panel.visible = false
-	if hand_row != null:
-		hand_row.visible = false
-	if _expand3d != null:
-		_expand3d.visible = true   # 顶替手牌区的位置，押注行才能贴回屏幕底部
-	_2d_info_row.visible = false
-	_2d_mult_box.visible = false
-	loot_panel.visible = false
-	deck_btn.visible = false
-
-
-# ---- 3D 骰子被点击：重演最近一次判定（没有押注过就不动）----
-func _on_3d_die_clicked() -> void:
-	if combat == null or combat.last_bet_chance < 0.0 or input_locked:
-		return
-	_dice_check(selected_bet)
 
 
 # ------------------------------------------------------------
@@ -1251,7 +1186,6 @@ func _start_battle() -> void:
 	_shown_player_bank = -1
 	_shown_player_max = -1
 	_shown_hand_size = -1
-	_shown_dealer_hand = -1
 
 	log_box.clear()
 	_log_hold = false
@@ -1259,15 +1193,6 @@ func _start_battle() -> void:
 	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index, GameData.RUN_HP)
 	current_opponent = stage_fights[fight_index]   # combat 不存对手字典，UI 自己留一份
 
-	# 3D 牌桌：换对手就换立绘板，并把数值全部同步给实体
-	if view3d != null:
-		view3d.set_enemy(GameData.opponent_id(current_opponent))
-		view3d.sync_player_hp(combat.player.bankroll, combat.player.max_bankroll)
-		view3d.sync_dealer_hp(combat.dealer.bankroll, combat.dealer.max_bankroll)
-		view3d.sync_insurance(0)
-		view3d.sync_chips(0)
-		view3d.sync_loot(run_loot)
-		view3d.set_multiplier(1.0)
 
 	_refresh_ui()
 
@@ -1595,8 +1520,6 @@ func _refresh_loot_panel() -> void:
 		juice.punch(loot_value_label, 1.22, 0.3)
 		_loot_display = target
 	loot_cards_label.text = "战利品 %d 张" % run_loot_cards.size()
-	if view3d != null:
-		view3d.sync_loot(run_loot)
 
 
 func _set_loot_display(v: float) -> void:
@@ -1713,9 +1636,6 @@ func _refresh_bar() -> void:
 	cards.hide_tooltip()
 	for card in combat.dealer.hand:
 		dealer_hand_row.add_child(cards.make_mini(card))
-	if view3d != null and combat.dealer.hand.size() != _shown_dealer_hand:
-		_shown_dealer_hand = combat.dealer.hand.size()
-		view3d.set_dealer_hand(combat.dealer.hand)
 
 	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
 	if bankroll_bar_text != null:
@@ -1724,12 +1644,6 @@ func _refresh_bar() -> void:
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
 	insurance_label.text = "保险 %d" % combat.player.insurance
 
-	# 3D 牌桌：把 2D 数字同步给实体堆
-	if view3d != null:
-		view3d.sync_player_hp(combat.player.bankroll, combat.player.max_bankroll)
-		view3d.sync_dealer_hp(combat.dealer.bankroll, combat.dealer.max_bankroll)
-		view3d.sync_insurance(combat.player.insurance)
-		view3d.sync_chips(combat.player.chips)
 
 	_refresh_multiplier_display()
 	bet_hint_label.text = ""
@@ -1863,8 +1777,6 @@ func _apply_mult_text(m: float) -> void:
 		return
 	multiplier_label.text = "×%.1f" % m
 	multiplier_label.add_theme_color_override("font_color", juice.mult_color(m))
-	if view3d != null:
-		view3d.set_multiplier(m)
 	if end_turn_button != null:
 		# 倍率还是 1.0 的时候括号里是 0，反而像个错字 —— 没伤害就只写「收手」
 		var dmg := _damage_at(m)
@@ -1968,14 +1880,6 @@ func _refresh_hand() -> void:
 
 	_layout_hand()
 
-	# 3D 牌桌：同一份手牌 + 动态文案交给 3D 层（烘焙是异步的，内部有代号防交错）
-	if view3d != null:
-		var cards3d: Array = []
-		var descs3d: Array = []
-		for i in combat.player.hand.size():
-			cards3d.append(combat.player.hand[i])
-			descs3d.append(GameData.desc_at_bet(combat.player.hand[i], selected_bet))
-		view3d.set_hand(cards3d, descs3d)
 
 	# 手牌张数变了才做落位淡入：否则每次刷新整排手牌都在闪
 	if combat.player.hand.size() != _shown_hand_size:
@@ -2470,19 +2374,6 @@ func _rotated_poly_hit(c: Control, mouse: Vector2) -> bool:
 	return true
 
 
-# 旋转过的 Control 的轴对齐包围盒（get_global_rect() 不含旋转）
-func _rotated_aabb(c: Control) -> Rect2:
-	var xf := c.get_global_transform()
-	var r := Rect2(Vector2.ZERO, c.size)
-	var p0: Vector2 = xf * r.position
-	var p1: Vector2 = xf * Vector2(r.end.x, r.position.y)
-	var p2: Vector2 = xf * r.end
-	var p3: Vector2 = xf * Vector2(r.position.x, r.end.y)
-	var mn := Vector2(minf(minf(p0.x, p1.x), minf(p2.x, p3.x)), minf(minf(p0.y, p1.y), minf(p2.y, p3.y)))
-	var mx := Vector2(maxf(maxf(p0.x, p1.x), maxf(p2.x, p3.x)), maxf(maxf(p0.y, p1.y), maxf(p2.y, p3.y)))
-	return Rect2(mn, mx - mn)
-
-
 func _update_preview_at(mouse: Vector2) -> void:
 	if combat == null or hand_row == null:
 		return
@@ -2520,8 +2411,6 @@ func _play_card_at(index: int) -> void:
 	# 出牌：先把这张卡「抄」出来飞出去，再让战斗结算。
 	# 反过来的话手牌已经被重建了，那张卡早就不在了，飞不出来。
 	_spawn_play_fx(index)
-	if view3d != null:
-		view3d.fly_card_from_hand(index)
 	Sfx.play("card")
 	# 骰子判定：先掷出这一手的值，战斗用它来判 —— 所以屏幕上的点数和结果一定一致。
 	# 判定概率含卡牌修正（例如「加倍」会额外降成功率），所以骰子读的是 combat 的实算值。
@@ -2570,9 +2459,6 @@ func _dice_check(bet: int = 1) -> void:
 	if dice_tray == null or combat == null:
 		return
 	if not Settings.dice_enabled(bet):
-		# 关掉动画时判定照常发生，只是不演（3D 骰子也直接摆结果）
-		if view3d != null:
-			view3d.roll_dice(GameData.dice_point(combat.last_bet_roll), not combat.last_bet_busted)
 		return
 	var chance: float = combat.last_bet_chance
 	var roll: float = combat.last_bet_roll
@@ -2581,8 +2467,6 @@ func _dice_check(bet: int = 1) -> void:
 	var target := int(round(rate * 100.0))
 	# roll ∈ [0,1) 是爆率，翻成「掷出值」：越小越成功，正好和成功率对齐
 	var value := GameData.dice_point(roll)
-	if view3d != null:
-		view3d.roll_dice(value, not busted)
 
 	dice_tray.visible = true
 	dice_tray.modulate = Color(1, 1, 1, 0)

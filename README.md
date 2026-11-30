@@ -19,7 +19,7 @@
 进入**主页**，有「开始游戏 / 卡组 / 卡店 / 合成 / 当铺 / 图鉴 / 设置（齿轮）/ 退出」。
 
 > 小提示：你下载的 Godot 解压后是一个**名字以 `.exe` 结尾的文件夹**，真正的程序在里面。
-> 工具场景另有直达入口：双击 `镭射工坊.bat`（卡面镭射样式）、`卡牌编辑器.bat`（改卡名/描述）、`看原型卡.bat` / `看镭射.bat`（早期 3D 试验，已停用）。
+> 工具场景另有直达入口：双击 `镭射工坊.bat`（卡面镭射样式）。
 
 ---
 
@@ -177,7 +177,7 @@
   - 托盘 `z_index = Z_TOOLTIP`：手牌 slot 的 z 是 `0..n`，不给它压不住
   - 术语统一成**成功率**：卡面 / 词条 / 天赋 / 名词解释里不再出现「爆率」
 - **设置**（主页右上角的小齿轮；**局内右上角也有**）：全部落盘 `user://settings.cfg`
-  - 其余落盘文件：`user://profile.json`（银行 / 收藏 / 卡组 / 当铺）、`user://foil_styles.cfg`（镭射工坊）、`user://card_overrides.cfg`（卡牌编辑器）
+  - 其余落盘文件：`user://profile.json`（银行 / 收藏 / 卡组 / 当铺）、`user://foil_styles.cfg`（镭射工坊）、`user://card_overrides.cfg`（卡名/描述覆盖）
   - 局内打开是**覆盖层**（`settings_panel.gd`），不切场景 —— 切了这场就没了
   - 面板上有「关闭」（回牌桌）和「返回主页」；在局内点后者才会弹确认框，确认后按**撤离失败**结算
   - 演出速度（慢 / 正常 / 快，系数 1.45 / 1.0 / 0.62）—— 只作用于**重复性**演出：骰子、飞卡、飘字、落位、爆牌暂停
@@ -254,13 +254,9 @@ godot-m0/
 ├── icon.png               # 512×512 应用图标（tools/gen_icon.py 生成）
 ├── 游戏场景：menu.tscn / main.tscn / codex.tscn / deck.tscn / shop.tscn /
 │            fuse.tscn / pawn.tscn / settings.tscn
-├── 工具/截图场景：foil_studio.tscn（镭射工坊）/ card_editor.tscn（卡牌编辑器）/
-│            ace_shot.tscn（底牌对比图）/ enemy_shot.tscn（图鉴敌人页）/
-│            battle3d_v2.tscn（3D 牌桌冒烟场景）
-│            sheet.tscn（卡面阵列图）/ card_art_preview.tscn（卡面装饰预览，未启用）
-├── 3D 试验（停用，代码保留）：holo_proto.tscn / holo_card.tscn / hand3d.tscn /
-│            battle3d.tscn / table3d.tscn
-├── *.bat                  # 镭射工坊.bat / 卡牌编辑器.bat / 看原型卡.bat / 看镭射.bat
+├── 工具/截图场景：foil_studio.tscn（镭射工坊）/ ace_shot.tscn（底牌对比图）/
+│            enemy_shot.tscn（图鉴敌人页）/ sheet.tscn（卡面阵列图）
+├── *.bat                  # 镭射工坊.bat
 ├── scripts/
 │   ├── game_data.gd        # ★ 卡牌、天赋、起始牌组、敌人、难度档位、阶段与奖励、隐藏卡
 │   ├── gambler.gd          # ★ 一个赌徒 + 押注涨幅/成功率表
@@ -290,18 +286,16 @@ godot-m0/
 │   ├── settings_panel.gd   # 设置界面本体（独立场景和局内覆盖层共用）
 │   ├── settings_screen.gd  # 独立场景版（主页入口）
 │   ├── foil_studio.gd      # 镭射工坊本体
-│   ├── card_editor.gd      # 卡牌编辑器本体
-│   ├── ace_shot.gd / enemy_shot.gd / card_sheet.gd / card_art_preview.gd  # 截图/预览场景
+│   ├── ace_shot.gd / enemy_shot.gd / card_sheet.gd  # 截图/预览场景
 │   ├── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
-│   └── 3D 试验：holo_card3d.gd / hand3d.gd / battle3d.gd / table3d.gd / card_foil_driver.gd
+│   └── card_foil_driver.gd # 卡面镭射的着色器参数驱动（2D，不是 3D 遗留）
 ├── shaders/
 │   ├── card_foil_2d.gdshader   # ★ 卡面镭射（2D 加色层，正式方案，8 种样式）
-│   ├── rounded_mask.gdshader   # 敌人立绘圆角蒙版（SDF）
-│   └── 3D 试验：card_foil_3d.gdshader / card_side_3d.gdshader / card_back_3d.gdshader / card_foil.gdshader
+│   └── rounded_mask.gdshader   # 敌人立绘圆角蒙版（SDF）
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 34 个测试（见「三十四个测试」一节的完整命令清单）
+├── tests/                  # 32 个测试（见「三十二个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -386,7 +380,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十四个测试
+## 三十二个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -411,7 +405,6 @@ godot --headless --path . --script res://tests/test_save.gd         # 无痕存�
 godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
 godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 天赋 全打一遍
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
-godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层：改卡名/描述生效、清除恢复、编辑器能实例化
 godot --headless --path . --script res://tests/test_sfx.gd          # 十三个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同
 godot --headless --path . --script res://tests/test_music.gd        # BGM：mp3 手写加载 / 153.692 秒 / 循环 / Music 总线
@@ -419,7 +412,6 @@ godot --headless --path . --script res://tests/test_tutorial.gd     # 教学局�
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 天赋竖卡 + 「会给这些牌」
-godot --headless --path . --script res://tests/test_battle3d.gd  # 3D 牌桌：材质守卫 / 接口冒烟 / headless 强制 2D
 godot --headless --path . --script res://tests/test_theme_var.gd    # UI 质感：字体层级 / 面板投影高光 / 金色渐变填充
 godot --headless --path . --script res://tests/test_bugfix.gd      # 血条补间 / 护城河保留 / 伤害播报 / 幽灵卡文案
 ```
@@ -506,19 +498,6 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 
 > 样式开关必须包在 `if (style == n)` 里：关掉的分支如果照样参与计算，
 > `sqrt`/除法会算出 NaN，而 `NaN * 0` 仍是 NaN —— 上一轮就是整张卡变黑。
-
-## 卡牌编辑器（改卡名 / 卡面描述）
-
-双击 **`卡牌编辑器.bat`**（等价于 `godot --path godot-m0 card_editor.tscn`）。
-
-- 可以改：**卡名** + **三级卡面描述**（Lv1/Lv2/Lv3，卡面效果栏）。
-- 左边选卡，中间编辑，右边是所选等级的卡面实时预览 + 原版对照；点「保存全部修改」才写盘。
-- 改动存在 `user://card_overrides.cfg`（`card_id → {name, desc0, desc1, desc2}`），
-  游戏里的 `card_name()` / `card_desc()` 优先读它，所以卡面、图鉴、卡店、战斗日志、
-  悬停提示**全部自动生效**；图鉴还会照常给数字和术语上色。
-- **只改显示文本，不碰任何数值**（伤害 / 倍率 / 价格 / 爆率都不动）；空字段回退原版数据。
-- 想恢复原版：编辑器里点「全部还原」，或直接删掉 `user://card_overrides.cfg`。
-- 说明书 PDF（`docs/`）从原始数据生成，不受覆盖影响，保持"官方版"。
 
 ## 敌人立绘（占位符，等真美术换图）
 
@@ -620,19 +599,6 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
   修法：`project.godot` 加 `application/run/max_fps=120` + `display/window/vsync/vsync_mode=1`。
 - **顺带修的第五个**：出牌时飞出去的那张「幽灵卡」是 `juice.fly_card` 重新造的，没带战斗手牌的动态文案 —— 牌一飞出去文字就从「+6 倍率」变回公式。现在 `fly_card(..., desc)` 带上同一份文案（`test_bugfix` 里有断言）。
 
-## 3D 牌桌战斗（2026-11-29）——已退役，正式版隐藏
-
-全 3D 牌桌（玩家主视角赌桌、本金金币堆、筹码柱、双 d10 骰子、铜铃收手、3D 扇形手牌）做了完整原型，但用户评审判定「完全不达预期」，**正式版不启用、设置面板不再提供开关**：`Settings.battle3d` 默认且强制 `false`（load 时忽略旧存档里的 true），战斗恒走 2D 经典界面。
-
-- 开发调试仍可用 `godot --path . main.tscn -- battle3d=on` 强制开（`scripts/main.gd` 的 CLI 分支），截图 flag `shot3d`/`shotplay` 需先传该参数。
-- **headless 强制 2D**：`main.gd` 的 `_battle3d_on = Settings.battle3d and DisplayServer.get_name() != "headless"`，所以全部测试与无头 CI 都不建 3D 视口。
-- 结构：`scripts/battle3d_view.gd`（825 行，实体层+手牌层+驱动接口 set_enemy/sync_player_hp/sync_dealer_hp/sync_insurance/sync_chips/sync_loot/set_multiplier/roll_dice/set_hand/fly_card_from_hand/fly_dealer_card）、`battle3d_v2.tscn` + `scripts/battle3d_demo.gd`（独立冒烟场景）、main.gd 在 `_build_ui` 建 `SubViewportContainer + SubViewport(1280×720) + Battle3DView`（代码保留，未启用）。
-- 三个实战坑（都有回归断言）：
-  1. **卡面必须 opaque**：圆角由 `_rounded_face_mesh` 几何承担，不走 `TRANSPARENCY_ALPHA` —— SubViewport 里透明队列不写深度，卡会整片渲染不出来（或叠放错乱）。`_card_material()` 统一造材质，`test_battle3d.gd` 断言 transparent/cull/shading/srgb 四项。
-  2. **PlaneMesh 默认 orientation 是 FACE_Y**（水平躺平），立绘板必须显式 `qm.orientation = PlaneMesh.FACE_Z`，否则只剩一条透视缩短的横带（诊断花了整晚，AABB 的 Y 分量=0 是铁证）。
-  3. **unshaded 材质的 albedo_texture 不做 sRGB 解码**，必须 `albedo_texture_force_srgb = true`，否则卡面/立绘整体偏青。
-- 卡片文字 = 2D 烘焙贴图（`CardView.square_corners=true` 渲染进 SubViewport 再取 ImageTexture 贴 3D 面片），所以动态文案、等级三色、镭射全部天然一致，也不会有 3D 镭射的楔形 NaN 问题。
-
 ## 上桌规则修正（2026-11-27 第二批）
 
 上架前玩家报的六个漏洞 + 三个界面要求，全部改完并写进 `test_bugfix.gd` 的 `_test_run_rules()`：
@@ -669,25 +635,6 @@ python tools/build_cards_doc.py                                 # 生成 docx
 - **外观**：全场唯一**金框 + 金色卡面 + 猫眼镭射**（即使全局关掉镭射也亮），一眼就知道这不是池子里的牌。
 - 判定入口：`main.gd` 的 `busts_this_fight` 计数（`combat.busted` 信号）+ `GameData.ace_condition()`；截图页 `ace_shot.tscn`（`--` 直开）出 `_ace.png` 对比图。
 
-## 3D 试验（已停用，代码保留但游戏里不走）
-
-> 这一整套是"想用 3D 卡表现镭射"的探索，结论是**不值得**：需求已经由上面的 2D 加色层满足，
-> 而 3D 路线要付相机、视口、命中判定、烘焙时序的代价。文件都还在（方便以后真要做 3D 时复用），
-> 但**没有任何入口会进入它们**，设置里也没有开关。
-
-| 文件 | 是什么 | 状态 |
-|---|---|---|
-| `holo_proto.tscn` + `scripts/holo_card3d.gd` | 单张 3D 卡：厚度、银色卡缘、鼠标驱动倾斜 | 独立场景，未接入 |
-| `holo_card.tscn` | 同一张卡的场景化版本（节点有 owner，给"一屏多卡"用） | 独立场景，未接入 |
-| `battle3d.tscn` + `scripts/battle3d.gd` | 整屏 3D 牌桌：桌面/庄家/手牌/押注/骰子/日志全接了 `Combat` | 独立场景，未接入 |
-| `hand3d.tscn` + `scripts/hand3d.gd` | 一个 3D 视口装全部手牌 | 独立场景，未接入 |
-| `shaders/card_foil_3d.gdshader` | `spatial` 箔面：双层光栅 + 光谱 + 四芒星 + 8 种效果开关 | 仅上述场景引用 |
-| `shaders/card_side_3d.gdshader` / `card_back_3d.gdshader` | 卡缘 / 卡背 | 同上 |
-
-想再看一眼就单独跑它们（不影响游戏）：`godot --path godot-m0 battle3d.tscn`、
-`hand3d.tscn`、`holo_proto.tscn`。
-
-
 ## 数值现状
 
 详见 `docs/平衡报告_v1.md`。基线（贪心 AI、每张押 3）：
@@ -700,6 +647,14 @@ python tools/build_cards_doc.py                                 # 生成 docx
 > 旧版 6 敌人的 25 次小样本快照已删（噪声 ±10% 且敌人早扩到 15 个），一切以平衡报告为准。
 
 ---
+
+## 清理：3D 试验与死代码（2026-12-01）
+
+- **3D 试验全部移除**：10 个脚本（`battle3d_view.gd` / `battle3d.gd` / `holo_card3d.gd` / `hand3d.gd` / `table3d.gd` / `holo_proto.gd` / `hand3d_demo.gd` / `battle3d_demo.gd` / `card_art_preview.gd` / `card_editor.gd`）+ 8 个场景 + 2 个测试 + 4 个 3D shader + 3 个指向它们的 `.bat`。2D 路径一行没动；`card_foil_driver.gd` 保留 —— 它是 2D 镭射的参数驱动，不是 3D 遗留。
+- **删 10 个零调用函数**：`audio.mute_all`、`foil_styles` 的 `style_names` / `has_style` / `styled_count` / `params_snapshot`、`game_data.loot_for_slot` / `pick_run_opponents`、`main._rotated_aabb`、`ui_theme.style_body`。
+- **所有按钮按下都响 click**：`sfx.gd` 的 `Sfx.setup(host)` 监听 `tree.node_added` 并遍历现有树，给每个 `BaseButton` 挂一次点击音（meta `sfx_click` 防重复连接）。此前 `click` 定义了却 0 调用，菜单/卡店/图鉴/当铺/合成的按钮全是静音的。
+- 验证：32/32 测试通过；改动前/后各拍一张同一 `-- shotbattle` 图做像素 diff，差异全部落在镭射与手牌浮动的动画区，且与「同一构建连拍两次」的噪声同量级、bbox 完全一致（412×276 那块），确认没有结构变化。
+
 
 ## 开发约定（给以后的自己和下一个接手的人）
 

@@ -54,12 +54,3 @@ static func _apply(bus_name: String, on: bool, vol: float) -> void:
 		return
 	AudioServer.set_bus_mute(i, not on)
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(vol, MIN_LINEAR)))
-
-
-# 测试用：把两条 bus 都静音，别在跑测试的时候外放
-static func mute_all() -> void:
-	ensure_buses()
-	for bus_name in BUS_NAMES:
-		var i := AudioServer.get_bus_index(bus_name)
-		if i >= 0:
-			AudioServer.set_bus_mute(i, true)
