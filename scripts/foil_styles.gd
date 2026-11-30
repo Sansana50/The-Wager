@@ -14,7 +14,11 @@ const STYLES := [
 
 static var _map: Dictionary = {}        # card_id -> int style
 static var _params: Dictionary = {      # 全局参数（所有卡共用）
-	"strength": 0.8,                    # 正式版默认：强度最大（<0 才跟随 Settings 开关）
+	# 0.30 = 实测的「看得见箔面、又不吃对比度」上限。
+	# 加色层是直接乘上去的：0.8 会把卡面平均亮度从 48.7 抬到 90.6（+86%），
+	# 深绿底冲成中灰、字与底的层次被打散 —— 玩家看到的「糊」就是它。
+	# 0.30 只抬到 64.4（+32%），轮廓和文字仍然压得住。
+	"strength": 0.30,
 	"band_freq": 1.0,                   # 光带密度低（值越大光带越密）
 	"band_speed": 0.18,                 # 流动速度中下
 }
@@ -80,7 +84,7 @@ static func params_snapshot() -> Dictionary:
 
 static func reset_all() -> void:
 	_map.clear()
-	_params = {"strength": 0.8, "band_freq": 1.0, "band_speed": 0.18}
+	_params = {"strength": 0.30, "band_freq": 1.0, "band_speed": 0.18}
 	save_now()
 
 
@@ -109,6 +113,10 @@ static func load_now() -> void:
 			var v2: Variant = cfg.get_value("params", key)
 			if typeof(v2) == TYPE_FLOAT or typeof(v2) == TYPE_INT:
 				_params[key] = float(v2)
+	# 迁移：老版本的默认强度写死 0.8，盘上存着的就是它。超过 0.5 的一律
+	# 当成那个错误默认值压回来；玩家自己在工坊里调过的低值（<0.5）原样保留。
+	if float(_params.get("strength", 0.30)) > 0.5:
+		_params["strength"] = 0.30
 
 
 static func save_now() -> void:

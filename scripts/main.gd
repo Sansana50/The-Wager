@@ -192,6 +192,14 @@ func _ready() -> void:
 			var _lv := str(_a).substr(5)
 			if Settings.FOIL_MODES.has(_lv):
 				Settings.foil = _lv
+	# 截图/调试：-- uiscale=small|normal|large 覆盖界面缩放（排查「画面糊」用）
+	for _a in OS.get_cmdline_user_args():
+		if str(_a).begins_with("uiscale="):
+			var _uv := str(_a).substr(8)
+			if Settings.UI_SCALES.has(_uv):
+				Settings.ui_scale = _uv
+	if DisplayServer.get_name() != "headless":
+		Settings.apply_scale()
 	# 截图/调试：-- battle3d=on 强制开 3D 牌桌（已退役，仅开发自拍用；正式版恒 2D）
 	for _a in OS.get_cmdline_user_args():
 		if str(_a) == "battle3d=on":
@@ -213,7 +221,7 @@ func _ready() -> void:
 		_start_tutorial()
 	else:
 		_start_run()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shot3d" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args or "shotaug2" in cli_args or "shotrundeck" in cli_args or "shotportraittip" in cli_args or _is_tutorial_shot(cli_args):
+	if _is_shot(cli_args):
 		_capture_and_quit()
 	elif cli_args.is_empty():
 		_fade_in()
@@ -232,6 +240,15 @@ func _fade_in() -> void:
 
 
 # 开发用：截一张图然后退出（godot --path . -- shot）
+## 任何 shot* 参数都是「截一张图就退出」的调试通道。
+## 以前每个参数都要手写进一个超长 if，加一个漏一个，现在按前缀认。
+func _is_shot(args: PackedStringArray) -> bool:
+	for a in args:
+		if str(a).begins_with("shot"):
+			return true
+	return false
+
+
 ## 教学局的三个截图参数：起始幕、推进到第 4 幕、结算页。
 ## 抽成一个函数是因为 _ready 的 shot-gate、模式选择、_capture_and_quit 三处都要判。
 func _is_tutorial_shot(args: PackedStringArray) -> bool:
@@ -246,7 +263,7 @@ func _capture_and_quit() -> void:
 	var args := OS.get_cmdline_user_args()
 	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
 	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。
-	if not ("shot" in args or "shotmode" in args or _is_tutorial_shot(args)):
+	if not _is_shot(args):
 		_on_mode_picked(Profile.mode)
 	# 动画类截图必须先让界面真的渲染出来，否则抓到的是空白帧
 	if "shotplay" in args or "shot3d" in args or "shotcash" in args or "shotdmg" in args or "shotdesc" in args or "shotdesc3" in args:
@@ -297,6 +314,19 @@ func _capture_and_quit() -> void:
 		# 验证结算页：教学局打赢之后弹「教学完成」
 		_tutorial_finish(true)
 		_shot_delay = 0.6
+	elif "shotinfo" in args:
+		# 排查画面清晰度：把真实的窗口 / 内容缩放参数打出来
+		var _w := get_window()
+		print("WINDOW size=", _w.size,
+			" content_scale_size=", _w.content_scale_size,
+			" factor=", _w.content_scale_factor,
+			" mode=", _w.content_scale_mode,
+			" ui_scale=", Settings.ui_scale,
+			" ui_factor=", Settings.ui_factor(),
+			" screen=", DisplayServer.screen_get_size(),
+			" screen_scale=", DisplayServer.screen_get_scale(),
+			" final_transform=", _w.get_final_transform().get_scale())
+		_shot_delay = 0.3
 	elif "shotpreview" in args:
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)

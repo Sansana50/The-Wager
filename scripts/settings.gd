@@ -47,7 +47,10 @@ static var ui_base := "auto"
 
 # 卡面镭射：2D 加色层（学 Balatro），不是 3D。值直接是 shader 的 strength。
 # 正式版统一「开 = 平滑箔面」（强度/密度/流速由 FoilStyles 全局参数管）。
-const FOIL_MODES := {"off": 0.0, "on": 0.8}
+# 强度是直接乘在加色层上的，0.8 会把深绿底冲到中灰（卡面平均亮度 50→92，
+# 整张卡糊成一片雾）。Balatro 的箔面本来就只有一两成强度 —— 早先的
+# 0.14/0.26/0.44 三档也是这个量级，改成二值开关时手滑写成了 0.8。
+const FOIL_MODES := {"off": 0.0, "on": 0.30}
 const FOIL_NAMES := {"off": "关", "on": "开"}
 const FOIL_ORDER := ["off", "on"]
 static var foil := "on"
