@@ -295,7 +295,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 34 个测试（见「三十四个测试」一节的完整命令清单）
+├── tests/                  # 35 个测试（见「三十五个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -380,7 +380,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十四个测试
+## 三十五个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -411,6 +411,7 @@ godot --headless --path . --script res://tests/test_sfx.gd          # 十三个�
 godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同
 godot --headless --path . --script res://tests/test_music.gd        # BGM：mp3 手写加载 / 153.692 秒 / 循环 / Music 总线
 godot --headless --path . --script res://tests/test_tutorial.gd     # 教学局：六幕闸门 / 目标控件 / 台词数字
+godot --headless --path . --script res://tests/test_tutorial_play.gd # 教学局端到端：真打到第 6 幕再收尾
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 天赋竖卡 + 「会给这些牌」
@@ -588,6 +589,8 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **牌组**：`TUTORIAL_DECK` = 3 压注 + 2 加倍 + 3 护盘 + 1 点数；手牌固定 press / double / guard（`_tut_deal()`），抽牌堆 6 张压注。对手 `TUTORIAL_OPPONENT` 是 30 本金的「新手庄家」，`can_bust: false`。
 - **不给钱的情况**：「跳过教学」直接回主页，一分不给；赢了才 `Profile.first_time("tutorial_done")` 给 50 金，再赢不再给。
 - 截图：`-- shottutorial`（第 1 幕）`-- shottutorial3`（自动押 1 打两张，停在第 4 幕）`-- shottutorialend`（结算页）。
+- **六幕全走通了才算数**：`test_tutorial_play.gd` 实例化 `main.tscn` 真打一遍 —— `select_bet(1)` → 两次 `_play_card_at(0)` → `_on_end_turn_pressed()` → 等第 5 幕自己讲完 → 第 6 幕。第 6 幕原本是**死代码**（没有任何入口能推进到 `tut_step == 5`），就是这条测试抓出来的；现在 `_tut_enter(4)` 会用 `_schedule_tut_final()` 起一个 4 秒计时器推进。
+- **收手是协程**：`_on_end_turn_pressed()` 里有 `await _cash_out_fx()` 和 `await _dealer_windup()`，测试里必须 `await m._on_end_turn_pressed()`。直接调用再 `await process_frame` 读到的是「还没收手」—— 三个断言会全红，而且看起来像功能坏了。
 
 ## 发布后修掉的四个 bug（2026-11-27）
 

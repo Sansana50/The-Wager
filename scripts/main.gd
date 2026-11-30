@@ -1005,6 +1005,17 @@ func _tut_enter(step: int) -> void:
 	if tut_bar == null or combat == null:
 		return
 	tut_bar.show_step(step, Tutorial.line(step, _tut_ctx()), _tut_target(step))
+	if step == 4:
+		# 第 5 幕不锁任何操作，只是把「接下来你自己打」讲出来。
+		# 不挂在某个点击上 —— 玩家这时候多半想先看看牌、算一下伤害。
+		_schedule_tut_final()
+
+
+func _schedule_tut_final() -> void:
+	var t := get_tree().create_timer(4.0)
+	t.timeout.connect(func() -> void:
+		if tutorial and tut_step == 4:
+			_tut_enter(5))
 
 
 # 台词里的数字全部现算 —— 说「×4」的时候战斗里的倍率就是 4

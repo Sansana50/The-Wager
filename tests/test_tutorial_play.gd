@@ -1,0 +1,125 @@
+extends SceneTree
+
+# 教学局端到端：从第 1 幕真打到第 6 幕，再看两种收尾（赢 / 跳过）。
+#   godot --headless --path . --script res://tests/test_tutorial_play.gd
+#
+# 这个测试存在的理由：六幕的闸门表 test_tutorial.gd 测过了，但**幕与幕之间的
+# 推进**只有真跑一遍才知道通不通 —— 第 5 幕曾经根本没有入口，是死代码。
+
+const Profile = preload("res://scripts/profile.gd")
+const GameData = preload("res://scripts/game_data.gd")
+const Settings = preload("res://scripts/settings.gd")
+
+const TEST_DIR := "user://test_tutplay/"
+
+var fails := 0
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  ok    ", msg)
+	else:
+		print("  FAIL  ", msg)
+		fails += 1
+
+
+func _initialize() -> void:
+	Settings.lock_disk()
+	Settings.speed = "fast"
+	Profile.persist = true
+	Profile.use_save_dir(TEST_DIR)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TEST_DIR))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
+	Profile.reset()
+	_run()
+
+
+func _run() -> void:
+	Profile.tutorial_request = true
+	Profile.seen_tips = {}
+	var m: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+
+	print("== 开场 ==")
+	check(bool(m.get("tutorial")), "进了教学局")
+	check(int(m.get("tut_step")) == 0, "停在第 1 幕：%d" % int(m.get("tut_step")))
+	check(m.get("tut_bar") != null, "引导条建出来了")
+	check(int(m.get("selected_bet")) == 1, "默认押 1")
+
+	print("== 第 1 幕：点押注 ==")
+	m.select_bet(1)
+	await process_frame
+	check(int(m.get("tut_step")) == 1, "押注之后进第 2 幕：%d" % int(m.get("tut_step")))
+
+	print("== 第 2 幕：打一张压注 ==")
+	await m._play_card_at(0)
+	await process_frame
+	check(int(m.get("tut_step")) == 2, "出牌之后进第 3 幕：%d" % int(m.get("tut_step")))
+	var mult_now: float = float(m.get("combat").player.multiplier)
+	check(mult_now > 1.0, "倍率真的涨了：%.1f" % mult_now)
+
+	print("== 第 3 幕：再打一张加倍 ==")
+	await m._play_card_at(0)
+	await process_frame
+	check(int(m.get("tut_step")) == 3, "第二张之后进第 4 幕：%d" % int(m.get("tut_step")))
+	var mult2: float = float(m.get("combat").player.multiplier)
+	check(mult2 > mult_now, "倍率继续涨：%.1f -> %.1f" % [mult_now, mult2])
+
+	print("== 第 4 幕：收手 ==")
+	# 收手是协程：先演「倍率换伤害」再报庄家出多少，最后才真的结算。
+	# 不等它跑完就读状态，读到的一定是「还没收手」。
+	await m._on_end_turn_pressed()
+	await process_frame
+	check(int(m.get("tut_step")) == 4, "收手之后进第 5 幕：%d" % int(m.get("tut_step")))
+	check(int(m.get("_tut_dealer_dmg")) > 0,
+		"庄家这一手的真实伤害被记下来了：%d" % int(m.get("_tut_dealer_dmg")))
+
+	print("== 第 5 幕：等它自己讲完 ==")
+	await create_timer(4.6).timeout
+	check(int(m.get("tut_step")) == 5, "四秒后自动进第 6 幕：%d" % int(m.get("tut_step")))
+
+	print("== 第 6 幕：不锁任何操作 ==")
+	check(bool(m.get("tutorial")), "还在教学局里（第 6 幕只是台词）")
+	var before_bank: int = Profile.bank
+	m._tutorial_finish(true)
+	await process_frame
+	check(not bool(m.get("tutorial")), "结束后 tutorial 关掉")
+	check(m.get("tut_bar") == null, "引导条拆掉了")
+	check(Profile.bank == before_bank + 50, "第一次通关给 50 金：%d -> %d" % [
+		before_bank, Profile.bank])
+
+	print("== 再打一次不给钱 ==")
+	var again: int = Profile.bank
+	m._tutorial_finish(true)
+	await process_frame
+	check(Profile.bank == again, "第二次通关不再给钱：%d" % Profile.bank)
+
+	m.queue_free()
+	await process_frame
+
+	print("== 跳过教学 ==")
+	Profile.tutorial_request = true
+	var m2: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(m2)
+	await process_frame
+	await process_frame
+	check(int(m2.get("tut_step")) == 0, "新的一局又从第 1 幕开始")
+	m2._tut_skip()
+	await process_frame
+	check(not bool(m2.get("tutorial")), "跳过后 tutorial 关掉")
+	check(m2.get("tut_bar") == null, "跳过后引导条拆掉")
+	m2.queue_free()
+	await process_frame
+
+	Profile.disable_persistence()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_BAK))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_TMP))
+
+	if fails == 0:
+		print("\nALL PASS")
+	else:
+		print("\n%d FAILED" % fails)
+	quit(0 if fails == 0 else 1)
