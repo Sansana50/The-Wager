@@ -28,6 +28,10 @@ static var seen_tips: Dictionary = {}  # 新手提示，只弹一次
 # 当前难度档位。每次开局都可以重选；不存在存档里，重启回默认「普通场」。
 static var mode: String = GameData.MODE_NORMAL
 
+# 菜单点「教学模式」时置 true，main.tscn 起来后读一次并清掉。
+# 不落盘：这是「这一次要干什么」的临时状态，不是玩家的资产。
+static var tutorial_request := false
+
 
 # 第一次遇到某个提示时返回 true（并记为已看过）
 static func first_time(key: String) -> bool:

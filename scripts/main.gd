@@ -12,6 +12,8 @@ const Settings = preload("res://scripts/settings.gd")
 const SettingsPanel = preload("res://scripts/settings_panel.gd")
 const TableFelt = preload("res://scripts/table_felt.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Tutorial = preload("res://scripts/tutorial.gd")
+const TutorialBar = preload("res://scripts/tutorial_bar.gd")
 const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
 const Battle3DView = preload("res://scripts/battle3d_view.gd")
 
@@ -83,6 +85,12 @@ var _loot_tween: Tween
 
 var selected_bet := 1
 var input_locked := false
+
+# ---- 教学局（只打一场，锁输入，6 幕）----
+var tutorial := false
+var tut_step := 0
+var tut_bar = null
+var _tut_dealer_dmg := 0   # 庄家刚才这一手实际打掉多少血（幕 5 的台词要用）
 var ui_margin: MarginContainer
 var cards: CardView = null
 var juice = null
@@ -198,9 +206,14 @@ func _ready() -> void:
 	add_child(juice)
 	_apply_theme()
 	_build_ui()
-	_start_run()
+	# 教学局：菜单点了「教学模式」就直接进剧本，跳过难度选择和配牌组
 	var cli_args := OS.get_cmdline_user_args()
-	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shot3d" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args or "shotaug2" in cli_args or "shotrundeck" in cli_args or "shotportraittip" in cli_args:
+	if Profile.tutorial_request or _is_tutorial_shot(cli_args):
+		Profile.tutorial_request = false
+		_start_tutorial()
+	else:
+		_start_run()
+	if "shot" in cli_args or "shotmode" in cli_args or "shotdice" in cli_args or "shotsettings" in cli_args or "shotabandon" in cli_args or "shotaug" in cli_args or "shotbattle" in cli_args or "shotextract" in cli_args or "shotover" in cli_args or "shotinst" in cli_args or "shotloot" in cli_args or "shotpreview" in cli_args or "shotplay" in cli_args or "shot3d" in cli_args or "shotcontinue" in cli_args or "shotcash" in cli_args or "shotdmg" in cli_args or "shothover" in cli_args or "shotmany" in cli_args or "shotwindup" in cli_args or "shotdesc" in cli_args or "shotdesc3" in cli_args or "shotaug2" in cli_args or "shotrundeck" in cli_args or "shotportraittip" in cli_args or _is_tutorial_shot(cli_args):
 		_capture_and_quit()
 	elif cli_args.is_empty():
 		_fade_in()
@@ -219,6 +232,12 @@ func _fade_in() -> void:
 
 
 # 开发用：截一张图然后退出（godot --path . -- shot）
+## 教学局的三个截图参数：起始幕、推进到第 4 幕、结算页。
+## 抽成一个函数是因为 _ready 的 shot-gate、模式选择、_capture_and_quit 三处都要判。
+func _is_tutorial_shot(args: PackedStringArray) -> bool:
+	return "shottutorial" in args or "shottutorial3" in args or "shottutorialend" in args
+
+
 func _capture_and_quit() -> void:
 	await get_tree().process_frame
 	# 鼠标默认停在窗口正中，换分辨率后会正好压在中间那张手牌上，截图就带上悬停效果了。
@@ -227,7 +246,7 @@ func _capture_and_quit() -> void:
 	var args := OS.get_cmdline_user_args()
 	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
 	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。
-	if not ("shot" in args or "shotmode" in args):
+	if not ("shot" in args or "shotmode" in args or _is_tutorial_shot(args)):
 		_on_mode_picked(Profile.mode)
 	# 动画类截图必须先让界面真的渲染出来，否则抓到的是空白帧
 	if "shotplay" in args or "shot3d" in args or "shotcash" in args or "shotdmg" in args or "shotdesc" in args or "shotdesc3" in args:
@@ -264,6 +283,20 @@ func _capture_and_quit() -> void:
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)
 		_on_augment_clicked("iron_grip")
+	elif "shottutorial" in args:
+		# _ready 已经进了教学局第 0 幕，等呼吸动画起势再拍
+		_shot_delay = 0.65
+	elif "shottutorial3" in args:
+		# 验证幕与幕的推进：押 1 → 打「压注」→ 打「加倍」，应停在第 4 幕（收手）
+		select_bet(1)
+		await get_tree().create_timer(0.15).timeout
+		await _play_card_at(0)
+		await _play_card_at(0)
+		_shot_delay = 0.6
+	elif "shottutorialend" in args:
+		# 验证结算页：教学局打赢之后弹「教学完成」
+		_tutorial_finish(true)
+		_shot_delay = 0.6
 	elif "shotpreview" in args:
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)
@@ -932,6 +965,144 @@ func _on_3d_die_clicked() -> void:
 # ------------------------------------------------------------
 #  一局流程
 # ------------------------------------------------------------
+# ============================================================
+#  教学局：六幕，每幕只放行一种操作
+#
+#  剧本在 tutorial.gd（纯数据 + 判定）。这里只做三件事：
+#    1. 开一局特制的战斗：固定牌组、固定对手、第一手牌固定
+#    2. 在每个操作入口放一道闸门 —— 这一步不该按的，按了只抖一下，不给过
+#    3. 操作真的完成了才推进到下一幕
+#  战斗逻辑一行没改：押注、骰子、出牌、收手、庄家回手全是真跑。
+# ============================================================
+func _start_tutorial() -> void:
+	tutorial = true
+	tut_step = 0
+	_tut_dealer_dmg = 0
+	ace_taken = true            # 教学局不给彩蛋，别让新手第一局就撞上金卡
+	run_loot = 0
+	run_loot_cards = []
+	_loot_shown = 0
+	stage_index = 0
+	fight_index = 0
+	stage_fights = []
+	run_augments = []
+	used_augments = []
+	starter_choices = []
+	_continues = 0
+	run_hp = GameData.RUN_HP
+	run_deck = GameData.normalize_deck(GameData.TUTORIAL_DECK)
+	stage_fights = [GameData.TUTORIAL_OPPONENT.duplicate(true)]
+	# 教学局不赌难度：进场不扣钱、输了不丢牌组
+	Profile.mode = GameData.MODE_NORMAL
+	_start_battle()
+	_tut_deal()
+	_tut_begin()
+
+
+# 第一手牌固定成「压注 / 加倍 / 护盘」，之后抽牌堆全是压注。
+# 这样第 2 幕说的「+1」和第 3 幕说的「×2」永远是真的。
+func _tut_deal() -> void:
+	if combat == null:
+		return
+	var p = combat.player
+	p.hand.clear()
+	p.hand.append(GameData.make_card("press", 1, ""))
+	p.hand.append(GameData.make_card("double", 1, ""))
+	p.hand.append(GameData.make_card("guard", 1, ""))
+	p.draw_pile.clear()
+	for i in 6:
+		p.draw_pile.append(GameData.make_card("press", 1, ""))
+	_refresh_hand()
+
+
+func _tut_begin() -> void:
+	if tut_bar != null:
+		return
+	tut_bar = TutorialBar.new()
+	add_child(tut_bar)
+	tut_bar.skipped.connect(_tut_skip)
+	_tut_enter(0)
+
+
+func _tut_enter(step: int) -> void:
+	tut_step = step
+	if tut_bar == null or combat == null:
+		return
+	tut_bar.show_step(step, Tutorial.line(step, _tut_ctx()), _tut_target(step))
+
+
+# 台词里的数字全部现算 —— 说「×4」的时候战斗里的倍率就是 4
+func _tut_ctx() -> Dictionary:
+	var d := {
+		"chance": 0.10, "chance2": 0.20, "chance3": 0.35,
+		"mult": 1.0, "dmg": 0, "dealer_dmg": _tut_dealer_dmg,
+	}
+	if combat == null:
+		return d
+	var p = combat.player
+	if p.bet_bust.size() >= 3:
+		d["chance"] = p.bet_bust[0]
+		d["chance2"] = p.bet_bust[1]
+		d["chance3"] = p.bet_bust[2]
+	d["mult"] = p.multiplier
+	# 押注这一次给多少倍率（押 1/2/3 = +1/+3/+6），加倍就是把它的 2 倍
+	var g: int = p.bet_gain(selected_bet)
+	d["gain"] = g
+	d["double_gain"] = int(round(float(g) * 2.0))
+	d["dmg"] = combat.player_expected_cash()
+	if _tut_dealer_dmg <= 0:
+		d["dealer_dmg"] = combat.dealer_expected_cash()
+	return d
+
+
+# 这一幕该点亮哪个控件
+func _tut_target(step: int) -> Control:
+	if combat == null:
+		return null
+	match Tutorial.target(step):
+		"bet":
+			if bet_cards.size() > 0:
+				return bet_cards[0]["panel"]
+		"card":
+			if hand_slots.size() > 0:
+				return hand_slots[0]["slot"]
+		"cash":
+			return end_turn_button
+	return null
+
+
+# 手牌重建之后，高亮框要跟着挪到新手牌上
+func _tut_retarget() -> void:
+	if not tutorial or tut_bar == null:
+		return
+	tut_bar.set_target(_tut_target(tut_step))
+
+
+func _tut_deny(msg: String) -> void:
+	Sfx.play("deny")
+	if juice != null:
+		juice.pop_text(msg, get_viewport_rect().size * Vector2(0.5, 0.60), C_BAD, 20)
+
+
+func _tut_skip() -> void:
+	_tutorial_finish(false)
+
+
+func _tutorial_finish(won: bool) -> void:
+	tutorial = false
+	input_locked = true
+	if tut_bar != null:
+		tut_bar.queue_free()
+		tut_bar = null
+	# 第一次打完才给钱：这是「读完教程的奖励」，不是刷钱的口子
+	var gold := 0
+	if won and Profile.first_time("tutorial_done"):
+		gold = 50
+		Profile.bank += gold
+		Profile.save_now()
+	overlays.show_tutorial_done(won, gold)
+
+
 func _start_run() -> void:
 	Profile.ensure_ready()
 	Profile.unlock_pawn()   # 上一局掉进当铺的牌，从这一局开始可以赎回
@@ -1184,6 +1355,10 @@ func _loot_of_slot(i: int) -> int:
 
 
 func _on_combat_won() -> void:
+	# 教学局赢了就结束：不进撤离点、不算战利品、不发彩蛋
+	if tutorial:
+		_tutorial_finish(true)
+		return
 	# 把这一场剩下的血带到下一场（没进新阶段就不回满）
 	run_hp = maxi(1, combat.player.bankroll)
 	run_loot += _loot_of_slot(fight_index)
@@ -1254,6 +1429,10 @@ func _skip_loot() -> void:
 
 func _on_combat_lost() -> void:
 	Sfx.play("lose")
+	# 教学局输了也不结算 —— 新手不该在学规则的时候掉钱
+	if tutorial:
+		_tutorial_finish(false)
+		return
 	# 战利品三档都留不住：它本来就只在「撤离成功」那一刻才真正归你
 	run_loot_cards = []
 	# 新手场是唯一的例外：输了只是这一局白打，牌组还在。
@@ -1457,9 +1636,12 @@ func _refresh_bar() -> void:
 		kind_name = "小 Boss"
 	elif kind == "bigboss":
 		kind_name = "大 Boss"
-	header_label.text = "第 %d 阶段 · %d/%d 场（%s） · 回合 %d" % [
-		stage_index + 1, fight_index + 1, stage_fights.size(), kind_name, combat.round_index,
-	]
+	if tutorial:
+		header_label.text = "教学局 · 回合 %d" % combat.round_index
+	else:
+		header_label.text = "第 %d 阶段 · %d/%d 场（%s） · 回合 %d" % [
+			stage_index + 1, fight_index + 1, stage_fights.size(), kind_name, combat.round_index,
+		]
 
 	var names: Array[String] = []
 	for id in run_augments:
@@ -1771,6 +1953,9 @@ func _refresh_hand() -> void:
 			slots.append(s["slot"])
 		juice.settle(slots)
 
+	# 教学：手牌重建后高亮框要指向新的第一张
+	_tut_retarget()
+
 
 # ------------------------------------------------------------
 #  扇形手牌：把 slots 摆成一手扑克牌
@@ -2057,7 +2242,8 @@ func _make_bet_card(bet: int) -> Control:
 
 	var gain_label := Label.new()
 	gain_label.add_theme_font_size_override("font_size", 12)
-	gain_label.add_theme_color_override("font_color", C_GOLD_DIM)
+	# 用亮金：押 1 是选中态，底色是暖金，C_GOLD_DIM 在上面几乎看不清（「+1」的 1 会糊掉）
+	gain_label.add_theme_color_override("font_color", C_GOLD)
 	gain_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(gain_label)
 
@@ -2104,12 +2290,23 @@ func _on_bet_card_input(event: InputEvent, bet: int) -> void:
 func select_bet(bet: int) -> void:
 	if combat == null or combat.finished or input_locked or not combat.player_turn_active:
 		return
+	if tutorial:
+		# 教学局锁死押 1：台词里的「+1」「成功率 90%」都是按押 1 说的，
+		# 允许换档就会对不上账。押 2/押 3 的差别在第 1 幕的台词里讲。
+		if bet != 1:
+			_tut_deny("这一局锁在押 1 —— 押得越大倍率涨得越快，但骰子越难过。先看完流程")
+			return
+		if not Tutorial.allows(tut_step, "bet1"):
+			_tut_deny("押注已经定了，往下走：%s" % Tutorial.title(tut_step))
+			return
 	var b := clampi(bet, 1, GameData.MAX_BET)
 	# 只有真的换档才响。点同一个档位也响一次，就成了「点了没反应但声音乱叫」
 	if b != selected_bet:
 		Sfx.play("chip")
 	selected_bet = b
 	_refresh_ui()
+	if tutorial and tut_step == 0:
+		_tut_enter(1)
 
 
 # 成功率越高越绿，越低越红 —— 颜色跟风险走，不跟数值大小走
@@ -2274,6 +2471,9 @@ func _update_preview_at(mouse: Vector2) -> void:
 func _play_card_at(index: int) -> void:
 	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
 		return
+	if tutorial and not Tutorial.allows(tut_step, "card"):
+		_tut_deny("先做这一步：%s" % Tutorial.title(tut_step))
+		return
 	# 「点数」让下一张不花筹码 —— 这时候不该被筹码数卡住，想押多大就押多大
 	var bet := selected_bet
 	if not combat.player.next_free:
@@ -2290,7 +2490,13 @@ func _play_card_at(index: int) -> void:
 	Sfx.play("card")
 	# 骰子判定：先掷出这一手的值，战斗用它来判 —— 所以屏幕上的点数和结果一定一致。
 	# 判定概率含卡牌修正（例如「加倍」会额外降成功率），所以骰子读的是 combat 的实算值。
-	combat.forced_bet_roll = randf()
+	if tutorial and tut_step <= 2:
+		# 教学前两手强制成功。剧本要求「压注 → 加倍」都过，
+		# 让新手看到倍率真的从 1 涨到 3，而不是第一次点牌就黑屏结束。
+		# 判定方向是 roll < chance 算爆，所以「必过」要掷最大值而不是 0。
+		combat.forced_bet_roll = 0.999
+	else:
+		combat.forced_bet_roll = randf()
 	input_locked = true
 	_log_hold = true
 	# 从这里到骰子落定，面板一律不刷（见 _ui_frozen 的注释）
@@ -2311,6 +2517,10 @@ func _play_card_at(index: int) -> void:
 	input_locked = false
 	if combat != null:
 		_refresh_ui()
+	# 教学：骰子落定、倍率加上去了，才该讲「现在是 ×N」。
+	# 爆了就不推进 —— 不过教学局前两手强制成功，走不到这里。
+	if tutorial and (tut_step == 1 or tut_step == 2) and combat != null and not combat.last_bet_busted:
+		_tut_enter(tut_step + 1)
 
 
 # 两个十位骰：十位 + 个位 = 0..99。掷出值 ≤ 成功率就是成功。
@@ -2461,6 +2671,9 @@ func _spawn_play_fx(index: int) -> void:
 func _on_end_turn_pressed() -> void:
 	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
 		return
+	if tutorial and not Tutorial.allows(tut_step, "cash"):
+		_tut_deny("这一手还没打完：%s" % Tutorial.title(tut_step))
+		return
 	# 核心公式的演出：先让玩家看见「倍率 ×4.5」变成「42 伤害」，再真正结算。
 	# 顺序很重要 —— 先演后算，玩家才会觉得那个伤害是自己攒出来的。
 	input_locked = true
@@ -2474,9 +2687,14 @@ func _on_end_turn_pressed() -> void:
 	await _dealer_windup()
 	input_locked = false
 	if combat != null and not combat.finished and combat.player_turn_active:
+		# 庄家这一手实际打掉多少血：end_player_turn 是同步结算的，前后一比就是真数
+		var before_hp: int = combat.player.bankroll
 		combat.end_player_turn()
 		# 庄家这手已经打出来了（血条在结算后更新），补一声落桌
 		Sfx.play("card")
+		if tutorial and tut_step == 3:
+			_tut_dealer_dmg = maxi(0, before_hp - combat.player.bankroll)
+			_tut_enter(4)
 
 
 # 庄家要出多少，先写在玩家血条上面，停一下再真的掉血。

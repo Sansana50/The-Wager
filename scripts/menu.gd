@@ -92,6 +92,13 @@ func _build() -> void:
 	start_btn.pressed.connect(_start_game)
 	vb.add_child(start_btn)
 
+	# 教学局：不进正式进度，不赌存档，只把规则走一遍
+	var tut_btn := _make_button("教 学 局", 280, 44)
+	tut_btn.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	tut_btn.tooltip_text = "五分钟，只打一场。不用担心输 —— 教学局不扣钱也不丢牌组"
+	tut_btn.pressed.connect(_start_tutorial)
+	vb.add_child(tut_btn)
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -191,6 +198,12 @@ func _go(scene: String) -> void:
 
 
 func _start_game() -> void:
+	Profile.tutorial_request = false
+	_go("res://main.tscn")
+
+
+func _start_tutorial() -> void:
+	Profile.tutorial_request = true
 	_go("res://main.tscn")
 
 

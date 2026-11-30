@@ -259,6 +259,9 @@ godot-m0/
 │   ├── enemy_portrait.gd   # 敌人立绘：加载 / 圆角蒙版 / 占位回退 / 悬停描述
 │   ├── foil_styles.gd      # 镭射样式配置（user://foil_styles.cfg，按 card_id）
 │   ├── table_felt.gd       # 战斗牌桌装饰（柔光）
+│   ├── tutorial.gd         # ★ 教学局剧本：六幕闸门 / 台词（数字现算）
+│   ├── tutorial_bar.gd     # ★ 教学引导条：高亮框 + 顶部横幅
+│   ├── toggle_switch.gd    # 自绘胶囊开关（主题改不了 CheckButton 的形状）
 │   ├── card_art.gd         # 卡面装饰层（色带/纹样/水印，方案未启用）
 │   ├── menu.gd             # 主页
 │   ├── codex.gd            # 图鉴
@@ -280,7 +283,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 33 个测试（见「三十三个测试」一节的完整命令清单）
+├── tests/                  # 34 个测试（见「三十四个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -365,7 +368,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十三个测试
+## 三十四个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -394,6 +397,7 @@ godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层�
 godot --headless --path . --script res://tests/test_sfx.gd          # 十三个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同
 godot --headless --path . --script res://tests/test_music.gd        # BGM：mp3 手写加载 / 153.692 秒 / 循环 / Music 总线
+godot --headless --path . --script res://tests/test_tutorial.gd     # 教学局：六幕闸门 / 目标控件 / 台词数字
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 天赋竖卡 + 「会给这些牌」
@@ -572,6 +576,19 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **13 个音效**（`sfx.gd`，全部代码合成、16bit/22050/单声道）：dice / card / cash / bust / draw / chip（筹码）/ hit（受伤）/ win / lose / augment（选天赋）/ click / fuse / deny（打不出去）。新增的都在 `main.gd` 接了线：换押注档位 chip、掉血 hit、筹码见底 deny、破产 lose、撤离成功 win、选天赋 augment、合成成功 fuse。
 - **设置**：新增「音乐」开关 + 「音乐音量」滑块（默认 0.45，BGM 是底噪）；原「音量」改名为「音效音量」。键名 `audio/music` / `audio/music_volume`。
 - 测试：`tests/test_audio.gd`（13 个音效的时长与峰值、配方互不相同、总线幂等、音量 0 → -80dB）、`tests/test_music.gd`（素材在位、惰性加载、153.692 秒、循环开着、走 Music 总线、关音乐时 play 是 no-op）。
+
+## 教学局：一场真的对局，六幕手把手（2026-11-30）
+
+主页多了「教 学 局」按钮。它**不是贴图说明书**，是一局真打的战斗：同一个 `Combat`、同一套骰子、同一副牌，只是玩家赢的那 50 金由教学给。
+
+- **六幕各锁一种操作**：① 押注（只放押 1，押 2/押 3 会被 `deny` 播报挡住）→ ② 出「压注」（看骰子）→ ③ 出「加倍」（讲倍率是平方的）→ ④ 收手（讲兑现系数 0.4）→ ⑤ 庄家回手（讲他的 0.8）→ ⑥ 放开。锁的是**动作**不是界面：其他按钮照常亮着，点了会弹出「先做这一步：xxx」。
+- **台词里的数字全部现算**：`_tut_ctx()` 从 `combat` 读当前倍率、成功率、收手伤害、庄家这一手打掉多少，`Tutorial.line(step, ctx)` 再拼字符串。所以「你现在 ×4，只能打 6 点」永远和血条上的一致，不会因为改了数值而说谎。`test_tutorial.gd` 里专门断言了「倍率变了台词跟着变」。
+- **前两手强制通过**：`_play_card_at()` 里 `if tutorial and tut_step <= 2: combat.forced_bet_roll = 0.999`。判定方向是 `roll < chance` 算爆，所以「必过」要掷最大值 —— 一开始写成 `0.0`，结果第一手必爆、剧本直接崩，`shottutorial3` 的 `STEP_AFTER_2_CARDS=1 mult=1.0` 就是这么暴露出来的。
+- **引导条不是覆盖层**：`tutorial_bar.gd` 是一条全屏透明层（`z_index 240`），只在目标控件外画一个 9px 外扩的高亮框（呼吸 0.55~0.90），横幅用**比例锚点**（`anchor_top = 0.30`）而不是像素 —— 720p 在 y=216、1080p 在 y=324，两种分辨率都不压手牌。**坑：子节点的 `z_index` 是相对父节点的**，父 240 加子 241 就是 481，会盖住结算弹窗（`Z_OVERLAY = 300`），所以框和横幅只能写 1 和 2。
+- **不能用 `overlays.notice()` 播提示**：它无条件 `m.overlay.visible = true` 并加一个面板到 `m`，2.6 秒后只让面板自己淡出，**overlay 不会关回去** —— 战斗中调用会留一层黑幕。所以挡路提示走 `juice.pop_text()`。
+- **牌组**：`TUTORIAL_DECK` = 3 压注 + 2 加倍 + 3 护盘 + 1 点数；手牌固定 press / double / guard（`_tut_deal()`），抽牌堆 6 张压注。对手 `TUTORIAL_OPPONENT` 是 30 本金的「新手庄家」，`can_bust: false`。
+- **不给钱的情况**：「跳过教学」直接回主页，一分不给；赢了才 `Profile.first_time("tutorial_done")` 给 50 金，再赢不再给。
+- 截图：`-- shottutorial`（第 1 幕）`-- shottutorial3`（自动押 1 打两张，停在第 4 幕）`-- shottutorialend`（结算页）。
 
 ## 发布后修掉的四个 bug（2026-11-27）
 

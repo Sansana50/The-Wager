@@ -342,7 +342,10 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	# 效果描述（战斗手牌传 desc_override 动态文案，其余用原版）
 	var desc_text := desc_override if desc_override != "" else GameData.card_desc(card)
 	var desc_label := _stack_label(desc_text, f_desc, Color(0.86, 0.85, 0.80))
-	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# AUTOWRAP_ARBITRARY 而不是 WORD_SMART：中文句子没有空格，
+	# WORD_SMART 会把整句当成一个「词」，最小宽度就成了整句宽 —— 结果是不换行、
+	# 文字直接画到卡面外面（「+2 倍率；本回合成功率降低 15%。」就是这么溢出的）。
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	desc_label.custom_minimum_size = Vector2(inner_w, int(round(DESC_H * sc)))

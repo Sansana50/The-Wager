@@ -379,6 +379,36 @@ func show_loot_select(choices: Array) -> void:
 # ------------------------------------------------------------
 #  破产
 # ------------------------------------------------------------
+func show_tutorial_done(won: bool, gold: int) -> void:
+	_begin()
+	_title("教 学 结 束", 34, UiTheme.C_GOLD if won else UiTheme.C_TEXT_DIM)
+	var body := ""
+	if won:
+		body = "你走完了一整个回合：押注 → 出牌 → 骰子 → 倍率 → 收手 → 庄家回手。\n正式局里就是这个循环，只是押注可以换档、牌会越买越多。"
+	else:
+		body = "你中途退出了。规则不用背 —— 真打的时候，每张卡面写的都是当前押注下的真数字。"
+	if gold > 0:
+		body += "\n\n第一次通过，送你 %d 金币，已经进银行。" % gold
+	else:
+		body += "\n\n金币这次没有（教程奖励只能领一次）。"
+	_sub(body, 17, Color(0.78, 0.78, 0.82))
+
+	_sub("记住一件事就够了：倍率是乘出来的。\n压注 +1 之后，加倍是把当前的倍率乘 2 —— 1 → 2 → 4，不是加两次。", 16, UiTheme.C_GOLD_DIM)
+
+	var row := _row(16)
+	var real := Button.new()
+	real.text = "真的打一局"
+	real.custom_minimum_size = Vector2(190, 52)
+	real.pressed.connect(m._restart)
+	row.add_child(real)
+
+	var home := Button.new()
+	home.text = "回到主页"
+	home.custom_minimum_size = Vector2(190, 52)
+	home.pressed.connect(m._go_home)
+	row.add_child(home)
+
+
 func show_game_over() -> void:
 	_begin()
 	_title("你破产了", 34)
