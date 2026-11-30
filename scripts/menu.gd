@@ -19,8 +19,15 @@ func _ready() -> void:
 		get_tree().root.size_changed.connect(Settings.apply_scale)
 	Profile.enable_persistence()
 	Profile.mode = Settings.default_mode
+	if "shotresume" in OS.get_cmdline_user_args():
+		# 截图专用：造一局进行中的状态，好让「继续上一局」按钮现身（不落盘）
+		Profile.run = {
+			"mode": Profile.mode, "deck": [], "hp": 72, "loot": 40,
+			"loot_cards": [], "augments": [], "stage": 2, "fights": [],
+			"fight": 3, "ace": false, "continues": 1,
+		}
 	_build()
-	if "shot" in OS.get_cmdline_user_args():
+	if "shot" in OS.get_cmdline_user_args() or "shotresume" in OS.get_cmdline_user_args():
 		_capture()
 	else:
 		_polish_title()
@@ -91,6 +98,20 @@ func _build() -> void:
 	start_btn.add_theme_color_override("font_color", Color("#FFE9AE"))
 	start_btn.pressed.connect(_start_game)
 	vb.add_child(start_btn)
+
+	# 续跑：存档点每场战斗前写一次，所以这里恢复的是「下一场还没开打」的状态。
+	# 只有真的有一局在跑时才出现 —— 没局可续还摆个灰按钮只会骗人去点。
+	if Profile.has_run():
+		var rs: Dictionary = Profile.run
+		var resume_btn := _make_button("继 续 上 一 局", 280, 44)
+		resume_btn.add_theme_color_override("font_color", Color("#FFE9AE"))
+		resume_btn.tooltip_text = "第 %d 阶段 · 第 %d 场 · 本金 %d" % [
+			int(rs.get("stage", 1)) + 1,
+			int(rs.get("fight", 0)) + 1,
+			int(rs.get("hp", 0)),
+		]
+		resume_btn.pressed.connect(_resume_game)
+		vb.add_child(resume_btn)
 
 	# 教学局：不进正式进度，不赌存档，只把规则走一遍
 	var tut_btn := _make_button("教 学 局", 280, 44)
@@ -199,10 +220,18 @@ func _go(scene: String) -> void:
 
 func _start_game() -> void:
 	Profile.tutorial_request = false
+	Profile.resume_request = false
+	_go("res://main.tscn")
+
+
+func _resume_game() -> void:
+	Profile.tutorial_request = false
+	Profile.resume_request = true
 	_go("res://main.tscn")
 
 
 func _start_tutorial() -> void:
+	Profile.resume_request = false
 	Profile.tutorial_request = true
 	_go("res://main.tscn")
 

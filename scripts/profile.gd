@@ -32,6 +32,27 @@ static var mode: String = GameData.MODE_NORMAL
 # 不落盘：这是「这一次要干什么」的临时状态，不是玩家的资产。
 static var tutorial_request := false
 
+# 进行中的一局：每场战斗开始前写一次存档点，撤离成功 / 全灭时清空。
+# 只记「这一场开始时是什么样」，读回来就从这一场重打 —— 不做任何防作弊
+# （单机游戏，加密/校验/次数限制都比作弊本身更难看）。存的是完整状态：
+# 牌组、本金、金币、战利品、阶段与场次、已经配好的天赋、难度档位。
+static var run: Dictionary = {}
+
+# 菜单点「继续上一局」时置 true，main.tscn 起来后读一次并清掉（同 tutorial_request）。
+static var resume_request := false
+
+
+# 有没有可以续跑的存档点
+static func has_run() -> bool:
+	return not run.is_empty()
+
+
+static func clear_run() -> void:
+	if run.is_empty():
+		return
+	run = {}
+	save_now()
+
 
 # 第一次遇到某个提示时返回 true（并记为已看过）
 static func first_time(key: String) -> bool:
@@ -353,6 +374,7 @@ static func save_now() -> void:
 		"pawn_locked": pawn_locked,
 		"seen_tips": seen_tips,
 		"uid": GameData.peek_uid(),
+		"run": run,
 	}
 	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:
@@ -426,6 +448,8 @@ static func load_now() -> void:
 		pawn_locked = locked_v
 	var tips: Variant = d.get("seen_tips", {})
 	seen_tips = tips if typeof(tips) == TYPE_DICTIONARY else {}
+	var run_v: Variant = d.get("run", {})
+	run = run_v if typeof(run_v) == TYPE_DICTIONARY else {}
 	GameData.raise_uid(int(d.get("uid", 0)))
 
 

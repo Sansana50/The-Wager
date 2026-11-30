@@ -295,7 +295,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 32 个测试（见「三十二个测试」一节的完整命令清单）
+├── tests/                  # 34 个测试（见「三十四个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -380,7 +380,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十二个测试
+## 三十四个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -402,6 +402,8 @@ godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 
 godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场景全部实例化一遍（防「灰屏启动」）
 godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
 godot --headless --path . --script res://tests/test_save.gd         # 无痕存档：写盘 → 清内存 → 读回
+godot --headless --path . --script res://tests/test_run_save.gd     # 续跑存档点：一局进行中的状态原样往返
+godot --headless --path . --script res://tests/test_resume_flow.gd  # 续跑接线：菜单按钮 + main 的启动分支
 godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
 godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 天赋 全打一遍
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
@@ -645,6 +647,17 @@ python tools/build_cards_doc.py                                 # 生成 docx
 - 明确不改的四条：伤害公式（兑现 × 倍率²）、兑现系数 0.8 vs 0.4、押注表 [1,3,6]、6 场一阶段
 
 > 旧版 6 敌人的 25 次小样本快照已删（噪声 ±10% 且敌人早扩到 15 个），一切以平衡报告为准。
+
+---
+
+## 存档续跑（2026-12-01）
+
+- 每场战斗开始前写一个存档点（`Profile.run`），字段：难度 / 牌组（含 uid）/ 本金 / 桌上金币 / 战利品 / 天赋 / 阶段 / 本阶段对手名单 / 场次 / 彩蛋标记 / 续打次数。写进同一个 `profile.json` 的 `run` 键，不另开文件。
+- 主页在**确实有一局在跑**时多出一个「继 续 上 一 局」按钮，tooltip 写明「第 N 阶段 · 第 M 场 · 本金 X」。没有局可续就不显示 —— 摆个灰按钮只会骗人去点。
+- 恢复的是**下一场还没开打**的状态：对手名单从存档里读，不会重抽。所以读档刷不出新的战利品三选一，只能把同一场再打一次（单机游戏，不防作弊，只防丢进度）。
+- 撤离成功、全灭、开新局三条路都会 `Profile.clear_run()`，把点清掉。
+- 存档点坏了（牌组不满、对手名单空、场次越界）就静默清点回主页，不弹错。
+- 彩蛋「底牌」的标记也进存档 —— 不然读档后 `ace_taken` 回 false，同一局里能再刷一张。
 
 ---
 

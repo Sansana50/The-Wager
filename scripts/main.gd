@@ -204,12 +204,18 @@ func _ready() -> void:
 	add_child(juice)
 	_apply_theme()
 	_build_ui()
-	# 教学局：菜单点了「教学模式」就直接进剧本，跳过难度选择和配牌组
+	# 三个入口：教学局 → 续跑 → 新局。优先级最高的放前面，
+	# 每个分支都要把另一个 request 标志清掉，免得上一次点的按钮串到这一次。
 	var cli_args := OS.get_cmdline_user_args()
 	if Profile.tutorial_request or _is_tutorial_shot(cli_args):
 		Profile.tutorial_request = false
+		Profile.resume_request = false
 		_start_tutorial()
+	elif Profile.resume_request and Profile.has_run():
+		Profile.resume_request = false
+		_resume_run()
 	else:
+		Profile.resume_request = false
 		_start_run()
 	if _is_shot(cli_args):
 		_capture_and_quit()
@@ -1076,6 +1082,7 @@ func _tutorial_finish(won: bool) -> void:
 func _start_run() -> void:
 	Profile.ensure_ready()
 	Profile.unlock_pawn()   # 上一局掉进当铺的牌，从这一局开始可以赎回
+	Profile.clear_run()     # 开新局就把旧的存档点作废，不然菜单会一直挂着「继续上一局」
 	run_loot = 0
 	run_loot_cards = []
 	_loot_shown = 0
@@ -1167,6 +1174,10 @@ func _start_battle() -> void:
 	if new_stage:
 		# 血量只在新阶段回满：同一阶段里连打 6 场，血是攒着用的
 		run_hp = GameData.RUN_HP
+
+	# 到这一步对手、阶段、场次、血量都定死了 —— 现在写存档点，
+	# 读回来直接就是这一场的开头，不会重新抽敌人（否则读档能刷对手）。
+	_save_run_point()
 
 	combat = Combat.new()
 	combat.state_changed.connect(_refresh_ui)
@@ -1314,6 +1325,63 @@ func _loot_of_slot(i: int) -> int:
 	return GameData.loot_for_enemy(stage_fights[i], i, mult)
 
 
+# ============================================================
+#  存档点：每场战斗开始前写一次，撤离成功 / 全灭时清掉
+#
+#  只在「这一场已经定下来」的时候写 —— 对手、阶段、场次都已经定好，
+#  读回来直接开打，不会重新抽敌人（否则反复读档能刷对手）。
+#  输了就回这一场的开头：这就是「能无限重试」，也正是用户说的
+#  「好像只是能优化出牌，不是刷钱」。不做任何防作弊。
+# ============================================================
+func _save_run_point() -> void:
+	Profile.run = {
+		"mode": Profile.mode,
+		"deck": run_deck.duplicate(true),
+		"hp": run_hp,
+		"loot": run_loot,
+		"loot_cards": run_loot_cards.duplicate(true),
+		"augments": run_augments.duplicate(),
+		"stage": stage_index,
+		"fights": stage_fights.duplicate(true),
+		"fight": fight_index,
+		"ace": ace_taken,
+		"continues": _continues,
+	}
+	Profile.save_now()
+
+
+# 从存档点接着打：跳过选难度、跳过入场费、跳过天赋三选一。
+# 牌组按存档重建（uid 保留，否则牌组和收藏会对不上）。
+func _resume_run() -> void:
+	var r: Dictionary = Profile.run
+	Profile.mode = str(r.get("mode", GameData.MODE_NORMAL))
+	run_deck = Profile._cards_from(r.get("deck", []))
+	run_loot_cards = Profile._cards_from(r.get("loot_cards", []))
+	var aug_v: Variant = r.get("augments", [])
+	run_augments = aug_v.duplicate() if typeof(aug_v) == TYPE_ARRAY else []
+	used_augments = run_augments.duplicate()
+	run_hp = int(r.get("hp", GameData.RUN_HP))
+	run_loot = int(r.get("loot", 0))
+	stage_index = int(r.get("stage", 0))
+	var fights_v: Variant = r.get("fights", [])
+	stage_fights = fights_v.duplicate(true) if typeof(fights_v) == TYPE_ARRAY else []
+	fight_index = int(r.get("fight", 0))
+	ace_taken = bool(r.get("ace", false))
+	_continues = int(r.get("continues", 0))
+
+	# 存档坏了（牌组不满 / 没有对手 / 场次越界）就别硬开：清点回主页
+	if run_deck.size() != Profile.MAX_DECK or stage_fights.is_empty() \
+			or fight_index >= stage_fights.size():
+		Profile.clear_run()
+		_go_home()
+		return
+
+	_start_battle()
+	await get_tree().create_timer(0.35).timeout
+	juice.pop_text("已从第 %d 场恢复" % (fight_index + 1),
+		get_viewport_rect().size * Vector2(0.5, 0.42), juice.C_GOLD, 26)
+
+
 func _on_combat_won() -> void:
 	# 教学局赢了就结束：不进撤离点、不算战利品、不发彩蛋
 	if tutorial:
@@ -1389,6 +1457,7 @@ func _skip_loot() -> void:
 
 func _on_combat_lost() -> void:
 	Sfx.play("lose")
+	Profile.clear_run()   # 这一局已经结束，存档点作废
 	# 教学局输了也不结算 —— 新手不该在学规则的时候掉钱
 	if tutorial:
 		_tutorial_finish(false)
@@ -2705,6 +2774,7 @@ func _do_extract() -> void:
 	var cards_carried := run_loot_cards.size()
 	run_loot = 0
 	run_loot_cards = []
+	Profile.clear_run()   # 这一局已经结束，存档点作废
 	Profile.save_now()
 	overlays.show_extract_summary(earned, cards_carried, forged)
 
