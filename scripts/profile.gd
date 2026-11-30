@@ -72,13 +72,11 @@ static func deck_is_legal(deck: Array) -> bool:
 	return true
 
 
-# 牌组够不够 9 张；不够就从收藏里凑（凑得出一副合法的就返回 true）
-static func ensure_deck_ready() -> bool:
-	if active_deck.size() == MAX_DECK and deck_is_legal(active_deck):
-		return true
-	if collection.size() < MAX_DECK:
-		return false
-
+# 从收藏里能凑出的合法牌组（只算不改）；凑不满 9 张合法牌时返回空数组。
+# 抽出来单独一个函数，是因为「能不能凑出来」这个判断在两个地方都要用：
+# 一处是开局的自动配牌，另一处是卡组页「还不许走」的拦截 —— 后者必须是
+# 无副作用的问句，不能借 ensure_deck_ready()（它会真的改写 active_deck）。
+static func fillable_deck() -> Array:
 	var same := {}
 	var out: Array = []
 	for c in collection:
@@ -89,10 +87,22 @@ static func ensure_deck_ready() -> bool:
 		out.append(c)
 		if out.size() == MAX_DECK:
 			break
+	if out.size() < MAX_DECK:
+		return []
+	return out
+
+
+# 牌组够不够 9 张；不够就从收藏里凑（凑得出一副合法的就返回 true）
+static func ensure_deck_ready() -> bool:
+	if active_deck.size() == MAX_DECK and deck_is_legal(active_deck):
+		return true
+	if collection.size() < MAX_DECK:
+		return false
 
 	# 凑不满 9 张合法牌组（比如收藏只有两种卡）→ 不硬拼，
 	# 让玩家去选一套起始牌组，而不是悄悄给他一副违规的牌。
-	if out.size() < MAX_DECK:
+	var out := fillable_deck()
+	if out.is_empty():
 		return false
 
 	active_deck = out

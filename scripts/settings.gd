@@ -141,7 +141,9 @@ static func reset_to_defaults() -> void:
 	fullscreen = false
 	ui_scale = "normal"
 	ui_base = "auto"
-	foil = "mid"
+	# 键要落在 FOIL_MODES 里（只有 "off"/"on"）；曾经写成 "mid"，
+	# 靠 foil_amount() 的默认值兜出 0.40，重启又被校验回落成 "on" —— 表里不存在的键不要设。
+	foil = "on"
 	sfx = true
 	sfx_volume = 0.7
 	default_mode = GameData.MODE_NORMAL

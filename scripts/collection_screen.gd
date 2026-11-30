@@ -368,9 +368,13 @@ func _remove_at(index: int) -> void:
 
 
 func _go_back() -> void:
-	# 收藏够 9 张、但牌组没配满时不许走 —— 否则开局会被自动换成「收藏前 9 张」
+	# 收藏够 9 张、但牌组没配满时先劝住 —— 否则开局会被自动换成「收藏里凑的一套」。
+	# 但收藏同名卡过多时（举例：5 张 A + 4 张 B）根本凑不满 9 张合法牌，
+	# 这时候拦着就是死锁：本页只有「返回」这一个出口（同名上限在 profile.gd
+	# 的 MAX_SAME_CARD = 3）。所以「能不能凑出来」必须问一句再决定拦不拦。
 	if Profile.collection.size() >= Profile.MAX_DECK \
-			and Profile.active_deck.size() != Profile.MAX_DECK:
+			and Profile.active_deck.size() != Profile.MAX_DECK \
+			and not Profile.fillable_deck().is_empty():
 		hint_label.text = "牌组必须刚好 %d 张才能离开（现在 %d 张）" % [
 			Profile.MAX_DECK, Profile.active_deck.size(),
 		]
