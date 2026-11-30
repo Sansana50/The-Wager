@@ -6,7 +6,7 @@ const Gambler = preload("res://scripts/gambler.gd")
 # ============================================================
 #  牌桌对决：你和庄家规则相同，庄家保守、你本金少。
 #
-#  基准值放在 BASE_* 里，海克斯会在此基础上做修改。
+#  基准值放在 BASE_* 里，天赋会在此基础上做修改。
 # ============================================================
 
 signal state_changed
@@ -28,7 +28,7 @@ const BASE_BET_BUST := [0.10, 0.20, 0.35]
 var player: Gambler
 var dealer: Gambler
 
-# 会被海克斯修改的运行期数值
+# 会被天赋修改的运行期数值
 var player_cash := BASE_CASH
 var dealer_cash := BASE_DEALER_CASH
 var bust_hp_cost := BASE_BUST_HP_COST
@@ -135,7 +135,7 @@ func _setup_gambler(g: Gambler, deck_cards: Array, hp: int, max_hp: int = -1) ->
 		g.max_bankroll = maxi(max_hp, g.bankroll)
 
 
-# 只处理"打在战斗数值上"的海克斯；改牌组的由 main 负责
+# 只处理"打在战斗数值上"的天赋；改牌组的由 main 负责
 func _apply_augments(ids: Array) -> void:
 	for id in ids:
 		if not GameData.AUGMENTS.has(id):

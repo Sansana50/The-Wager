@@ -46,9 +46,9 @@ const DICE_FADE_OUT := 0.15
 const DICE_SKIP_AFTER := 0.30      # 滚动这么久之后，点一下就直接落定
 
 # ============================================================
-#  v5：牌桌对决 + 海克斯
+#  v5：牌桌对决 + 天赋
 #
-#  流程：开局选 1 个海克斯 → 打 3 桌 → 赢 2 场后再选 1 个
+#  流程：开局选 1 个天赋 → 打 3 桌 → 赢 2 场后再选 1 个
 #  术语：chips=筹码、bankroll=本金（归零即破产）、insurance=保险
 # ============================================================
 
@@ -251,7 +251,7 @@ func _capture_and_quit() -> void:
 		if starter_choices.size() > 0:
 			_on_deck_selected(0)
 	elif "shotaug2" in args:
-		# 海克斯竖卡验证：先把池子里除两张转行外全部标记为已用，
+		# 天赋竖卡验证：先把池子里除两张转行外全部标记为已用，
 		# 再选牌组 —— show_augment_select 在 _on_deck_selected 里同步弹出，
 		# 顺序反了就来不及过滤，三选一里必然只剩 转行·穷途 / 转行·节奏
 		used_augments = []
@@ -492,7 +492,17 @@ func _style_bar(bar: ProgressBar, fill_color: Color) -> Label:
 	l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90))
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	l.add_theme_constant_override("outline_size", 4)
-	bar.add_child(l)
+
+	# 掉血时的「白色损失段」：盖在条上、数字下面，平时隐藏。
+	# 失去的那一截先亮白，再随条一起缩短 —— 一眼看清这次掉了多少。
+	var ghost := ColorRect.new()
+	ghost.color = Color(1.0, 1.0, 1.0, 0.92)
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.visible = false
+	bar.add_child(ghost)
+	bar.set_meta("ghost", ghost)
+
+	bar.add_child(l)   # 数字最后加 = 画在 ghost 之上
 	return l
 
 
@@ -548,7 +558,7 @@ func _build_ui() -> void:
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(top_spacer)
 
-	# 海克斯压成 12px 小标签，内容走 tooltip。
+	# 天赋压成 12px 小标签，内容走 tooltip。
 	augment_label = Label.new()
 	augment_label.add_theme_font_size_override("font_size", 12)
 	augment_label.add_theme_color_override("font_color", Color(0.66, 0.58, 0.86))
@@ -702,15 +712,6 @@ func _build_ui() -> void:
 	bankroll_bar_text = _style_bar(bankroll_bar, C_GOLD)
 	info_row.add_child(bankroll_bar)
 
-	chips_label = Label.new()
-	chips_label.add_theme_color_override("font_color", Color("#8FE0B0"))
-	chips_label.add_theme_font_size_override("font_size", 18)
-	info_row.add_child(chips_label)
-
-	insurance_label = Label.new()
-	insurance_label.add_theme_color_override("font_color", Color("#88B4E8"))
-	insurance_label.add_theme_font_size_override("font_size", 16)
-	info_row.add_child(insurance_label)
 
 	# ---- 操作区 ----
 	var action_row := HBoxContainer.new()
@@ -726,6 +727,24 @@ func _build_ui() -> void:
 	bet_hint_label.add_theme_font_size_override("font_size", 16)
 	bet_hint_label.add_theme_color_override("font_color", Color(0.88, 0.82, 0.70))
 	action_row.add_child(bet_hint_label)
+
+	# 筹码 / 保险 跟着押注走：它们三个是同一个决定（押几、手里几张码），
+	# 放到本金条那头会隔着大半个屏幕。上面那行只剩「本金」一根条，也不再挤。
+	var info_gap := Control.new()
+	info_gap.custom_minimum_size = Vector2(18, 0)
+	action_row.add_child(info_gap)
+
+	chips_label = Label.new()
+	chips_label.add_theme_color_override("font_color", Color("#8FE0B0"))
+	chips_label.add_theme_font_size_override("font_size", 18)
+	chips_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	action_row.add_child(chips_label)
+
+	insurance_label = Label.new()
+	insurance_label.add_theme_color_override("font_color", Color("#88B4E8"))
+	insurance_label.add_theme_font_size_override("font_size", 16)
+	insurance_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	action_row.add_child(insurance_label)
 
 	var action_spacer := Control.new()
 	action_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -979,7 +998,7 @@ func _set_overlay_solid(solid: bool) -> void:
 
 
 func _start_battle() -> void:
-	# 开打之前一定没有遮罩 —— 撤离点/海克斯/破产那一层必须收掉。
+	# 开打之前一定没有遮罩 —— 撤离点/天赋/破产那一层必须收掉。
 	# 之前漏了这一步：同一阶段里按「继续 → 下一场」时，战斗其实已经开始了，
 	# 但撤离点还盖在上面，看起来就像按钮点了没反应。
 	overlay.visible = false
@@ -1444,8 +1463,8 @@ func _refresh_bar() -> void:
 	var names: Array[String] = []
 	for id in run_augments:
 		names.append(str(GameData.AUGMENTS[id]["name"]))
-	augment_label.text = "海克斯 %d" % names.size()
-	augment_label.tooltip_text = "、".join(names) if names.size() > 0 else "本局还没有海克斯"
+	augment_label.text = "天赋 %d" % names.size()
+	augment_label.tooltip_text = "、".join(names) if names.size() > 0 else "本局还没有天赋"
 
 	loot_label.text = "本局已获 +%d　｜　银行 %d" % [run_loot, Profile.bank]
 	if run_loot != _loot_shown:
@@ -1544,6 +1563,38 @@ func _on_portrait_hover(on: bool) -> void:
 	cards.show_tooltip(EnemyPortrait.describe(current_opponent))
 
 
+# 掉血演出：把「刚失去的那一截」铺成白色，再跟着条一起缩短到 0。
+# from / to 都是 0..1 的比例。白色段固定在 [to, from]，右边界随条退，
+# 看起来就是「金色的条把白色吃掉」。
+func _hp_ghost(bar: ProgressBar, from_ratio: float, to_ratio: float) -> void:
+	if bar == null or not is_instance_valid(bar):
+		return
+	var ghost := bar.get_meta("ghost", null) as ColorRect
+	if ghost == null or bar.size.x <= 1.0:
+		return
+	var lost := maxf(from_ratio - to_ratio, 0.0)
+	if lost <= 0.001:
+		return
+	var w := bar.size.x
+	ghost.visible = true
+	ghost.position = Vector2(w * to_ratio, 0.0)
+	ghost.size = Vector2(w * lost, bar.size.y)
+	var tw := create_tween()
+	tw.tween_property(ghost, "size:x", 0.0, Settings.t(0.30)) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void: ghost.visible = false)
+
+
+func _ghost_dealer() -> void:
+	var mx := maxf(float(dealer_bar.max_value), 1.0)
+	_hp_ghost(dealer_bar, float(_shown_dealer_bank) / mx, float(combat.dealer.bankroll) / mx)
+
+
+func _ghost_player() -> void:
+	var mx := maxf(float(bankroll_bar.max_value), 1.0)
+	_hp_ghost(bankroll_bar, float(_shown_player_bank) / mx, float(combat.player.bankroll) / mx)
+
+
 func _refresh_dealer_hp() -> void:
 	var hp: int = combat.dealer.bankroll
 	var maxhp: int = combat.dealer.max_bankroll
@@ -1558,6 +1609,7 @@ func _refresh_dealer_hp() -> void:
 	if hp < _shown_dealer_bank:
 		var lost: int = _shown_dealer_bank - hp
 		dealer_bar.value = _shown_dealer_bank
+		_ghost_dealer()
 		juice.pop_text("-%d" % lost, _bar_center(dealer_bar), juice.C_DMG, 30)
 		juice.catch_up_bar(dealer_bar, float(hp))
 		_shake(6.0)
@@ -1578,6 +1630,7 @@ func _refresh_player_hp() -> void:
 	if hp < _shown_player_bank:
 		var lost: int = _shown_player_bank - hp
 		bankroll_bar.value = _shown_player_bank
+		_ghost_player()
 		juice.pop_text("-%d" % lost, _bar_center(bankroll_bar), juice.C_DMG, 30)
 		juice.catch_up_bar(bankroll_bar, float(hp))
 	_shown_player_bank = hp
@@ -2121,32 +2174,62 @@ func _preview_hit(mouse: Vector2) -> int:
 	# 已经抬起的那张优先：它放大后盖住了右边的邻居，如果不优先，
 	# 判定会跳到邻居身上，两张牌来回抢（表现为一上一下地抖）。
 	if _hand_hover >= 0 and _hand_hover < hand_slots.size():
-		if _slot_hit_rect(_hand_hover).has_point(mouse):
+		if _hand_hit_at(_hand_hover, mouse):
 			return _hand_hover
 	# 倒序 = 从画在最上面的那张开始找，和视觉层叠顺序一致
 	for i in range(hand_slots.size() - 1, -1, -1):
 		if i == _hand_hover:
 			continue
-		if _slot_hit_rect(i).has_point(mouse):
+		if _hand_hit_at(i, mouse):
 			return i
 	return -1
 
 
-# 一张牌的命中范围：静止落位框 ∪ 卡片当前实际占的矩形
-# （卡片被抽出来 / 放大 / 倾斜之后，会跑出落位框，只用框判定的话鼠标跟不上去）
-func _slot_hit_rect(i: int) -> Rect2:
+# 一张牌的命中范围 = 静止落位框（左右各放 8px）∪ 卡片抬起后的真实形状。
+#
+# 以前这里并的是「旋转后的轴对齐包围盒」。问题在于：手牌是扇形排布的，
+# 边上那几张带着 9° 倾斜、抬起后还放大到 1.25 倍，它们的 AABB 比真实形状
+# 大出 10~15%，相邻两张的 AABB 在底部交界处互相覆盖。鼠标停在那条缝里，
+# 两张牌就来回抢 hover —— 玩家报的「从牌上移到这个位置卡牌会抖动」就是它。
+# 改成四角多边形判定之后，AABB 的虚胖部分不再参与，交界处不抢了。
+func _hand_hit_at(i: int, mouse: Vector2) -> bool:
 	if hand_row == null or i < 0 or i >= hand_slots.size():
-		return Rect2()
+		return false
 	var c := hand_slots[i]["slot"] as Control
 	if c == null:
-		return Rect2()
-	var r := c.get_global_rect()
+		return false
+	# 左右各放 8px：盖住卡与卡之间的缝，横着划过去时预览不会一闪一灭
+	if c.get_global_rect().grow_individual(8.0, 0.0, 8.0, 0.0).has_point(mouse):
+		return true
 	if c.get_child_count() > 0:
 		var card := c.get_child(0) as Control
 		if card != null:
-			r = r.merge(_rotated_aabb(card))
-	# 左右各放 8px，盖住卡片之间的缝，免得横着划过去时预览一闪一灭
-	return r.grow_individual(8.0, 0.0, 8.0, 0.0)
+			return _rotated_poly_hit(card, mouse)
+	return false
+
+
+# 点在「旋转 + 缩放过的矩形」里面吗：把四角变换到屏幕空间，逐个叉积看是否同号
+func _rotated_poly_hit(c: Control, mouse: Vector2) -> bool:
+	var xf := c.get_global_transform()
+	var r := Rect2(Vector2.ZERO, c.size)
+	var pts: Array[Vector2] = [
+		xf * r.position,
+		xf * Vector2(r.end.x, r.position.y),
+		xf * r.end,
+		xf * Vector2(r.position.x, r.end.y),
+	]
+	var side := 0.0
+	for i in 4:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % 4]
+		var cross := (b - a).cross(mouse - a)
+		if absf(cross) < 0.001:
+			continue
+		if side == 0.0:
+			side = signf(cross)
+		elif signf(cross) != side:
+			return false
+	return true
 
 
 # 旋转过的 Control 的轴对齐包围盒（get_global_rect() 不含旋转）
@@ -2452,7 +2535,7 @@ func _on_augment_clicked(id: String) -> void:
 
 func _continue_run() -> void:
 	_continues += 1
-	# 海克斯只在「新阶段开始」时给，整局数量由难度档位定
+	# 天赋只在「新阶段开始」时给，整局数量由难度档位定
 	var starts_new_stage := fight_index >= stage_fights.size()
 	if starts_new_stage and used_augments.size() < GameData.mode_augments(Profile.mode):
 		overlays.show_augment_select()

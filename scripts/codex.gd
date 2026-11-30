@@ -89,7 +89,7 @@ func _build() -> void:
 	root.add_child(tabs)
 
 	var group := ButtonGroup.new()
-	var defs := [["cards", "卡牌"], ["augments", "海克斯"], ["affixes", "词条"], ["enemies", "敌人"], ["glossary", "名词"]]
+	var defs := [["cards", "卡牌"], ["augments", "天赋"], ["affixes", "词条"], ["enemies", "敌人"], ["glossary", "名词"]]
 	for i in defs.size():
 		var b := Button.new()
 		b.text = defs[i][1]

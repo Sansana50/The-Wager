@@ -1,7 +1,7 @@
 extends RefCounted
 
 # ============================================================
-#  卡牌 / 海克斯 / 小牌 的控件工厂 + 自定义 tooltip
+#  卡牌 / 天赋 / 小牌 的控件工厂 + 自定义 tooltip
 #
 #  从 main.gd 抽出来的纯展示层：不知道 run 状态，只画东西。
 #  main 传进来一个 host（用来挂 tooltip），再把点击回调交进来。
@@ -434,7 +434,7 @@ func make_mini(card, on_click := Callable()) -> Control:
 
 
 # ------------------------------------------------------------
-#  海克斯卡
+#  天赋卡
 # ------------------------------------------------------------
 func make_augment(aug_id: String, on_click: Callable) -> Control:
 	var aug: Dictionary = GameData.AUGMENTS[aug_id]
@@ -505,7 +505,7 @@ func make_augment(aug_id: String, on_click: Callable) -> Control:
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(desc_label)
 
-	# 牌组类海克斯：把会给的卡和它们的描述直接写在卡面上，
+	# 牌组类天赋：把会给的卡和它们的描述直接写在卡面上，
 	# 不然玩家不知道「血契」是什么牌（用户要求）
 	var grants: Array = GameData.augment_grants(aug_id)
 	if grants.size() > 0:

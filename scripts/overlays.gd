@@ -2,7 +2,7 @@ extends RefCounted
 
 # ============================================================
 #  所有遮罩层界面：
-#    起始牌组选择 / 海克斯三选一 / 撤离点 / 破产 / 离场结算
+#    起始牌组选择 / 天赋三选一 / 撤离点 / 破产 / 离场结算
 #
 #  只负责画和把按钮接回去。真正的流程判断留在 main.gd。
 #  m = main 那个 Control（未标注类型，方便读它的 run 状态）。
@@ -192,7 +192,7 @@ func _make_mode_widget(id: String) -> Control:
 		"6 场：%d 小 / %d 中 / %d 大" % [
 			tiers.count(1), tiers.count(2), tiers.count(3)],
 		"金币：×%.1f" % float(prof["gold_mult"]),
-		"海克斯：%d 个" % int(prof["augments"]),
+		"天赋：%d 个" % int(prof["augments"]),
 	]
 	var facts_label := Label.new()
 	facts_label.text = "\n".join(facts)
@@ -327,7 +327,7 @@ func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
 
 
 # ------------------------------------------------------------
-#  海克斯三选一
+#  天赋三选一
 # ------------------------------------------------------------
 func show_augment_select() -> void:
 	var pool: Array = []
@@ -335,7 +335,7 @@ func show_augment_select() -> void:
 		if not m.used_augments.has(id):
 			pool.append(id)
 
-	# 海克斯全部拿光了：直接继续，别把玩家卡在一个空列表前
+	# 天赋全部拿光了：直接继续，别把玩家卡在一个空列表前
 	if pool.is_empty():
 		m.overlay.visible = false
 		clear()
@@ -344,7 +344,7 @@ func show_augment_select() -> void:
 
 	_begin()
 	var max_aug := GameData.mode_augments(Profile.mode)
-	_title("选择你的海克斯（%d / %d）" % [
+	_title("选择你的天赋（%d / %d）" % [
 		m.used_augments.size() + 1, max_aug,
 	], 28)
 	_sub("改的是规则，不是数值。整局只有这 %d 次机会。" % max_aug,
@@ -447,10 +447,10 @@ func extract_note() -> String:
 	if not starts_new_stage:
 		return "继续：同一阶段的下半场，庄家不会变强。"
 	if m.used_augments.size() < max_aug:
-		return "继续：进入阶段 %d，先选一个海克斯（第 %d / %d 个）。" % [
+		return "继续：进入阶段 %d，先选一个天赋（第 %d / %d 个）。" % [
 			m.stage_index + 2, m.used_augments.size() + 1, max_aug,
 		]
-	return "继续：进入阶段 %d —— 海克斯已经拿满 %d 个，往后只会越来越难。" % [
+	return "继续：进入阶段 %d —— 天赋已经拿满 %d 个，往后只会越来越难。" % [
 		m.stage_index + 2, max_aug,
 	]
 
@@ -479,6 +479,10 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 # ------------------------------------------------------------
 #  本局牌组 / 还没带出的战利品（战斗里右边那个小按钮）
 # ------------------------------------------------------------
+# 战况里小卡的缩放：0.40 × (200×279) = 80×112，一排 9 张还留得住间距
+const THUMB_SC := 0.40
+
+
 func show_run_deck(deck: Array, loot: Array, gold: int, hp: int) -> void:
 	_begin()
 	_title("本 局 战 况", 28, UiTheme.C_GOLD)
@@ -511,7 +515,9 @@ func show_run_deck(deck: Array, loot: Array, gold: int, hp: int) -> void:
 	if loot.size() > 0:
 		var lrow := _row(10)
 		for c in loot:
-			lrow.add_child(m.cards.make_mini(c, m._show_run_card.bind(c)))
+			lrow.add_child(m.cards.make_card(
+				c, m._show_run_card.bind(c), Callable(), THUMB_SC,
+				GameData.desc_at_bet(c, m.selected_bet)))
 	else:
 		_sub("这一局还没拿到战利品。", 14, UiTheme.C_TEXT_DIM)
 
@@ -536,7 +542,9 @@ func _deck_section(title: String, cards: Array) -> void:
 		return
 	var row := _row(6)
 	for i in mini(cards.size(), 9):
-		row.add_child(m.cards.make_mini(cards[i], m._show_run_card.bind(cards[i])))
+		row.add_child(m.cards.make_card(
+			cards[i], m._show_run_card.bind(cards[i]), Callable(), THUMB_SC,
+			GameData.desc_at_bet(cards[i], m.selected_bet)))
 	if cards.size() > 9:
 		_sub("…还有 %d 张" % (cards.size() - 9), 13, UiTheme.C_TEXT_DIM)
 

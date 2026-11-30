@@ -33,7 +33,7 @@ const LOG_MODES := ["all", "brief"]
 const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
 
 # 精简日志保留哪些行（按关键字）
-const LOG_KEYWORDS := ["爆", "撤离", "破产", "海克斯", "腐蚀", "降级", "Boss"]
+const LOG_KEYWORDS := ["爆", "撤离", "破产", "天赋", "腐蚀", "降级", "Boss"]
 
 static var speed := "normal"
 static var dice := "always"

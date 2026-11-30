@@ -33,7 +33,7 @@
 													   │
 			 ┌─────────────────────────────────────────┘
 			 ├─ 收手离场：本局金币全部进银行，回主页
-			 └─ 继续：进入下一阶段（庄家加厚、钱更多），阶段开头给一个海克斯
+			 └─ 继续：进入下一阶段（庄家加厚、钱更多），阶段开头给一个天赋
 ```
 
 ### 三张桌子（难度档位）
@@ -47,7 +47,7 @@
 | 敌人本金 | ×0.6 | ×1.0 | ×1.15 |
 | 金币掉落 | ×0.2 | ×1.0 | **×4.0** |
 | 战利品 | **永远裸 Lv1** | Lv2 35% · 词条 30% | Lv2 60% · 词条 60% |
-| 海克斯 | 2 个 | 3 个 | 4 个 |
+| 天赋 | 2 个 | 3 个 | 4 个 |
 | 起手牌组 撤离点① / ② | 约 85% / 50% | 约 70% / 26% | 约 40% / 10% |
 
 - **入场费是成本，不是血量**：三档本金都是 100。否则「困难入场费更贵」就等于「困难开局血更厚」。
@@ -59,7 +59,7 @@
   它掉的是裸 Lv1（连大 Boss 的词条保底也不给），等效于「白送一张 40 金的卡」。
 - **阶段无上限**。每深入一阶，庄家本金 ×(1 + 0.28 × 阶段数)，每 3 阶段再 +1 筹码。
   阶段 30 的敌人总本金约是阶段 1 的 8.9 倍。
-- **海克斯只在"新阶段开始"时给**，数量按档位（2 / 3 / 4）。拿满之后成长就到头了 —— 庄家没有。
+- **天赋只在"新阶段开始"时给**，数量按档位（2 / 3 / 4）。拿满之后成长就到头了 —— 庄家没有。
 - **破产**：本金、本局金币、本局战利品全部消失；**新手场例外**，牌组还在。
   普通 / 困难场丢掉的牌组**进当铺**（不是删除），下一局之后可以按身价 60% 赎回。
 - **本金跨场次保留**：一场打完剩多少血，下一场就带多少血进场；**只有推进到新阶段才回满**。赢钱不会让你更抗打。
@@ -146,12 +146,12 @@
   - 档位决定出场位置：tier1 → 第 1–2 场、tier2 → 第 3–5 场、tier3 → 第 6 场
   - **每个档位池子必须 ≥ 3**，否则一个阶段内会重复出场
   - 机制型：盗筹码 / 保险减半 / 多打一张 / 会爆 / 镜像（抄玩家牌组）/ 腐蚀（每回合降等级）
-- **25 个海克斯**，每个阶段开头三选一，一局 2 / 3 / 4 个（按档位）
+- **25 个天赋**，每个阶段开头三选一，一局 2 / 3 / 4 个（按档位）
   - 四种类型：规则（改牌桌）/ 牌组（换牌）/ 数值（改数）/ **收益（只管撤离和破产，不碰战斗）**
   - 收益类是新的一层：**返水**（撤离金币 +50%）、**加码**（每继续一次金币 ×1.25 复利）、
     **保单**（撤离失败不丢牌组）、**锻炉**（撤离时随机一张卡永久 +1 级）
   - **深口袋**：每进入一个新阶段，本场伤害 +10%（最多 +40%）—— 给「继续」一个理由
-  - 海克斯池按档位过滤：「保单」在新手场是空槽（那里本来就不丢牌组），不进池
+  - 天赋池按档位过滤：「保单」在新手场是空槽（那里本来就不丢牌组），不进池
   - 加强过的三个：**金库**（多给「前 2 次押注成功率 +10%」，否则在筹码流牌组上是负收益）、
     **抽水机**（多给「第一张牌不花筹码」，因为瓶颈是筹码不是手牌）、
     **转行类**（产物沿用牌组平均等级 —— 以前会把 Lv3 牌组静默打回 Lv1）
@@ -161,7 +161,7 @@
   - 卡的 `uid` 一起存，所以「哪张卡在卡组里」不会丢
   - **局内右上角也有齿轮**：从局内进设置 = 放弃本局（会先弹确认），按撤离失败结算
 - **卡组编辑 + 卡店**：都能用了
-- **图鉴**：查卡牌、海克斯、**词条**、敌人、**名词解释**（5 个页签）
+- **图鉴**：查卡牌、天赋、**词条**、敌人、**名词解释**（5 个页签）
   - 卡牌页：每张卡只出现一次，显示 **Lv1 卡面**；点开看放大卡面
   - 放大视图右上角切 I / II / III，下方小字灰显另外两级（保留升级对比）
   - 描述里的**数值和术语高亮**，且**每级颜色不同**：Lv1 绿 / Lv2 蓝 / Lv3 紫（`LV_HIGHLIGHT`）
@@ -175,7 +175,7 @@
   - 时间线 `0.10 淡入 + 1.20 计数 + 0.35 停留 + 0.15 淡出 = 1.8 秒`（吃「演出速度」系数：快 0.84 秒）
   - 滚动满 0.3 秒后，点击 / 空格 / 回车 = 直接落定（`_input` 里吃掉这一下，不会顺手打出牌）
   - 托盘 `z_index = Z_TOOLTIP`：手牌 slot 的 z 是 `0..n`，不给它压不住
-  - 术语统一成**成功率**：卡面 / 词条 / 海克斯 / 名词解释里不再出现「爆率」
+  - 术语统一成**成功率**：卡面 / 词条 / 天赋 / 名词解释里不再出现「爆率」
 - **设置**（主页右上角的小齿轮；**局内右上角也有**）：全部落盘 `user://settings.cfg`
   - 其余落盘文件：`user://profile.json`（银行 / 收藏 / 卡组 / 当铺）、`user://foil_styles.cfg`（镭射工坊）、`user://card_overrides.cfg`（卡牌编辑器）
   - 局内打开是**覆盖层**（`settings_panel.gd`），不切场景 —— 切了这场就没了
@@ -185,7 +185,7 @@
   - 音效开关 + 音量（0–100%，默认开 / 70%），音效全是代码合成的
   - 卡面镭射开关（默认开；单卡样式去镭射工坊调）
   - 悬停预览开关、成功率图标（✓/!/✗，色弱友好）
-  - 战斗日志（全部 / 只显示关键：爆牌、撤离、破产、海克斯、腐蚀…）
+  - 战斗日志（全部 / 只显示关键：爆牌、撤离、破产、天赋、腐蚀…）
   - 界面缩放（小 / 正常 / 大，系数 0.85 / 1.0 / 1.2）；窗口尺寸变化会自动重新套用
   - 全屏、默认难度档位（每次选桌也会自动记住）
   - 「设计基准」**不在面板上**：大屏自动换（见下），摆成三选一只是让玩家去猜「选错会不会糊」
@@ -243,12 +243,12 @@ godot-m0/
 │            battle3d.tscn / table3d.tscn
 ├── *.bat                  # 镭射工坊.bat / 卡牌编辑器.bat / 看原型卡.bat / 看镭射.bat
 ├── scripts/
-│   ├── game_data.gd        # ★ 卡牌、海克斯、起始牌组、敌人、难度档位、阶段与奖励、隐藏卡
+│   ├── game_data.gd        # ★ 卡牌、天赋、起始牌组、敌人、难度档位、阶段与奖励、隐藏卡
 │   ├── gambler.gd          # ★ 一个赌徒 + 押注涨幅/成功率表
 │   ├── combat.gd           # ★ 牌桌流程 + 兑现系数
 │   ├── ui_theme.gd         # ★ 配色 / 主题 / 背景（所有场景共用）
-│   ├── card_view.gd        # ★ 卡牌 / 小牌 / 海克斯 控件 + 自定义 tooltip
-│   ├── overlays.gd         # ★ 遮罩层：选档 / 牌组选择 / 海克斯 / 撤离点 / 破产 / 结算
+│   ├── card_view.gd        # ★ 卡牌 / 小牌 / 天赋 控件 + 自定义 tooltip
+│   ├── overlays.gd         # ★ 遮罩层：选档 / 牌组选择 / 天赋 / 撤离点 / 破产 / 结算
 │   ├── juice.gd            # ★ 手感层：飞卡 / 飘字 / 血条追赶 / 收手结算演出
 │   ├── sfx.gd              # ★ 音效：代码合成 5 个 WAV（骰子/出牌/收手/爆牌/抽牌），零素材
 │   ├── profile.gd          # ★ 局外数据（银行 / 收藏 / 卡组 / 当铺），无痕存档
@@ -278,7 +278,7 @@ godot-m0/
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
 ├── tests/                  # 30 个测试（见「三十个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
-│   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 海克斯 / 敌人 / 平衡数据）
+│   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
 │   ├── content.json / cards_dump.json  # 游戏内容导出（两份说明书的数据源）
 │   ├── img/                # 卡面阵列图（由 card_sheet.gd 渲染）
@@ -320,7 +320,7 @@ python tools/build_cards_doc.py                                        # → doc
 
 ## 要改的地方
 
-**卡牌 / 海克斯 / 起始牌组 / 敌人** → `scripts/game_data.gd`
+**卡牌 / 天赋 / 起始牌组 / 敌人** → `scripts/game_data.gd`
 
 **卡的分级** → `scripts/game_data.gd` 顶部：
 
@@ -384,13 +384,13 @@ godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场�
 godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
 godot --headless --path . --script res://tests/test_save.gd         # 无痕存档：写盘 → 清内存 → 读回
 godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
-godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 海克斯 全打一遍
+godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 天赋 全打一遍
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
 godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层：改卡名/描述生效、清除恢复、编辑器能实例化
 godot --headless --path . --script res://tests/test_sfx.gd          # 五个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
-godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 海克斯竖卡 + 「会给这些牌」
+godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 天赋竖卡 + 「会给这些牌」
 godot --headless --path . --script res://tests/test_battle3d.gd  # 3D 牌桌：材质守卫 / 接口冒烟 / headless 强制 2D
 godot --headless --path . --script res://tests/test_theme_var.gd    # UI 质感：字体层级 / 面板投影高光 / 金色渐变填充
 godot --headless --path . --script res://tests/test_bugfix.gd      # 血条补间 / 护城河保留 / 伤害播报 / 幽灵卡文案
@@ -416,7 +416,7 @@ godot --path . res://settings.tscn -- shot        # 设置页
 godot --path . res://fuse.tscn     -- shotfuse    # 合成列表
 godot --path . res://fuse.tscn     -- shotconfirm # 词条会被吃掉时的确认
 godot --path . res://main.tscn     -- shot          # 难度档位（开局第一屏）
-godot --path . res://main.tscn     -- shotaug       # 海克斯三选一
+godot --path . res://main.tscn     -- shotaug       # 天赋三选一
 godot --path . res://main.tscn     -- shotbattle    # 战斗界面
 godot --path . res://main.tscn     -- shotextract   # 撤离点
 godot --path . res://main.tscn     -- shotcontinue  # 撤离点按「继续」之后（应该是战斗）
@@ -434,7 +434,7 @@ godot --path . res://main.tscn     -- shotcash      # 收手结算（倍率→�
 godot --path . res://main.tscn     -- shotdmg       # 伤害飘字 + 血条追赶
 godot --path . res://main.tscn     -- shotdesc      # 战斗手牌（押 1）动态卡面数字
 godot --path . res://main.tscn     -- shotdesc3     # 战斗手牌（押 3）动态卡面数字 + 等级三色
-godot --path . res://main.tscn     -- shotaug2      # 海克斯三选一（只剩两张转行，看「会给这些牌」）
+godot --path . res://main.tscn     -- shotaug2      # 天赋三选一（只剩两张转行，看「会给这些牌」）
 godot --path . res://main.tscn     -- shotwindup    # 庄家回合前摇（「庄家要出 N」）
 godot --path . res://main.tscn     -- shotrundeck   # 局内「牌组」按钮打开的覆盖层
 godot --path . res://main.tscn     -- shotportraittip # 悬停敌人头像的描述 tooltip
@@ -507,11 +507,11 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - 想重新生成：`python tools/gen_enemy_art.py`；总览图 `_enemies_placeholders.png`、图鉴截图 `_enemies.png`。
 - 注意：立绘必须走 `ResourceLoader.load()`（导入产物），`Image.load_from_file("res://...")` 在导出后的 exe/apk 里拿不到图。
 
-## 卡面等级三色 + 海克斯竖卡
+## 卡面等级三色 + 天赋竖卡
 
 - 卡面底色按等级：Lv1 绿 / Lv2 蓝 / Lv3 紫（`game_data.gd` 的 `LV_FACE` + `lv_face_color()`），等级色全部由卡面承担；罗马数字和「小注 / 中注 / 重注」都改成和卡名一样的正文色。图鉴的高亮色板（`LV_HIGHLIGHT`）同步换成 绿 / 蓝 / 紫，保持「颜色 = 等级」全局一致。彩蛋「底牌」仍是金卡金框，不受影响。
-- 海克斯三选一的卡改成和卡牌一样的比例（734:1024）竖卡（`card_view.gd make_augment`）。
-- 牌组类海克斯（血洗 / 重甲 / 赌徒 / 转行·穷途 / 转行·节奏）卡面上直接列出「会给这些牌：」——每张卡名 + 数量 + Lv1 描述，玩家不用背卡名。映射在 `game_data.gd` 的 `AUGMENT_GRANTS`。
+- 天赋三选一的卡改成和卡牌一样的比例（734:1024）竖卡（`card_view.gd make_augment`）。
+- 牌组类天赋（血洗 / 重甲 / 赌徒 / 转行·穷途 / 转行·节奏）卡面上直接列出「会给这些牌：」——每张卡名 + 数量 + Lv1 描述，玩家不用背卡名。映射在 `game_data.gd` 的 `AUGMENT_GRANTS`。
 
 ## 战斗卡面动态数字（战斗中把公式换成真数字）
 
@@ -545,11 +545,11 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 
 ## 顺手一轮：可读性（2026-11-30）
 
-玩家反馈“不知道自己还有多少血、卡太大、海克斯看不懂”，集中改了一批。
+玩家反馈“不知道自己还有多少血、卡太大、天赋看不懂”，集中改了一批。
 
 - **血条写数字**：`main.gd` 的 `_style_bar()` 改成返回一个叠在条上的 Label；条自身改成轮廓圆角 = 高/2 的胶囊，字带 4px 黑描边（在金条与暗底上都能认）。截图：庄家「50 / 50」、玩家「100 / 100」。
 - **手牌上限 6 张**：`gambler.gd` 的 `MAX_HAND := 6` + `draw()` 开头拦截。每回合仍抽 3 张（`combat.BASE_HAND_SIZE` 未动），抽牌卡可以堆到 6。顺手把手牌缩到 `HAND_CARD_SC = 0.85`（170×237），腾出中间的桌面空间。
-- **海克斯竖卡 + 字徽记**：`card_view.make_augment` 宽 250→300（比例同卡面）；新增 `GameData.AUGMENT_MARK`（全 25 个海克斯各一个汉字 + 族名，如 护/defend、码/resource、转/deck）与 `AUGMENT_TONES`（六族六色）。图标就是汉字：看一眼就知道这张卡干吗。要真图标得另做美术。
+- **天赋竖卡 + 字徽记**：`card_view.make_augment` 宽 250→300（比例同卡面）；新增 `GameData.AUGMENT_MARK`（全 25 个天赋各一个汉字 + 族名，如 护/defend、码/resource、转/deck）与 `AUGMENT_TONES`（六族六色）。图标就是汉字：看一眼就知道这张卡干吗。要真图标得另做美术。
 - **「本局战况」重做**：右下小按钮不再只列一串字，改成三堆真卡面（手牌 / 抽牌堆 / 弃牌堆，数量相加 = 牌组总数），每张小卡都点得开、弹出 1.0 倍大卡面 + 当前挡位的动态文案。位置在 `overlays.gd` 的 `show_run_deck()` / `show_run_card()`。
 - **字号归并**：全局散着 13 / 14 / 15 / 16 / 17 五档字号，差 1px 看不出层级只觉得乱。压成「注释 14 / 正文 16」两档（13→14、15→16、17→16，共 36 处）。18/19/20 是标题级，目视本就接近，不动。`card_view.gd` 刻意不改：卡面是定高排版，字一大就溢出。
 - **点击保护**：`make_card` 的展示用卡传空 Callable，原来一点就报 `call_deferred` on Nil。`_on_widget_gui_input` 开头加了 `if not on_click.is_valid(): return`。

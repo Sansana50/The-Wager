@@ -46,6 +46,10 @@ func _init() -> void:
 
 	print("== 没有存档时不炸 ==")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
+	# .bak 也要删：load_now() 在主档读不到时会拿 .bak 兜底 ——
+	# 玩家上一份存档里 bank 是多少，这条「没存档就保持默认值」的断言就被污染成多少。
+	# 末尾会把 .bak 原样还回去，不会毁玩家存档。
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_BAK))
 	Profile.reset()
 	Profile.load_now()
 	check(Profile.bank == Profile.STARTING_BANK, "读一个不存在的存档：保持默认银行 %d" % Profile.bank)

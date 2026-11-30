@@ -916,7 +916,7 @@ static func roll_shop_stock(count: int = SHOP_SLOTS) -> Array:
 	return out
 
 
-# ---------------- 海克斯 ----------------
+# ---------------- 天赋 ----------------
 const AUGMENTS := {
 	# ---- 规则 ----
 	"iron_grip": {"name": "铁腕", "kind": "rule", "desc": "爆掉只损失 1 点本金。"},
@@ -950,7 +950,7 @@ const AUGMENTS := {
 	"forge": {"name": "锻炉", "kind": "meta", "desc": "撤离成功时，牌组里随机一张卡永久 +1 级。"},
 }
 
-# 海克斯的效果标记：一个字 + 一族颜色。
+# 天赋的效果标记：一个字 + 一族颜色。
 # kind 只有 rule / deck / num / meta 四种，说不出「这张卡是防守还是赌命」。
 # mark 写在卡面顶部当徽记，tone 决定徽记和边框的颜色。
 const AUGMENT_MARK := {
@@ -1002,8 +1002,8 @@ static func augment_tone(aug_id: String) -> Color:
 	return AUGMENT_TONES.get(key, Color("#8F968C"))
 
 
-# 牌组类海克斯会给这些卡：id -> [[card_id, 数量], ...]。
-# 数量为 0 表示「整组替换」，不写 ×N；海克斯卡面上要展示这些卡的描述。
+# 牌组类天赋会给这些卡：id -> [[card_id, 数量], ...]。
+# 数量为 0 表示「整组替换」，不写 ×N；天赋卡面上要展示这些卡的描述。
 const AUGMENT_GRANTS := {
 	"swap_strike": [["double", 0]],
 	"swap_guard": [["bulwark", 0]],
@@ -1017,7 +1017,7 @@ static func augment_grants(id: String) -> Array:
 	return AUGMENT_GRANTS.get(id, [])
 
 
-# 海克斯卡面用：按 id 取卡名 / 某级卡面描述（不建实例、不吃覆盖层之外的逻辑）
+# 天赋卡面用：按 id 取卡名 / 某级卡面描述（不建实例、不吃覆盖层之外的逻辑）
 static func card_name_by_id(id: String) -> String:
 	return str(card_def(make_card(id, 1, "")).get("name", id))
 
@@ -1026,7 +1026,7 @@ static func card_desc_by_id(id: String, lv: int) -> String:
 	return card_desc(make_card(id, clampi(lv, 1, MAX_LV), ""))
 
 
-# 这一档能抽到的海克斯。
+# 这一档能抽到的天赋。
 # 「保单」在新手场是空槽（那里本来就不丢牌组），所以直接不进池。
 static func augment_pool(mode_id: String = MODE_NORMAL) -> Array:
 	var out: Array = []
@@ -1297,7 +1297,7 @@ const OPPONENTS := [
 const PLAYER_START_BANKROLL := 70
 const BATTLE_HEAL := 70
 const MAX_BET := 3
-# 海克斯不再按"赢了几场"发，而是每次从撤离点选择"继续"时发一个
+# 天赋不再按"赢了几场"发，而是每次从撤离点选择"继续"时发一个
 const AUGMENT_AFTER_WINS := []
 
 # ---------------- 搜打撤：一次赌局 ----------------
@@ -1311,7 +1311,7 @@ const LOOT_RATIO_MINIBOSS := 0.60
 const LOOT_RATIO_BIGBOSS := 1.00
 
 # ---------------- 无尽阶段 ----------------
-# 每个阶段开始时选一个海克斯。普通场一局 3 个，各档可以不同。
+# 每个阶段开始时选一个天赋。普通场一局 3 个，各档可以不同。
 const MAX_AUGMENTS_PER_RUN := 3
 # 阶段越深，庄家本金越高：阶段 1 不变，往后每阶段 +28%
 const STAGE_BANKROLL_GROWTH := 0.28
@@ -1469,7 +1469,7 @@ const GLOSSARY := [
 		"desc": "本回合你已经押了几次注。像「利息」这种卡按它给筹码。",
 	},
 	{
-		"term": "海克斯",
+		"term": "天赋",
 		"desc": "局间三选一的强化。改的是规则，不是简单加数值。",
 	},
 	{
@@ -1568,7 +1568,7 @@ static func pick_run_opponents() -> Array:
 	return out
 
 
-# 处理"改牌组"的海克斯。main 和测试都走这里。
+# 处理"改牌组"的天赋。main 和测试都走这里。
 # 输入输出都是「卡实例」数组（字符串会被自动包成实例）。
 static func transform_deck(deck: Array, aug_id: String) -> Array:
 	var out := normalize_deck(deck)
