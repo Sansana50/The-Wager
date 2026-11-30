@@ -11,9 +11,25 @@ const GRID_SC := 0.72
 # 放大视图里卡面的缩放
 const BIG_SC := 1.15
 
+# 搜索框的占位提示，按页签换
+const SEARCH_HINTS := {
+	"cards": "卡名、标签、描述里的字",
+	"augments": "天赋名或效果里的字",
+	"affixes": "词条名、类别或效果里的字",
+	"enemies": "敌人名、规则或描述里的字",
+	"glossary": "名词或解释里的字",
+}
+
 var grid: GridContainer
 var cards = null
 var tab_buttons := {}
+
+# 搜索：五个页签共用一个输入框，切换页签时只换占位提示、不清搜索词 ——
+# 玩家常常是「在卡牌里搜「赌」，再想去天赋里搜同一个字」。
+var search_edit: LineEdit
+var count_label: Label
+var cur_kind := "cards"
+var search_text := ""
 
 var overlay: PanelContainer
 var detail_box: VBoxContainer
@@ -112,6 +128,38 @@ func _build() -> void:
 		if i == 0:
 			b.button_pressed = true
 
+	# 搜索框和页签同一行，右端对齐 —— 单独占一行会白掉一整条的高度，
+	# 而这一屏最缺的就是纵向空间（网格要放 6 列 × 3 行）。
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(fill)
+
+	search_edit = LineEdit.new()
+	search_edit.placeholder_text = "搜卡名、标签、描述里的字"
+	search_edit.custom_minimum_size = Vector2(240, 38)
+	search_edit.clear_button_enabled = true
+	search_edit.add_theme_font_override("font", UiTheme.make_font())
+	search_edit.add_theme_font_size_override("font_size", 15)
+	search_edit.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	search_edit.add_theme_color_override("font_placeholder_color", UiTheme.C_TEXT_DIM)
+	search_edit.add_theme_color_override("caret_color", UiTheme.C_GOLD)
+	for st in ["normal", "focus"]:
+		var edge: Color = UiTheme.C_GOLD if st == "focus" else Color("#22352C")
+		var sb := UiTheme.make_box(Color("#0D1512"), edge, 10, 1)
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
+		search_edit.add_theme_stylebox_override(st, sb)
+	search_edit.text_changed.connect(_on_search_changed)
+	tabs.add_child(search_edit)
+
+	count_label = Label.new()
+	count_label.custom_minimum_size = Vector2(72, 0)
+	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count_label.add_theme_font_override("font", UiTheme.make_font())
+	count_label.add_theme_font_size_override("font_size", 14)
+	count_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	tabs.add_child(count_label)
+
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -139,6 +187,12 @@ func _build() -> void:
 	_render("cards")
 
 	var args := OS.get_cmdline_user_args()
+	# 截图用：-- search=赌 直接把搜索词打进去
+	for a in args:
+		if a.begins_with("search="):
+			search_edit.text = a.substr(7)
+			search_text = a.substr(7).strip_edges()
+			_render(cur_kind, false)
 	var shot_tab := ""
 	if "shotglossary" in args:
 		shot_tab = "glossary"
@@ -316,11 +370,40 @@ func _rich(text: String, size: int, color: Color, min_w: float) -> RichTextLabel
 # ------------------------------------------------------------
 #  列表
 # ------------------------------------------------------------
-func _render(kind: String) -> void:
+func _on_search_changed(t: String) -> void:
+	var v := t.strip_edges()
+	if v == search_text:
+		return
+	search_text = v
+	# 搜索时不要淡入 —— 每敲一个字整页闪一下很难受
+	_render(cur_kind, false)
+
+
+func _match(hay: String) -> bool:
+	if search_text == "":
+		return true
+	return hay.to_lower().contains(search_text.to_lower())
+
+
+# 卡牌的可搜文本：id（英文）、卡名、标签、三级描述全文。
+# 三级都收进来，是因为玩家常常记得「某张卡在某个等级会写「本金」」。
+func _card_hay(id: String) -> String:
+	var d: Dictionary = GameData.CARDS.get(id, {})
+	var out := "%s %s %s" % [id, str(d.get("name", "")),
+		" ".join(PackedStringArray(d.get("tags", [])))]
+	for lv_text in GameData.CARD_DESC.get(id, []):
+		out += " " + str(lv_text)
+	return out
+
+
+func _render(kind: String, animate := true) -> void:
+	cur_kind = kind
+	search_edit.placeholder_text = "搜" + str(SEARCH_HINTS.get(kind, ""))
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
 
+	var total := 0
 	match kind:
 		"cards":
 			# 每张卡只出现一次，显示最低等级的卡面；点开才看三级详情
@@ -330,14 +413,21 @@ func _render(kind: String) -> void:
 				for id in GameData.CARDS:
 					if int(GameData.CARDS[id].get("tier", 0)) == t:
 						ordered.append(id)
+			total = ordered.size()
 			for id in ordered:
+				if not _match(_card_hay(str(id))):
+					continue
 				var card: Dictionary = GameData.make_card(str(id), 1, "")
 				grid.add_child(cards.make_card(
 					card, _open_card.bind(str(id), 1), Callable(), GRID_SC))
 		"augments":
 			grid.columns = 3
+			total = GameData.AUGMENTS.size()
 			for id in GameData.AUGMENTS:
 				var aug: Dictionary = GameData.AUGMENTS[id]
+				if not _match("%s %s %s %s" % [id, aug["name"],
+						UiTheme.KIND_NAMES.get(aug["kind"], ""), aug["desc"]]):
+					continue
 				grid.add_child(_make_entry(
 					str(aug["name"]),
 					str(UiTheme.KIND_NAMES.get(aug["kind"], "")),
@@ -346,6 +436,7 @@ func _render(kind: String) -> void:
 				))
 		"affixes":
 			grid.columns = 3
+			total = GameData.AFFIXES.size()
 			for id in GameData.AFFIXES:
 				var affix: Dictionary = GameData.AFFIXES[id]
 				var want: Array = GameData.AFFIX_TAGS.get(id, [])
@@ -357,6 +448,9 @@ func _render(kind: String) -> void:
 				else:
 					sub += "　·　偏向 " + "·".join(PackedStringArray(want))
 					tint = UiTheme.archetype_color(want)
+				if not _match("%s %s %s %s %s" % [id, affix["name"], kind_name,
+						" ".join(PackedStringArray(want)), affix["desc"]]):
+					continue
 				grid.add_child(_make_entry(
 					str(affix["name"]),
 					sub,
@@ -365,13 +459,19 @@ func _render(kind: String) -> void:
 				))
 		"enemies":
 			grid.columns = 3
+			total = GameData.OPPONENTS.size()
 			for opp in GameData.OPPONENTS:
+				if not _match("%s %s %s" % [opp["name"], opp.get("rule", ""), opp["desc"]]):
+					continue
 				grid.add_child(_make_enemy_entry(opp))
 		"glossary":
 			# 注意：每个分支都必须自己设 columns —— 它会被上一个页签的值带走，
 			# 之前 enemies / glossary 没设，从「卡牌」（6 列）切过来就会撑出屏幕右边。
 			grid.columns = 3
+			total = GameData.GLOSSARY.size()
 			for entry in GameData.GLOSSARY:
+				if not _match("%s %s" % [entry["term"], entry["desc"]]):
+					continue
 				grid.add_child(_make_entry(
 					str(entry["term"]),
 					"",
@@ -379,6 +479,26 @@ func _render(kind: String) -> void:
 					UiTheme.C_GOLD,
 				))
 
+	var shown := grid.get_child_count()
+	if count_label != null:
+		count_label.text = "%d / %d" % [shown, total]
+		count_label.add_theme_color_override("font_color",
+			UiTheme.C_TEXT_DIM if shown == total else UiTheme.C_GOLD)
+
+	if shown == 0:
+		grid.columns = 1
+		var hint := Label.new()
+		hint.text = "没有匹配的条目　·　换个字试试，或者清空搜索框"
+		hint.add_theme_font_override("font", UiTheme.make_font())
+		hint.add_theme_font_size_override("font_size", 16)
+		hint.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+		hint.custom_minimum_size = Vector2(520, 120)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		grid.add_child(hint)
+
+	if not animate:
+		return
 
 	# 切页签时整页错峰淡入。tween 绑在子项自己身上：
 	# 立刻再切页签时旧子项被 queue_free，动画跟着一起消失，不会打到已释放的节点。

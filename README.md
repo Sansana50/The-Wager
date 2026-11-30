@@ -295,7 +295,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 35 个测试（见「三十五个测试」一节的完整命令清单）
+├── tests/                  # 36 个测试（见「三十六个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -380,7 +380,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十五个测试
+## 三十六个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -412,6 +412,7 @@ godot --headless --path . --script res://tests/test_audio.gd        # 音频总�
 godot --headless --path . --script res://tests/test_music.gd        # BGM：mp3 手写加载 / 153.692 秒 / 循环 / Music 总线
 godot --headless --path . --script res://tests/test_tutorial.gd     # 教学局：六幕闸门 / 目标控件 / 台词数字
 godot --headless --path . --script res://tests/test_tutorial_play.gd # 教学局端到端：真打到第 6 幕再收尾
+godot --headless --path . --script res://tests/test_codex_search.gd   # 图鉴搜索：命中数、空态、换页签保留关键字
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 天赋竖卡 + 「会给这些牌」
@@ -576,6 +577,16 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **13 个音效**（`sfx.gd`，全部代码合成、16bit/22050/单声道）：dice / card / cash / bust / draw / chip（筹码）/ hit（受伤）/ win / lose / augment（选天赋）/ click / fuse / deny（打不出去）。新增的都在 `main.gd` 接了线：换押注档位 chip、掉血 hit、筹码见底 deny、破产 lose、撤离成功 win、选天赋 augment、合成成功 fuse。
 - **设置**：新增「音乐」开关 + 「音乐音量」滑块（默认 0.45，BGM 是底噪）；原「音量」改名为「音效音量」。键名 `audio/music` / `audio/music_volume`。
 - 测试：`tests/test_audio.gd`（13 个音效的时长与峰值、配方互不相同、总线幂等、音量 0 → -80dB）、`tests/test_music.gd`（素材在位、惰性加载、153.692 秒、循环开着、走 Music 总线、关音乐时 play 是 no-op）。
+
+## 图鉴搜索（2026-12-01）
+
+五个页签（卡牌 / 天赋 / 词条 / 敌人 / 名词）共用一个搜索框，**切换页签时关键字保留** —— 想「所有提到保险的卡和词条」可以搜一次翻五页。
+
+- 卡牌页搜的是 **id + 卡名 + 标签 + 三级描述全文**。玩家常记得的不是卡名，是「那张在某个等级会写『本金』的卡」，所以三级文案都进了检索范围。
+- 搜索框和「命中 / 总数」计数**并入页签那一行**的右侧。这一屏最缺纵向空间，单独占一行就是白掉 40px 给一个空条。
+- 敲字时走 `_render(cur_kind, false)` 跳过淡入 —— 每敲一个字整页闪一次很难受；点页签才播淡入。
+- 一条都没命中时不显示空网格，改成单列 + 一句「没有匹配的条目　·　换个字试试，或者清空搜索框」。
+- 截图用 `-- shot search=倍率`：`codex.gd` 的 `_build()` 末尾解析 `search=` 直接灌进搜索框。
 
 ## 教学局：一场真的对局，六幕手把手（2026-11-30）
 

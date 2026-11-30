@@ -163,6 +163,49 @@ func _art_texture(tint: Color, w: int, h: int, radius: int) -> ImageTexture:
 	return tex
 
 
+var _measure_cache: Dictionary = {}
+var _measure_font_cache: Font = null
+
+
+# desc 区能塞下的最大字号。短文本直接返回原字号（大多数卡走这条快路）。
+func _fit_font_size(text: String, size: int, width: float, height: float) -> int:
+	if text.length() <= 22 or width <= 4.0:
+		return size
+	var key := "%d|%.0f|%.0f|%s" % [size, width, height, text]
+	if _measure_cache.has(key):
+		return int(_measure_cache[key])
+	var f := _measure_font()
+	var line_h := float(size) * 1.4
+	var room := maxi(1, int(floor(height / line_h)))
+	var s := size
+	while s > 7:
+		var rows := 1
+		var w := 0.0
+		for ch in text:
+			if ch == "\n":
+				rows += 1
+				w = 0.0
+				continue
+			var cw := f.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
+			if w + cw > width and w > 0.0:
+				rows += 1
+				w = cw
+			else:
+				w += cw
+		if rows <= room:
+			_measure_cache[key] = s
+			return s
+		s -= 1
+	_measure_cache[key] = 7
+	return 7
+
+
+func _measure_font() -> Font:
+	if _measure_font_cache == null:
+		_measure_font_cache = UiTheme.make_font()
+	return _measure_font_cache
+
+
 # 压在卡图上的字：加一圈黑影，否则遇到亮色卡图就看不清了
 func _stack_label(text: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -341,11 +384,15 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 
 	# 效果描述（战斗手牌传 desc_override 动态文案，其余用原版）
 	var desc_text := desc_override if desc_override != "" else GameData.card_desc(card)
-	var desc_label := _stack_label(desc_text, f_desc, Color(0.86, 0.85, 0.80))
+	# 覆盖文本可能比原版长得多（「失去 3 本金，压注：再 +2。」），desc 区只有三行高，
+	# 字号不退就会把字顶到卡面外。先按「能塞下的最大字号」退，再开裁剪兜住最后一两笔。
+	var f_desc_fit := _fit_font_size(desc_text, f_desc, float(inner_w), float(DESC_H * sc))
+	var desc_label := _stack_label(desc_text, f_desc_fit, Color(0.86, 0.85, 0.80))
 	# AUTOWRAP_ARBITRARY 而不是 WORD_SMART：中文句子没有空格，
 	# WORD_SMART 会把整句当成一个「词」，最小宽度就成了整句宽 —— 结果是不换行、
 	# 文字直接画到卡面外面（「+2 倍率；本回合成功率降低 15%。」就是这么溢出的）。
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	desc_label.clip_text = true
 	desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	desc_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	desc_label.custom_minimum_size = Vector2(inner_w, int(round(DESC_H * sc)))
