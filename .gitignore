@@ -24,3 +24,7 @@ _*.png.import
 # 3D 资产的渲染预览图（blend/glb 进库，预览图只是给人看的）
 assets/models/*.png
 *.blend1
+
+# Python 标注工具的缓存（tools/label_img.py 被 import 时会生成）
+__pycache__/
+*.pyc

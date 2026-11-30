@@ -43,6 +43,8 @@ func _init() -> void:
 	Settings.hover_preview = false
 	Settings.bust_pause = 1.10
 	Settings.default_mode = GameData.MODE_HARD
+	Settings.fullscreen = false
+	Settings.window_size = "fhd"
 	Settings.save_to_disk()
 	check(FileAccess.file_exists(Settings.PATH), "文件写出来了")
 
@@ -54,6 +56,7 @@ func _init() -> void:
 	Settings.hover_preview = true
 	Settings.bust_pause = 0.75
 	Settings.default_mode = GameData.MODE_NORMAL
+	Settings.window_size = "auto"
 	Settings.load_from_disk()
 	check(Settings.speed == "fast", "速度读回来是 fast（%s）" % Settings.speed)
 	check(Settings.dice == "off", "骰子读回来是 off（%s）" % Settings.dice)
@@ -62,6 +65,7 @@ func _init() -> void:
 	check(not Settings.hover_preview, "悬停预览开关读回来了")
 	check(is_equal_approx(Settings.bust_pause, 1.10), "爆牌暂停读回来是 1.10（%.2f）" % Settings.bust_pause)
 	check(Settings.default_mode == GameData.MODE_HARD, "默认难度读回来是困难场")
+	check(Settings.window_size == "fhd", "窗口大小读回来是 fhd（%s）" % Settings.window_size)
 
 	print("== 非法值兜底 ==")
 	# 兜底值取的是「当前内存里的值」，所以先把内存恢复成默认，再喂一个坏文件
@@ -121,6 +125,26 @@ func _init() -> void:
 	Settings.ui_scale = "nonsense"
 	check(is_equal_approx(Settings.ui_factor(), 1.0), "乱写的档位回落到 1.0")
 	Settings.ui_scale = "normal"
+
+	print("== 窗口尺寸预设 ==")
+	check(Settings.WINDOW_SIZES.keys() == Settings.WINDOW_SIZE_NAMES.keys(),
+		"尺寸表和名字表键一致（%d 项）" % Settings.WINDOW_SIZES.size())
+	check(Settings.WINDOW_SIZES.get("auto", Vector2i.ONE) == Vector2i.ZERO,
+		"auto = 不碰窗口（ZERO 是哨兵值）")
+	check(Settings.WINDOW_SIZES.get("fhd") == Vector2i(1920, 1080), "1080p 预设是 1920×1080")
+	var sizes: Array = []
+	for k in Settings.WINDOW_SIZES.keys():
+		var v: Vector2i = Settings.WINDOW_SIZES[k]
+		if v != Vector2i.ZERO:
+			sizes.append(v)
+	var ascending := true
+	for i in range(1, sizes.size()):
+		if sizes[i].x <= sizes[i - 1].x:
+			ascending = false
+	check(ascending, "预设尺寸递增，没有重复档")
+	check(Settings.WINDOW_SIZES.get("qhd") == Vector2i(2560, 1440), "2560×1440 预设")
+	check(Settings.WINDOW_SIZE_NAMES.get("auto") == "跟随窗口", "auto 显示成「跟随窗口」")
+	Settings.window_size = "auto"
 
 	print("== 设计基准 ==")
 	Settings.ui_base = "auto"

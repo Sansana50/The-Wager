@@ -153,6 +153,12 @@ func _build() -> void:
 			Settings.ui_scale = v
 			Settings.save_to_disk()
 			Settings.apply_display())
+	_segment("窗口大小", "只决定窗口的像素尺寸，界面是矢量的，开大不会糊、只会更清楚（一屏也装得下更多）。全屏时这一项不起作用。",
+		Settings.WINDOW_SIZES.keys(), Settings.WINDOW_SIZE_NAMES, Settings.window_size,
+		func(v: String) -> void:
+			Settings.window_size = v
+			Settings.save_to_disk()
+			Settings.apply_display())
 	_toggle("全屏", "按桌面分辨率铺满；远程桌面/虚拟机里如果切了没画面，关掉即可回到窗口。",
 		Settings.fullscreen,
 		func(v: bool) -> void:

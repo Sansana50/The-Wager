@@ -25,6 +25,24 @@ const DICE_NAMES := {"always": "每次都掷", "risky": "只押 2/3 时", "off":
 const BASE_SIZES := {"auto": Vector2i.ZERO, "hd": Vector2i(1280, 720), "fhd": Vector2i(1920, 1080)}
 const BASE_NAMES := {"auto": "自动", "hd": "1280×720", "fhd": "1920×1080"}
 
+# 窗口尺寸预设：只决定窗口有多大（像素），界面本身是矢量的，开大只会更清晰。
+# "auto" = 不碰窗口，玩家拖多大就是多大。
+# 注意它和 BASE_SIZES 是两件事：那个是「界面按多大画」，这个是「窗口多大」。
+const WINDOW_SIZES := {
+	"auto": Vector2i.ZERO,
+	"hd": Vector2i(1280, 720),
+	"hd900": Vector2i(1600, 900),
+	"fhd": Vector2i(1920, 1080),
+	"qhd": Vector2i(2560, 1440),
+}
+const WINDOW_SIZE_NAMES := {
+	"auto": "跟随窗口",
+	"hd": "1280 × 720",
+	"hd900": "1600 × 900",
+	"fhd": "1920 × 1080",
+	"qhd": "2560 × 1440",
+}
+
 # 界面缩放：引擎已经会按窗口分辨率等比铺满（16:9 基准），这里只叠个人偏好。
 const UI_SCALES := {"small": 0.85, "normal": 1.0, "large": 1.2}
 const UI_NAMES := {"small": "小", "normal": "正常", "large": "大"}
@@ -40,6 +58,7 @@ static var dice := "always"
 static var log_detail := "all"
 static var rate_icons := false
 static var fullscreen := false
+static var window_size := "auto"
 static var hover_preview := true
 static var bust_pause := 0.75
 static var ui_scale := "normal"
@@ -80,16 +99,21 @@ static func ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	# 截图 / 自动化跑（-- shotxxx）不读写玩家的真实设置，和 Profile 的截图守卫一致
+	# 截图 / 自动化跑（-- shotxxx）不**写**玩家的真实设置，和 Profile 的截图守卫一致。
+	# 但必须**读**：否则截出来的图全是默认值，「玩家现在看到什么」根本没被验证到
+	# （曾经因为这里直接 return，-- shotinfo 一直打印 window_size=auto / ui_scale=normal，
+	# 我把「改盘上的配置截图不变」误判成了「设置没生效」）。
 	for a in OS.get_cmdline_user_args():
 		if str(a).begins_with("shot"):
 			_disk_locked = true
+			load_from_disk(true)
 			return
 	load_from_disk()
 
 
-static func load_from_disk() -> void:
-	if _disk_locked:
+# force = true 时无视 _disk_locked（截图模式要用它读真实配置，但依然不许写回去）
+static func load_from_disk(force := false) -> void:
+	if _disk_locked and not force:
 		return
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
@@ -101,6 +125,8 @@ static func load_from_disk() -> void:
 	hover_preview = bool(cfg.get_value("feel", "hover_preview", hover_preview))
 	bust_pause = clampf(float(cfg.get_value("feel", "bust_pause", bust_pause)), 0.2, 1.5)
 	fullscreen = bool(cfg.get_value("video", "fullscreen", fullscreen))
+	window_size = _pick(str(cfg.get_value("video", "window_size", window_size)),
+		WINDOW_SIZES.keys(), window_size)
 	ui_scale = _pick(str(cfg.get_value("video", "ui_scale", ui_scale)), UI_SCALES.keys(), ui_scale)
 	ui_base = _pick(str(cfg.get_value("video", "ui_base", ui_base)), BASE_SIZES.keys(), ui_base)
 	foil = _pick(str(cfg.get_value("video", "foil", foil)), FOIL_MODES.keys(), foil)
@@ -124,6 +150,7 @@ static func save_to_disk() -> void:
 	cfg.set_value("feel", "hover_preview", hover_preview)
 	cfg.set_value("feel", "bust_pause", bust_pause)
 	cfg.set_value("video", "fullscreen", fullscreen)
+	cfg.set_value("video", "window_size", window_size)
 	cfg.set_value("video", "ui_scale", ui_scale)
 	cfg.set_value("video", "ui_base", ui_base)
 	cfg.set_value("video", "foil", foil)
@@ -149,6 +176,7 @@ static func reset_to_defaults() -> void:
 	hover_preview = true
 	bust_pause = 0.75
 	fullscreen = false
+	window_size = "auto"
 	ui_scale = "normal"
 	ui_base = "auto"
 	# 键要落在 FOIL_MODES 里（只有 "off"/"on"）；曾经写成 "mid"，
@@ -226,19 +254,42 @@ static func apply_display() -> void:
 	# 只在真的要变的时候调；模式没变还调一次，引擎仍会重排窗口
 	if DisplayServer.get_screen_count() > 0 and DisplayServer.window_get_mode() != want:
 		DisplayServer.window_set_mode(want)
-	apply_scale()
+	# 窗口尺寸预设：全屏下没有意义（铺满桌面），只在窗口模式里设
+	var fixed := Vector2i.ZERO
+	if not fullscreen and window_size != "auto":
+		fixed = WINDOW_SIZES.get(window_size, Vector2i.ZERO)
+		if fixed != Vector2i.ZERO and DisplayServer.window_get_size() != fixed:
+			fixed = _place_window(fixed)
+	# 传进去，否则这里读到的还是设尺寸之前的旧值，基准会算错一档
+	apply_scale(fixed)
 	_applying = false
 
 
+# 把窗口摆到屏幕中心，返回实际用上的尺寸。
+# 必须先夹住再居中：1080p 屏上选 1080 高，扣掉任务栏和标题栏就不够了，
+# 直接用原尺寸居中的话 y 会算成负数，标题栏被推出屏幕外面（实测 win_pos=(0,-29)）。
+static func _place_window(size: Vector2i) -> Vector2i:
+	if DisplayServer.get_screen_count() <= 0:
+		return size
+	var usable := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var sz := Vector2i(mini(size.x, usable.size.x), mini(size.y, usable.size.y))
+	DisplayServer.window_set_size(sz)
+	DisplayServer.window_set_position(usable.position + (usable.size - sz) / 2)
+	return sz
+
+
 # 只改缩放，不碰窗口模式。resize 时调这个（切模式绝不能挂在 resize 上）。
-static func apply_scale() -> void:
+static func apply_scale(known := Vector2i.ZERO) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var tree := Engine.get_main_loop()
 	if tree is SceneTree:
 		var win: Window = (tree as SceneTree).root
 		if win != null:
-			win.content_scale_size = base_size()
+			if known == Vector2i.ZERO:
+				win.content_scale_size = base_size()
+			else:
+				win.content_scale_size = base_for(known.x, known.y)
 			win.content_scale_factor = ui_factor()
 
 

@@ -198,8 +198,11 @@ func _ready() -> void:
 			var _uv := str(_a).substr(8)
 			if Settings.UI_SCALES.has(_uv):
 				Settings.ui_scale = _uv
+	# apply_display 而不是 apply_scale：后者只管缩放，不会设窗口尺寸。
+	# 从菜单进来时 menu._ready 已经调过 apply_display，这里是给「直接开 main.tscn」
+	# 和截图脚本补上 —— 否则窗口大小预设只在走菜单时生效。
 	if DisplayServer.get_name() != "headless":
-		Settings.apply_scale()
+		Settings.apply_display()
 	# 截图/调试：-- battle3d=on 强制开 3D 牌桌（已退役，仅开发自拍用；正式版恒 2D）
 	for _a in OS.get_cmdline_user_args():
 		if str(_a) == "battle3d=on":
