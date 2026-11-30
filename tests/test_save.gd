@@ -3,10 +3,14 @@ extends SceneTree
 # 无痕存档的自检：写盘 → 清内存 → 读回，银行 / 收藏 / 卡组 / 当铺 / 提示都要原样回来。
 #   godot --headless --path . --script res://tests/test_save.gd
 #
-# 会真的写 user://profile.json，跑完把玩家原来那份还原。
+# 会真的写盘，但写在 user://test_save/ 里 —— 玩家真实存档一个字都不碰。
+# （以前是拿真的 profile.json 当靶子，跑完不留干净：每个 corrupt 用例都会
+#  在 app_userdata 留一个 profile.corrupt-*.json，测试被 kill 时更会把玩家进度写没。）
 
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
+
+const TEST_DIR := "user://test_save/"
 
 var fails := 0
 
@@ -33,16 +37,9 @@ func _write_raw(text: String) -> void:
 
 func _init() -> void:
 	Profile.persist = true   # 这个测试就是要读写盘
-
-	var backup := PackedByteArray()
-	var had_file := FileAccess.file_exists(Profile.SAVE_PATH)
-	if had_file:
-		backup = FileAccess.get_file_as_bytes(Profile.SAVE_PATH)
-	# .bak 是玩家的上一份存档，测试不能把它顺手抹掉
-	var bak_backup := PackedByteArray()
-	var had_bak := FileAccess.file_exists(Profile.SAVE_BAK)
-	if had_bak:
-		bak_backup = FileAccess.get_file_as_bytes(Profile.SAVE_BAK)
+	# 沙箱：整套存档文件都改到这个目录下，包括 .bak / .tmp / corrupt 留证
+	Profile.use_save_dir(TEST_DIR)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TEST_DIR))
 
 	print("== 没有存档时不炸 ==")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
@@ -130,22 +127,12 @@ func _init() -> void:
 	check(Profile.collection.size() == 1 and GameData.card_id(Profile.collection[0]) == "no_such_card",
 		"未知卡 id 也能读进来，不崩")
 
-	# ---- 还原玩家真实的存档 ----
-	if had_file:
-		var out := FileAccess.open(Profile.SAVE_PATH, FileAccess.WRITE)
-		if out != null:
-			out.store_buffer(backup)
-			out.close()
-	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
-	if had_bak:
-		var outb := FileAccess.open(Profile.SAVE_BAK, FileAccess.WRITE)
-		if outb != null:
-			outb.store_buffer(bak_backup)
-			outb.close()
-	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_BAK))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_TMP))
+	# ---- 清空沙箱。玩家存档本来就没被碰过，不需要「还原」----
+	Profile.persist = false
+	var dir := DirAccess.open(TEST_DIR)
+	if dir != null:
+		for fn in dir.get_files():
+			dir.remove(fn)
 
 	if fails == 0:
 		print("\nALL PASS")

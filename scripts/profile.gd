@@ -283,13 +283,27 @@ static func free_upgrade_random(deck: Array) -> Dictionary:
 #  只存「局外数据」：银行 / 收藏 / 卡组 / 当铺 / 看过的提示。
 #  难度档位不在这里 —— 它归设置（Settings.default_mode），只留一处真相。
 
-const SAVE_PATH := "user://profile.json"
+const SAVE_DIR := "user://"
+const SAVE_NAME := "profile.json"
+# 这四个是 static var 而不是 const，只为一件事：测试能把整套存档搬进临时目录。
+# 之前是 const，test_save 只能拿玩家真实存档当靶子 —— 每次跑测试都在
+# app_userdata 里留一个 profile.corrupt-*.json；测试被中途 kill 时，
+# 玩家的 profile.json 就真被测试数据覆盖了（2026-11-30 抓到过一次）。
+static var SAVE_PATH := SAVE_DIR + SAVE_NAME
 # 写盘先落 .tmp 再换名：直接覆盖 SAVE_PATH 时，写到一半被 kill（或断电、或引擎崩）
 # 会留下一个半截 JSON，下次启动读到它就等于玩家进度归零。
-const SAVE_TMP := "user://profile.json.tmp"
+static var SAVE_TMP := SAVE_DIR + SAVE_NAME + ".tmp"
 # 上一次的存档。换名换到一半出事时还能从这份捞回来。
-const SAVE_BAK := "user://profile.json.bak"
-const SAVE_CORRUPT_PREFIX := "user://profile.corrupt-"
+static var SAVE_BAK := SAVE_DIR + SAVE_NAME + ".bak"
+static var SAVE_CORRUPT_PREFIX := SAVE_DIR + "profile.corrupt-"
+
+
+# 把存档搬进 dir（以 / 结尾）。测试专用：玩家存档一个字都不该被测试碰到。
+static func use_save_dir(dir: String) -> void:
+	SAVE_PATH = dir + SAVE_NAME
+	SAVE_TMP = SAVE_PATH + ".tmp"
+	SAVE_BAK = SAVE_PATH + ".bak"
+	SAVE_CORRUPT_PREFIX = dir + "profile.corrupt-"
 
 static var _loaded := false
 # 默认**不**读写磁盘：只有游戏入口（主页 / 战斗）会把它打开。
