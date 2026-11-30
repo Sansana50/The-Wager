@@ -29,6 +29,11 @@ func check(cond: bool, msg: String) -> void:
 func _init() -> void:
 	Profile.disable_persistence()
 	Settings.lock_disk()
+	# 骰子时序断言按「normal 速度」写死采样点（0.25/0.5/0.75/1.0 秒）。
+	# 演出速度默认改成 slow（×1.45）后滚动变成 1.74 秒，采样点全部错位 ——
+	# 测试必须自己钉死速度，不能吃玩家的默认口味。
+	Settings.speed = "normal"
+	Settings.dice = "always"
 	await _test_battle_ui()
 	await _test_dice_roll()
 	await _test_settings_panel()

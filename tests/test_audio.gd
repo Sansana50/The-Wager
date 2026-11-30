@@ -53,7 +53,7 @@ func _init() -> void:
 	# 默认值必须在动任何 Settings 之前测 —— 这份测试后面会故意把音量压到 0
 	print("== 设置默认值 ==")
 	check(Settings.music == true, "音乐默认开")
-	check(is_equal_approx(Settings.music_volume, 0.45), "音乐默认音量 0.45（不是 1.0，BGM 是底噪）")
+	check(is_equal_approx(Settings.music_volume, 0.4), "音乐默认音量 0.40（不是 1.0，BGM 是底噪）")
 	check(Settings.sfx_volume > 0.0, "音效音量默认 > 0（%.2f）" % Settings.sfx_volume)
 
 	print("== 十三个音效都能合成 ==")

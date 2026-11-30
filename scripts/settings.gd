@@ -53,16 +53,16 @@ const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
 # 精简日志保留哪些行（按关键字）
 const LOG_KEYWORDS := ["爆", "撤离", "破产", "天赋", "腐蚀", "降级", "Boss"]
 
-static var speed := "normal"
+static var speed := "slow"
 static var dice := "always"
 static var log_detail := "all"
 static var rate_icons := false
-static var fullscreen := false
+static var fullscreen := true
 static var window_size := "auto"
 static var hover_preview := true
-static var bust_pause := 0.75
-static var ui_scale := "normal"
-static var ui_base := "auto"
+static var bust_pause := 1.0
+static var ui_scale := "large"
+static var ui_base := "fhd"
 
 # 卡面镭射：2D 加色层（学 Balatro），不是 3D。值直接是 shader 的 strength。
 # 正式版统一「开 = 平滑箔面」（强度/密度/流速由 FoilStyles 全局参数管）。
@@ -74,11 +74,11 @@ const FOIL_NAMES := {"off": "关", "on": "开"}
 const FOIL_ORDER := ["off", "on"]
 static var foil := "on"
 static var sfx := true
-static var sfx_volume := 0.7
+static var sfx_volume := 0.55
 # 背景音乐默认比音效轻：BGM 是底噪，音效是反馈，不能反客为主
 static var music := true
-static var music_volume := 0.45
-static var default_mode := GameData.MODE_NORMAL
+static var music_volume := 0.4
+static var default_mode := GameData.MODE_ROOKIE
 static var battle3d := false  # 3D 牌桌已退役：正式版强制 2D（开发可用 -- battle3d=on 强制开）
 
 static var _loaded := false
@@ -165,28 +165,31 @@ static func save_to_disk() -> void:
 
 # 卡面镭射强度（0 = 关）。CardView.make_card() 每次建卡时读一次。
 static func foil_amount() -> float:
-	return float(FOIL_MODES.get(foil, 0.40))
+	return float(FOIL_MODES.get(foil, 0.30))
 
 
+# 「恢复默认」回到的是**当前作者机的口味**（2026-11-30 定版）：
+# slow 演出 / 全屏 / 大界面 / 1080p 基准 / 音量 0.55+0.4 / 新手场。
+# 这些值和上面的 static var 必须一致，否则「第一次开」和「点恢复默认」会得到两套东西。
 static func reset_to_defaults() -> void:
-	speed = "normal"
+	speed = "slow"
 	dice = "always"
 	log_detail = "all"
 	rate_icons = false
 	hover_preview = true
-	bust_pause = 0.75
-	fullscreen = false
+	bust_pause = 1.0
+	fullscreen = true
 	window_size = "auto"
-	ui_scale = "normal"
-	ui_base = "auto"
+	ui_scale = "large"
+	ui_base = "fhd"
 	# 键要落在 FOIL_MODES 里（只有 "off"/"on"）；曾经写成 "mid"，
 	# 靠 foil_amount() 的默认值兜出 0.40，重启又被校验回落成 "on" —— 表里不存在的键不要设。
 	foil = "on"
 	sfx = true
-	sfx_volume = 0.7
+	sfx_volume = 0.55
 	music = true
-	music_volume = 0.45
-	default_mode = GameData.MODE_NORMAL
+	music_volume = 0.4
+	default_mode = GameData.MODE_ROOKIE
 	save_to_disk()
 
 

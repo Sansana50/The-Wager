@@ -26,14 +26,19 @@ func _init() -> void:
 
 	print("== 默认值 ==")
 	Settings.reset_to_defaults()
-	check(Settings.speed == "normal", "演出速度默认正常")
+	check(Settings.speed == "slow", "演出速度默认 slow（2026-11-30 定版）")
 	check(Settings.dice == "always", "骰子默认每次都掷")
 	check(Settings.log_detail == "all", "日志默认全部")
 	check(not Settings.rate_icons, "成功率图标默认关")
 	check(Settings.hover_preview, "悬停预览默认开")
-	check(is_equal_approx(Settings.bust_pause, 0.75), "爆牌暂停默认 0.75 秒")
-	check(not Settings.fullscreen, "默认窗口模式")
-	check(Settings.default_mode == GameData.MODE_NORMAL, "默认难度是普通场")
+	check(is_equal_approx(Settings.bust_pause, 1.0), "爆牌暂停默认 1.0 秒")
+	check(Settings.fullscreen, "默认全屏")
+	check(Settings.window_size == "auto", "窗口大小默认跟随")
+	check(Settings.ui_scale == "large", "界面缩放默认大（1.2）")
+	check(Settings.ui_base == "fhd", "设计基准默认 1080p")
+	check(is_equal_approx(Settings.sfx_volume, 0.55), "音效音量默认 0.55")
+	check(is_equal_approx(Settings.music_volume, 0.4), "音乐音量默认 0.40")
+	check(Settings.default_mode == GameData.MODE_ROOKIE, "默认难度是新手场")
 
 	print("== 落盘 + 读回 ==")
 	Settings.speed = "fast"
@@ -81,11 +86,11 @@ func _init() -> void:
 	cfg.set_value("run", "default_mode", "nightmare")
 	cfg.save(Settings.PATH)
 	Settings.load_from_disk()
-	check(Settings.speed == "normal", "乱写的速度回落到正常（%s）" % Settings.speed)
+	check(Settings.speed == "slow", "乱写的速度回落到 slow（%s）" % Settings.speed)
 	check(Settings.dice == "always", "乱写的骰子模式回落到每次都掷")
 	check(Settings.log_detail == "all", "乱写的日志模式回落到全部")
 	check(is_equal_approx(Settings.bust_pause, 1.5), "爆牌暂停被夹到 1.5 秒（%.2f）" % Settings.bust_pause)
-	check(Settings.default_mode == GameData.MODE_NORMAL, "乱写的难度回落到普通场")
+	check(Settings.default_mode == GameData.MODE_ROOKIE, "乱写的难度回落到新手场")
 
 	print("== 骰子开关 ==")
 	Settings.dice = "always"

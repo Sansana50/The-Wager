@@ -35,7 +35,7 @@ func _initialize() -> void:
 func _run() -> void:
 	print("== 五个音效都是可播放的 WAV ==")
 	check(Settings.sfx, "音效默认开")
-	check(is_equal_approx(Settings.sfx_volume, 0.7), "音量默认 0.7")
+	check(is_equal_approx(Settings.sfx_volume, 0.55), "音量默认 0.55")
 	var expected := {
 		"dice": [0.24, 0.30], "card": [0.09, 0.14], "cash": [0.30, 0.38],
 		"bust": [0.40, 0.48], "draw": [0.12, 0.18],
