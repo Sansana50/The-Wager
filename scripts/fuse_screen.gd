@@ -14,6 +14,7 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 
 # 合成行里那个「产物预览」的缩放
 const PREVIEW_SC := 0.46
@@ -29,6 +30,7 @@ var _pending := {}
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
+	Sfx.setup(self)
 	UiTheme.add_background(self)
 	cards = CardView.new(self)
 	Profile.ensure_ready()
@@ -241,7 +243,10 @@ func _do_fuse(id: String, lv: int) -> void:
 	var fused := Profile.fuse(id, lv)
 	_close_confirm()
 	_build()
-	if not fused.is_empty():
+	if fused.is_empty():
+		Sfx.play("deny")
+	else:
+		Sfx.play("fuse")
 		hint_label.text = "合成成功：%s %s" % [
 			GameData.card_name(fused), GameData.roman_level(GameData.card_lv(fused)),
 		]

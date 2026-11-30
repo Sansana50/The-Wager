@@ -105,7 +105,7 @@
 - **战利品**：只有 Boss 掉卡，三选一，**撤离成功才进收藏**
   - 抽卡按**你这一局牌组的流派加权**（`LOOT_TAG_WEIGHT = 3`）：9 张「压」的牌组抽到「压」类卡从 25% → **53%**
   - **同名已满 3 张的卡照样在池子里**：3 张只是「卡组里最多放几张」，同名卡恰恰是合成素材
-    （曾经错误地把它剔出池子，等于屏蔽玩家最想要的素材，还会把加权池里的主流派削薄）
+	（曾经错误地把它剔出池子，等于屏蔽玩家最想要的素材，还会把加权池里的主流派削薄）
   - **深潜质量阶梯**：阶段 2 起 Lv2 保底，阶段 4 起词条保底 + **Lv3 概率**（10% 起，每阶段 +5%，封顶 45%）
   - **Lv3 只能从深层掉落拿到** —— 合成要 9 张，实际不可行
   - 新手场不吃阶梯：素材农场，深层也只给裸 Lv1
@@ -149,12 +149,12 @@
 - **25 个天赋**，每个阶段开头三选一，一局 2 / 3 / 4 个（按档位）
   - 四种类型：规则（改牌桌）/ 牌组（换牌）/ 数值（改数）/ **收益（只管撤离和破产，不碰战斗）**
   - 收益类是新的一层：**返水**（撤离金币 +50%）、**加码**（每继续一次金币 ×1.25 复利）、
-    **保单**（撤离失败不丢牌组）、**锻炉**（撤离时随机一张卡永久 +1 级）
+	**保单**（撤离失败不丢牌组）、**锻炉**（撤离时随机一张卡永久 +1 级）
   - **深口袋**：每进入一个新阶段，本场伤害 +10%（最多 +40%）—— 给「继续」一个理由
   - 天赋池按档位过滤：「保单」在新手场是空槽（那里本来就不丢牌组），不进池
   - 加强过的三个：**金库**（多给「前 2 次押注成功率 +10%」，否则在筹码流牌组上是负收益）、
-    **抽水机**（多给「第一张牌不花筹码」，因为瓶颈是筹码不是手牌）、
-    **转行类**（产物沿用牌组平均等级 —— 以前会把 Lv3 牌组静默打回 Lv1）
+	**抽水机**（多给「第一张牌不花筹码」，因为瓶颈是筹码不是手牌）、
+	**转行类**（产物沿用牌组平均等级 —— 以前会把 Lv3 牌组静默打回 Lv1）
 - **搜打撤循环**：无尽阶段 + 撤离点（离场 / 继续）+ 银行存款（无痕存档，新手 500）
 - **无痕存档**：银行 / 收藏 / 卡组 / 当铺 / 看过的提示，任何一次变动立刻落盘
   - 没有保存按钮、没有栏位；存 `user://profile.json`（设置单独存 `user://settings.cfg`）
@@ -201,9 +201,10 @@
   - 打开设置时先 `_set_hand_lift(-1)` 把牌收回去，否则鼠标停在牌上点齿轮会留下抬在半空的牌
 - **爆牌反馈**：红闪 + 震屏 + 大字「爆了」，暂停时长可在设置里调（默认 0.75 秒）
 - **音效**（`sfx.gd`，全部代码合成、零素材文件）：
-  - 五个 WAV：掷骰（滚动静 + 落定咚）、出牌落桌（木头哒）、收手结算（双音硬币）、爆牌（下滑锯齿 + 闷响）、抽牌（唰）
+  - 十三个 WAV：掷骰（滚动静 + 落定咚）、出牌落桌（木头哒）、收手结算（双音硬币）、爆牌（下滑锯齿 + 闷响）、抽牌（唰）、筹码（三下塑料片）、受伤（低频下坠）、撤离成功（四音上行）、破产（一路沉下去）、选天赋（明亮两连音）、按钮、合成（上升扫频）、打不出去（下行方波）
   - 设置里有开关和音量（默认开、70%），改动立刻生效；播放器池挂在本场景根上，每个音效 4 个实例防连击截断
   - 每次 `play()` 都现读开关/音量；关掉 = 直接返回，不攒队列
+  - **BGM** 是独立的 autoload（`music.gd`，常驻，长时间循环）；音效与音乐各走一条总线，音量互不影响。详见「声音」一节
 - **手感层**（`juice.gd`，纯表现、不碰规则）：
   - 出牌：卡片从手牌飞上牌桌，手牌张数变化时淡入落位
   - 倍率：数字滚动上升、飘 `+X`、**颜色随倍率变热**（金 → 橙 → 烫红）
@@ -250,9 +251,11 @@ godot-m0/
 │   ├── card_view.gd        # ★ 卡牌 / 小牌 / 天赋 控件 + 自定义 tooltip
 │   ├── overlays.gd         # ★ 遮罩层：选档 / 牌组选择 / 天赋 / 撤离点 / 破产 / 结算
 │   ├── juice.gd            # ★ 手感层：飞卡 / 飘字 / 血条追赶 / 收手结算演出
-│   ├── sfx.gd              # ★ 音效：代码合成 5 个 WAV（骰子/出牌/收手/爆牌/抽牌），零素材
+│   ├── sfx.gd              # ★ 音效：代码合成 13 个 WAV，零素材
+│   ├── audio.gd            # ★ 音频总线（Music / Sfx）与音量映射
+│   ├── music.gd            # ★ BGM autoload：mp3 手写加载 + 循环 + 淡入淡出
 │   ├── profile.gd          # ★ 局外数据（银行 / 收藏 / 卡组 / 当铺），无痕存档
-│   ├── settings.gd         # ★ 设置：12 项落盘（user://settings.cfg）
+│   ├── settings.gd         # ★ 设置：14 项落盘（user://settings.cfg）
 │   ├── enemy_portrait.gd   # 敌人立绘：加载 / 圆角蒙版 / 占位回退 / 悬停描述
 │   ├── foil_styles.gd      # 镭射样式配置（user://foil_styles.cfg，按 card_id）
 │   ├── table_felt.gd       # 战斗牌桌装饰（柔光）
@@ -275,8 +278,9 @@ godot-m0/
 │   ├── rounded_mask.gdshader   # 敌人立绘圆角蒙版（SDF）
 │   └── 3D 试验：card_foil_3d.gdshader / card_side_3d.gdshader / card_back_3d.gdshader / card_foil.gdshader
 ├── assets/
+│   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 30 个测试（见「三十个测试」一节的完整命令清单）
+├── tests/                  # 33 个测试（见「三十三个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -361,7 +365,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十一个测试
+## 三十三个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -387,7 +391,9 @@ godot --headless --path . --script res://tests/test_invariants.gd   # 随机对�
 godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 天赋 全打一遍
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
 godot --headless --path . --script res://tests/test_card_editor.gd  # 覆盖层：改卡名/描述生效、清除恢复、编辑器能实例化
-godot --headless --path . --script res://tests/test_sfx.gd          # 五个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
+godot --headless --path . --script res://tests/test_sfx.gd          # 十三个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
+godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同
+godot --headless --path . --script res://tests/test_music.gd        # BGM：mp3 手写加载 / 153.692 秒 / 循环 / Music 总线
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 天赋竖卡 + 「会给这些牌」
@@ -553,6 +559,19 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **「本局战况」重做**：右下小按钮不再只列一串字，改成三堆真卡面（手牌 / 抽牌堆 / 弃牌堆，数量相加 = 牌组总数），每张小卡都点得开、弹出 1.0 倍大卡面 + 当前挡位的动态文案。位置在 `overlays.gd` 的 `show_run_deck()` / `show_run_card()`。
 - **字号归并**：全局散着 13 / 14 / 15 / 16 / 17 五档字号，差 1px 看不出层级只觉得乱。压成「注释 14 / 正文 16」两档（13→14、15→16、17→16，共 36 处）。18/19/20 是标题级，目视本就接近，不动。`card_view.gd` 刻意不改：卡面是定高排版，字一大就溢出。
 - **点击保护**：`make_card` 的展示用卡传空 Callable，原来一点就报 `call_deferred` on Nil。`_on_widget_gui_input` 开头加了 `if not on_click.is_valid(): return`。
+
+## 声音：13 个合成音效 + 一首 BGM（2026-11-30）
+
+之前只有 5 个音效、没有音乐，所有动画都是无声电影。这一轮补上音乐，并把音效扩到 13 个、全部走独立总线。
+
+- **为什么不是 MIDI**：Godot 4 没有内建 MIDI 合成器，`.mid` 也不是 AudioStream 格式，要接 GDExtension 才能用。
+- **为什么不是 AudioStreamGenerator**：它是实时推流（每帧 `push_buffer`），音乐这种长时间连续输出极易 underrun 爆音，而且一个 generator 只能出一路声音、不参与常规混音、还占主线程。合成音乐的正确做法是离线生成 PCM 静态资源（AudioStreamWAV）—— 项目本来就在用这条路。
+- **BGM**：`assets/audio/SecondDealing.mp3`（153.692 秒，320kbps）。**这个引擎构建里 .mp3 没有 ResourceFormatLoader**：`load()` 报 `No loader found`，`--import` / `--editor --quit` 都不生成 `.import` 或 `.mp3str`，`AudioStreamMP3.load_from_buffer()` 是空实现。唯一可行的路是 `FileAccess.get_file_as_bytes()` 后直接赋 `stream.data`，实测能解出 153.692 秒；`music.gd` 的 `_load_track()` 就是这么做的。
+- **autoload 常驻**：`project.godot` 的 `[autoload]` 加了 `Music="*res://scripts/music.gd"`。音乐不能每场景 setup —— 菜单 → 战斗 → 卡店 → 合成 是四个独立场景，各建各的播放器会每切一次就从第 0 秒重来。惰性加载：不调 `play()` 就不读那 6MB，`--script` 跑测试不付代价。
+- **两条总线**：`Audio.ensure_buses()` 建 `Music` / `Sfx`，音量用总线 dB 控制（`-inf` 兜底，`linear_to_db(0)` 必须 clamp）。**坑：给不存在的总线名赋值不会报错，只会静默落到 Master** —— 症状是「音乐音量滑块拖了没反应」，所以 `_ensure_player()` 里显式再 ensure 一次（`test_music.gd` 抓到的）。
+- **13 个音效**（`sfx.gd`，全部代码合成、16bit/22050/单声道）：dice / card / cash / bust / draw / chip（筹码）/ hit（受伤）/ win / lose / augment（选天赋）/ click / fuse / deny（打不出去）。新增的都在 `main.gd` 接了线：换押注档位 chip、掉血 hit、筹码见底 deny、破产 lose、撤离成功 win、选天赋 augment、合成成功 fuse。
+- **设置**：新增「音乐」开关 + 「音乐音量」滑块（默认 0.45，BGM 是底噪）；原「音量」改名为「音效音量」。键名 `audio/music` / `audio/music_volume`。
+- 测试：`tests/test_audio.gd`（13 个音效的时长与峰值、配方互不相同、总线幂等、音量 0 → -80dB）、`tests/test_music.gd`（素材在位、惰性加载、153.692 秒、循环开着、走 Music 总线、关音乐时 play 是 no-op）。
 
 ## 发布后修掉的四个 bug（2026-11-27）
 

@@ -23,6 +23,12 @@ config/features=PackedStringArray("4.7")
 ; 显卡占用会莫名其妙飙到 50% 以上（RTX 5060 实测）。
 run/max_fps=120
 
+[autoload]
+
+; 背景音乐：跨场景常驻（菜单 → 战斗 → 卡店 切换时不断）。
+; 音乐为 false 时不加载 mp3（惰性），所以跑测试不会有六兆的加载开销。
+Music="*res://scripts/music.gd"
+
 [display]
 
 window/size/viewport_width=1280
@@ -41,6 +47,5 @@ textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.024, 0.055, 0.043, 1)
 
 ; 调试用的 MCP 交互服务器：autoload/ 目录被 .gitignore 忽略，而且不该进正式包
-;（它会起一个 127.0.0.1:9090 的 TCP 监听）。本地要用时把下面两行加回来：
-; [autoload]
+;（它会起一个 127.0.0.1:9090 的 TCP 监听）。本来要用时把下面一行加回 [autoload] 段：
 ; McpInteractionServer="*res://autoload/mcp_interaction_server.gd"

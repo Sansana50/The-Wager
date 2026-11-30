@@ -4,12 +4,14 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 
 var _title: Label
 
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
+	Sfx.setup(self)
 	UiTheme.add_background(self)
 	Settings.ensure_loaded()
 	Settings.apply_display()

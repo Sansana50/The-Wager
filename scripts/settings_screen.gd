@@ -21,13 +21,17 @@ func _ready() -> void:
 	add_child(panel)
 
 	var args := OS.get_cmdline_user_args()
-	if "shot" in args or "shotsettings" in args:
-		_capture()
+	if "shot" in args or "shotsettings" in args or "shotsound" in args:
+		_capture(panel, args)
 
 
-func _capture() -> void:
+func _capture(panel: Control, args: PackedStringArray) -> void:
 	await get_tree().process_frame
 	await get_tree().create_timer(0.5).timeout
+	# shotsound：滚到底，拍「声音」那一段（截图 720p 只放得下半个设置页）
+	if "shotsound" in args and panel.get("_scroll") != null:
+		(panel.get("_scroll") as ScrollContainer).scroll_vertical = 99999
+		await get_tree().create_timer(0.3).timeout
 	get_viewport().get_texture().get_image().save_png("user://shot.png")
 	print("SHOT_SAVED")
 	get_tree().quit()

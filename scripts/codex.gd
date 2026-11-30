@@ -4,6 +4,7 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 
 # 网格里卡面的缩放：一屏 6 列 × 3 行，36 张卡两屏看完
 const GRID_SC := 0.72
@@ -22,6 +23,7 @@ var _detail_lv := 1
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
+	Sfx.setup(self)
 	UiTheme.add_background(self)
 	cards = CardView.new(self)
 	_build()

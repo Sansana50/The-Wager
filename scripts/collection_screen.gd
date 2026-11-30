@@ -6,6 +6,7 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 
 # 卡组页的卡面尺寸。图鉴用 0.72，但卡组行要一行放下 9 张：
 # 9×144 + 间距 = 1360 > 可用 1236。所以取能放下的最大值 0.65（130 宽）。
@@ -32,6 +33,7 @@ func _refresh_bank() -> void:
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
+	Sfx.setup(self)
 	UiTheme.add_background(self)
 	cards = CardView.new(self)
 	Profile.ensure_ready()

@@ -8,6 +8,7 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 
 const CARD_SC := 0.65
 
@@ -19,6 +20,7 @@ var message_label: Label
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
+	Sfx.setup(self)
 	UiTheme.add_background(self)
 	cards = CardView.new(self)
 	Profile.ensure_ready()

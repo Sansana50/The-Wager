@@ -4,22 +4,32 @@ extends RefCounted
 #  音效：全部由代码合成，16bit / 22050Hz 单声道 WAV。
 #  零素材、零版权、零下载；改味道就改配方再重新合成。
 #
-#  五个音效：
+#  十三个音效：
 #    dice  骰子滚动（几下沙沙 + 落定一声低沉的"咚"）
 #    card  出牌落桌（短促的"哒"）
 #    cash  收手结算（两连音硬币"叮——"）
 #    bust  爆牌（下滑的锯齿嗡 + 闷响）
 #    draw  抽牌（"唰"）
+#    chip  筹码碰撞（三下塑料片相碰，下注/加减筹码）
+#    hit   受伤（低频下坠 + 噪声爆点）
+#    win   撤离成功（四音上行琶音）
+#    lose  破产（低频锯齿一路沉下去）
+#    augment 天赋选卡（明亮的两连音）
+#    click 按钮（极短的"嗒"）
+#    fuse  合成成功（上升扫频 + 收尾高音）
+#    deny  不能出牌（短促下行的方波"不行"）
 #
 #  用法：Sfx.setup(某个节点) 挂播放池（每个音效 4 个复音，连打不互掐），
 #        然后 Sfx.play("dice")。
-#  开关 / 音量走 Settings（audio.sfx / audio.volume），每次播放时现读。
+#  开关 / 音量走 Settings（audio.sfx / audio.volume），映射到 Sfx 总线上。
 # ============================================================
 
 const Settings = preload("res://scripts/settings.gd")
+const Audio = preload("res://scripts/audio.gd")
 
 const MIX_RATE := 22050
-const KEYS := ["dice", "card", "cash", "bust", "draw"]
+const KEYS := ["dice", "card", "cash", "bust", "draw", "chip", "hit", "win",
+	"lose", "augment", "click", "fuse", "deny"]
 const POOL_SIZE := 4
 
 static var _host: Node = null
@@ -28,20 +38,31 @@ static var _round := 0
 
 
 # 挂在某个常驻节点下面（一般传场景根）。重复调用会重建播放池。
+# 顺带把背景音乐对齐到当前设置：音乐是 autoload（/root/Music），
+# 但 --script 跑测试时 autoload 不加载，所以这里必须 get_node_or_null 而不是直呼其名。
 static func setup(host: Node) -> void:
 	_host = host
+	Audio.ensure_buses()
+	Audio.apply_volumes()
 	_pools = {}
 	for key in KEYS:
 		var arr: Array = []
 		for i in POOL_SIZE:
 			var p := AudioStreamPlayer.new()
 			p.stream = stream_for(key)
+			p.bus = Audio.BUS_SFX
 			host.add_child(p)
 			arr.append(p)
 		_pools[key] = arr
+	var tree := host.get_tree()
+	if tree != null:
+		var music := tree.root.get_node_or_null("Music")
+		if music != null:
+			music.apply_settings()
 
 
-# 关掉音效时直接 no-op；音量滑块改完立刻生效（每次播放现读）。
+# 关掉音效时直接 no-op（省一次混音）。音量不在这里设 —— 交给 Sfx 总线，
+# 见 audio.gd：per-player 的 volume_db 会和总线音量叠乘，调一个另一个还在。
 static func play(key: String) -> void:
 	if not Settings.sfx:
 		return
@@ -50,8 +71,8 @@ static func play(key: String) -> void:
 		return
 	_round += 1
 	var p: AudioStreamPlayer = arr[_round % arr.size()]
-	var vol := clampf(Settings.sfx_volume, 0.0, 1.0)
-	p.volume_db = linear_to_db(vol) if vol > 0.0 else -80.0
+	if p.bus == &"":
+		p.bus = Audio.BUS_SFX
 	p.play()
 
 
@@ -67,6 +88,22 @@ static func stream_for(key: String) -> AudioStreamWAV:
 			return _bust()
 		"draw":
 			return _draw()
+		"chip":
+			return _chip()
+		"hit":
+			return _hit()
+		"win":
+			return _win()
+		"lose":
+			return _lose()
+		"augment":
+			return _augment()
+		"click":
+			return _click()
+		"fuse":
+			return _fuse()
+		"deny":
+			return _deny()
 	return _click()
 
 
@@ -196,11 +233,127 @@ static func _draw() -> AudioStreamWAV:
 	return _make_wav(out)
 
 
-# UI 点击（备用）
+# ------------------------------------------------------------
+#  第二批（下注 / 战斗反馈 / 流程节点）
+# ------------------------------------------------------------
+
+# 筹码碰撞：三下塑料片相碰 —— 高频噪声点击 + 1400Hz 的短正弦
+static func _chip() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4127
+	var out := _silence(0.14)
+	var t := 0.0
+	for i in 3:
+		_add_noise(out, t, 0.008, 140.0, 0.26, rng, 0.1)
+		_add_sine(out, t, 0.05, 1420.0 + float(i) * 130.0, 55.0, 0.17)
+		_add_sine(out, t, 0.035, 2840.0, 70.0, 0.06)
+		t += 0.030 + rng.randf() * 0.012
+	return _make_wav(out)
+
+
+# 受伤：低频从 150Hz 沉到 62Hz，前面加一个噪声爆点
+static func _hit() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 811
+	var dur := 0.30
+	var out := _silence(dur + 0.02)
+	var n := int(dur * MIX_RATE)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		var freq := lerpf(150.0, 62.0, minf(t / dur * 1.6, 1.0))
+		phase += freq * TAU / MIX_RATE
+		out[i] += sin(phase) * exp(-t * 7.0) * 0.34
+	_add_noise(out, 0.0, 0.06, 55.0, 0.20, rng, 0.05)
+	return _make_wav(out)
+
+
+# 撤离成功：C-E-G-C 四音上行（每音带一个高八度泛音），间隔 85ms
+static func _win() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var out := _silence(0.64)
+	var notes := [523.25, 659.25, 783.99, 1046.50]
+	var t := 0.0
+	for i in notes.size():
+		var f: float = notes[i]
+		_add_sine(out, t, 0.24, f, 7.0, 0.24)
+		_add_sine(out, t, 0.18, f * 2.0, 12.0, 0.07)
+		t += 0.085
+	_add_noise(out, 0.0, 0.02, 260.0, 0.10, rng, 0.2)
+	return _make_wav(out)
+
+
+# 破产：116Hz 一路沉到 44Hz 的锯齿，压一层噪声和 58Hz 正弦
+static func _lose() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 666
+	var dur := 0.85
+	var out := _silence(dur + 0.05)
+	var n := int(dur * MIX_RATE)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		var freq := lerpf(116.0, 44.0, t / dur)
+		phase += freq * TAU / MIX_RATE
+		var saw: float = 2.0 * (phase / TAU - floor(phase / TAU)) - 1.0
+		out[i] += saw * exp(-t * 2.6) * 0.22
+	_add_noise(out, 0.0, 0.50, 4.0, 0.10, rng, 0.05)
+	_add_sine(out, 0.0, 0.50, 58.0, 5.0, 0.16)
+	return _make_wav(out)
+
+
+# 天赋选卡：1046Hz 短音接 1568Hz 长音（纯五度上行）
+static func _augment() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var out := _silence(0.36)
+	_add_sine(out, 0.0, 0.10, 1046.50, 26.0, 0.22)
+	_add_sine(out, 0.055, 0.26, 1567.98, 11.0, 0.20)
+	_add_sine(out, 0.055, 0.20, 3135.96, 18.0, 0.05)
+	_add_noise(out, 0.0, 0.02, 260.0, 0.12, rng, 0.2)
+	return _make_wav(out)
+
+
+# 按钮：极短的一下，噪声 + 880Hz
 static func _click() -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 1
-	var out := _silence(0.06)
-	_add_noise(out, 0.0, 0.012, 160.0, 0.18, rng, 0.2)
-	_add_sine(out, 0.0, 0.04, 1400.0, 60.0, 0.16)
+	rng.seed = 21
+	var out := _silence(0.055)
+	_add_noise(out, 0.0, 0.012, 420.0, 0.16, rng, 0.12)
+	_add_sine(out, 0.0, 0.035, 880.0, 90.0, 0.11)
+	return _make_wav(out)
+
+
+# 合成成功：392Hz 扫到 1318Hz，收尾一个 1568Hz 的点
+static func _fuse() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	var dur := 0.50
+	var out := _silence(dur + 0.06)
+	var n := int(dur * MIX_RATE)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		var freq := lerpf(392.0, 1318.5, pow(t / dur, 0.65))
+		phase += freq * TAU / MIX_RATE
+		var env: float = minf(t * 26.0, 1.0) * exp(-t * 3.2)
+		out[i] += sin(phase) * env * 0.20
+		out[i] += sin(phase * 2.0) * env * 0.06
+	_add_sine(out, dur - 0.10, 0.16, 1568.0, 9.0, 0.17)
+	_add_noise(out, 0.0, 0.02, 240.0, 0.08, rng, 0.2)
+	return _make_wav(out)
+
+
+# 不能出牌：340Hz 掉到 250Hz 的方波，两个短促音（"不行不行"的一半）
+static func _deny() -> AudioStreamWAV:
+	var out := _silence(0.18)
+	var n := int(0.14 * MIX_RATE)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		var freq := 340.0 if t < 0.065 else 250.0
+		phase += freq * TAU / MIX_RATE
+		var sq: float = 1.0 if sin(phase) >= 0.0 else -1.0
+		out[i] += sq * exp(-t * 15.0) * 0.11
 	return _make_wav(out)

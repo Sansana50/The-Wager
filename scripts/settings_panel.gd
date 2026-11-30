@@ -10,12 +10,14 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
+const Audio = preload("res://scripts/audio.gd")
 
 var on_close := Callable()
 var on_home := Callable()
 
 var list: VBoxContainer
 var note: Label
+var _scroll: ScrollContainer
 var _built := false
 
 
@@ -103,6 +105,7 @@ func _build() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
+	_scroll = scroll
 
 	list = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 12)
@@ -163,14 +166,28 @@ func _build() -> void:
 			Settings.save_to_disk())
 	# 3D 牌桌已退役（不达预期），设置里不再提供开关；开发调试用 -- battle3d=on
 	_section("声音")
-	_toggle("音效", "掷骰、出牌、收手、爆牌、抽牌这些短音效。全部是代码合成的，不是素材文件。",
+	_toggle("音效", "掷骰、出牌、收手、爆牌、抽牌、下注、受伤这些短音效。全部是代码合成的，不是素材文件。",
 		Settings.sfx,
 		func(v: bool) -> void:
 			Settings.sfx = v
+			Audio.apply_volumes()
 			Settings.save_to_disk())
-	_slider_pct("音量", "所有音效统一音量，改完立刻生效。", 0.0, 1.0, 0.05, Settings.sfx_volume,
+	_slider_pct("音效音量", "所有音效统一音量，改完立刻生效。", 0.0, 1.0, 0.05, Settings.sfx_volume,
 		func(v: float) -> void:
 			Settings.sfx_volume = v
+			Audio.apply_volumes()
+			Settings.save_to_disk())
+	_toggle("音乐", "背景音乐，整首循环。菜单、战斗、卡店之间切换不会中断。",
+		Settings.music,
+		func(v: bool) -> void:
+			Settings.music = v
+			Settings.save_to_disk()
+			_music_sync())
+	_slider_pct("音乐音量", "背景音乐独立音量。默认比音效轻，免得盖住反馈音。",
+		0.0, 1.0, 0.05, Settings.music_volume,
+		func(v: float) -> void:
+			Settings.music_volume = v
+			Audio.apply_volumes()
 			Settings.save_to_disk())
 	_section("开局")
 	_segment("默认难度", "开局选桌时默认高亮这一档；你每次选完也会自动记住。",
@@ -327,6 +344,15 @@ func _slider_pct(title: String, desc: String, lo: float, hi: float, step: float,
 		box.add_child(s)
 		box.add_child(val)
 		return box)
+
+
+# 音乐的开关不只是音量：关掉时要把播放器停掉（省一条解码流），
+# 打开时要重新 play。音乐是 autoload，测试里可能不存在，所以走 get_node_or_null。
+func _music_sync() -> void:
+	Audio.apply_volumes()
+	var m := get_node_or_null("/root/Music")
+	if m != null:
+		m.apply_settings()
 
 
 func _on_reset() -> void:

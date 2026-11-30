@@ -1253,6 +1253,7 @@ func _skip_loot() -> void:
 
 
 func _on_combat_lost() -> void:
+	Sfx.play("lose")
 	# 战利品三档都留不住：它本来就只在「撤离成功」那一刻才真正归你
 	run_loot_cards = []
 	# 新手场是唯一的例外：输了只是这一局白打，牌组还在。
@@ -1631,6 +1632,7 @@ func _refresh_player_hp() -> void:
 		var lost: int = _shown_player_bank - hp
 		bankroll_bar.value = _shown_player_bank
 		_ghost_player()
+		Sfx.play("hit")
 		juice.pop_text("-%d" % lost, _bar_center(bankroll_bar), juice.C_DMG, 30)
 		juice.catch_up_bar(bankroll_bar, float(hp))
 	_shown_player_bank = hp
@@ -2102,7 +2104,11 @@ func _on_bet_card_input(event: InputEvent, bet: int) -> void:
 func select_bet(bet: int) -> void:
 	if combat == null or combat.finished or input_locked or not combat.player_turn_active:
 		return
-	selected_bet = clampi(bet, 1, GameData.MAX_BET)
+	var b := clampi(bet, 1, GameData.MAX_BET)
+	# 只有真的换档才响。点同一个档位也响一次，就成了「点了没反应但声音乱叫」
+	if b != selected_bet:
+		Sfx.play("chip")
+	selected_bet = b
 	_refresh_ui()
 
 
@@ -2273,6 +2279,8 @@ func _play_card_at(index: int) -> void:
 	if not combat.player.next_free:
 		bet = mini(bet, combat.player.chips)
 	if bet < 1:
+		# 筹码见底：不是「没反应」，是打不出去
+		Sfx.play("deny")
 		return
 	# 出牌：先把这张卡「抄」出来飞出去，再让战斗结算。
 	# 反过来的话手牌已经被重建了，那张卡早就不在了，飞不出来。
@@ -2521,6 +2529,7 @@ func _on_deck_selected(index: int) -> void:
 
 
 func _on_augment_clicked(id: String) -> void:
+	Sfx.play("augment")
 	run_augments.append(id)
 	used_augments.append(id)
 	run_deck = GameData.transform_deck(run_deck, id)
@@ -2544,6 +2553,7 @@ func _continue_run() -> void:
 
 
 func _do_extract() -> void:
+	Sfx.play("win")
 	var earned := run_loot
 	# 返水：撤离成功时本局金币 +50%
 	if run_augments.has("cashback"):

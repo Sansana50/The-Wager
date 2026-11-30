@@ -53,6 +53,9 @@ const FOIL_ORDER := ["off", "on"]
 static var foil := "on"
 static var sfx := true
 static var sfx_volume := 0.7
+# 背景音乐默认比音效轻：BGM 是底噪，音效是反馈，不能反客为主
+static var music := true
+static var music_volume := 0.45
 static var default_mode := GameData.MODE_NORMAL
 static var battle3d := false  # 3D 牌桌已退役：正式版强制 2D（开发可用 -- battle3d=on 强制开）
 
@@ -100,6 +103,8 @@ static func load_from_disk() -> void:
 	foil = _pick(str(cfg.get_value("video", "foil", foil)), FOIL_MODES.keys(), foil)
 	sfx = bool(cfg.get_value("audio", "sfx", sfx))
 	sfx_volume = clampf(float(cfg.get_value("audio", "volume", sfx_volume)), 0.0, 1.0)
+	music = bool(cfg.get_value("audio", "music", music))
+	music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 	default_mode = _pick(str(cfg.get_value("run", "default_mode", default_mode)),
 		GameData.MODES.keys(), default_mode)
 	battle3d = false  # 3D 已退役：忽略旧存档里的 true，强制 2D
@@ -121,6 +126,8 @@ static func save_to_disk() -> void:
 	cfg.set_value("video", "foil", foil)
 	cfg.set_value("audio", "sfx", sfx)
 	cfg.set_value("audio", "volume", sfx_volume)
+	cfg.set_value("audio", "music", music)
+	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("run", "default_mode", default_mode)
 	cfg.set_value("video", "battle3d", battle3d)
 	cfg.save(PATH)
@@ -146,6 +153,8 @@ static func reset_to_defaults() -> void:
 	foil = "on"
 	sfx = true
 	sfx_volume = 0.7
+	music = true
+	music_volume = 0.45
 	default_mode = GameData.MODE_NORMAL
 	save_to_disk()
 
