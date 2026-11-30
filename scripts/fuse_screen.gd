@@ -94,7 +94,7 @@ func _build() -> void:
 
 	var bank_label := Label.new()
 	bank_label.text = "收藏 %d 张" % Profile.collection.size()
-	bank_label.add_theme_font_size_override("font_size", 17)
+	bank_label.add_theme_font_size_override("font_size", 16)
 	bank_label.add_theme_color_override("font_color", Color("#8FE3B0"))
 	top.add_child(bank_label)
 
@@ -105,7 +105,7 @@ func _build() -> void:
 	vb.add_child(rule)
 
 	hint_label = Label.new()
-	hint_label.add_theme_font_size_override("font_size", 15)
+	hint_label.add_theme_font_size_override("font_size", 16)
 	vb.add_child(hint_label)
 
 	# ---- 列表 ----
@@ -133,7 +133,7 @@ func _refresh() -> void:
 		child.queue_free()
 
 	head_label = Label.new()
-	head_label.add_theme_font_size_override("font_size", 17)
+	head_label.add_theme_font_size_override("font_size", 16)
 	head_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
 	head_label.text = "可以合成　共 %d 组" % Profile.fuse_groups().size()
 	list.add_child(head_label)
@@ -196,7 +196,7 @@ func _row(g: Dictionary) -> Control:
 	info.add_child(name_label)
 
 	var count_label := Label.new()
-	count_label.add_theme_font_size_override("font_size", 15)
+	count_label.add_theme_font_size_override("font_size", 16)
 	count_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	var spare := have
 	count_label.text = "可用的同名同级卡 %d 张（需要 %d 张）" % [spare, Profile.FUSE_COST]
@@ -212,7 +212,7 @@ func _row(g: Dictionary) -> Control:
 
 	var price := Label.new()
 	price.text = "产物的原价 %d 金币" % GameData.card_price(preview)
-	price.add_theme_font_size_override("font_size", 13)
+	price.add_theme_font_size_override("font_size", 14)
 	price.add_theme_color_override("font_color", Color(0.6, 0.62, 0.56))
 	info.add_child(price)
 
@@ -320,3 +320,14 @@ func _ask_confirm(id: String, lv: int, affixes: int) -> void:
 
 func _go_back() -> void:
 	get_tree().change_scene_to_file("res://menu.tscn")
+
+
+# Esc：先关「要不要拿带词条的卡当材料」的确认框，没有再返回主页
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if confirm_overlay != null and confirm_overlay.visible:
+		_close_confirm()
+	else:
+		_go_back()

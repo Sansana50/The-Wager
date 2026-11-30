@@ -40,6 +40,7 @@ textures/vram_compression/import_etc2_astc=true
 ; 默认是浅灰 → 玩家看到的就是「爆闪白一下」。改成背景同色的深绿黑，过渡就是黑的。
 environment/defaults/default_clear_color=Color(0.024, 0.055, 0.043, 1)
 
-[autoload]
-
-McpInteractionServer="*res://autoload/mcp_interaction_server.gd"
+; 调试用的 MCP 交互服务器：autoload/ 目录被 .gitignore 忽略，而且不该进正式包
+;（它会起一个 127.0.0.1:9090 的 TCP 监听）。本地要用时把下面两行加回来：
+; [autoload]
+; McpInteractionServer="*res://autoload/mcp_interaction_server.gd"

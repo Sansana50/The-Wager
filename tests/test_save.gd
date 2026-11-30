@@ -20,6 +20,11 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _write_raw(text: String) -> void:
+	# 写坏档之前先把 .bak/.tmp 也清掉。
+	# 生产逻辑是「主档读不出来就回退 .bak」，而这里的 .bak 是上一段测试自己
+	# save_now() 出来的旧档，留着它，「坏档不该冲掉进度」这条断言就会读到旧数据。
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_BAK))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_TMP))
 	var f := FileAccess.open(Profile.SAVE_PATH, FileAccess.WRITE)
 	if f != null:
 		f.store_string(text)
@@ -33,6 +38,11 @@ func _init() -> void:
 	var had_file := FileAccess.file_exists(Profile.SAVE_PATH)
 	if had_file:
 		backup = FileAccess.get_file_as_bytes(Profile.SAVE_PATH)
+	# .bak 是玩家的上一份存档，测试不能把它顺手抹掉
+	var bak_backup := PackedByteArray()
+	var had_bak := FileAccess.file_exists(Profile.SAVE_BAK)
+	if had_bak:
+		bak_backup = FileAccess.get_file_as_bytes(Profile.SAVE_BAK)
 
 	print("== 没有存档时不炸 ==")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
@@ -124,6 +134,14 @@ func _init() -> void:
 			out.close()
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))
+	if had_bak:
+		var outb := FileAccess.open(Profile.SAVE_BAK, FileAccess.WRITE)
+		if outb != null:
+			outb.store_buffer(bak_backup)
+			outb.close()
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_BAK))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_TMP))
 
 	if fails == 0:
 		print("\nALL PASS")

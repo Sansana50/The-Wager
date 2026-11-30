@@ -284,6 +284,12 @@ static func free_upgrade_random(deck: Array) -> Dictionary:
 #  难度档位不在这里 —— 它归设置（Settings.default_mode），只留一处真相。
 
 const SAVE_PATH := "user://profile.json"
+# 写盘先落 .tmp 再换名：直接覆盖 SAVE_PATH 时，写到一半被 kill（或断电、或引擎崩）
+# 会留下一个半截 JSON，下次启动读到它就等于玩家进度归零。
+const SAVE_TMP := "user://profile.json.tmp"
+# 上一次的存档。换名换到一半出事时还能从这份捞回来。
+const SAVE_BAK := "user://profile.json.bak"
+const SAVE_CORRUPT_PREFIX := "user://profile.corrupt-"
 
 static var _loaded := false
 # 默认**不**读写磁盘：只有游戏入口（主页 / 战斗）会把它打开。
@@ -330,34 +336,66 @@ static func save_now() -> void:
 		"seen_tips": seen_tips,
 		"uid": GameData.peek_uid(),
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_string(JSON.stringify(data))
 	f.close()
+	var dir := DirAccess.open("user://")
+	if dir == null:
+		return
+	# 旧的 .bak 让位（rename 不会覆盖已有文件，不先删就永远换不动第二份）
+	if FileAccess.file_exists(SAVE_BAK):
+		dir.remove(SAVE_BAK)
+	if FileAccess.file_exists(SAVE_PATH):
+		dir.rename(SAVE_PATH, SAVE_BAK)
+	# 走到这里主档已被挪走；换名失败就只剩 .bak，下次启动还能用
+	if dir.rename(SAVE_TMP, SAVE_PATH) != Error.OK:
+		return
 
 
-static func load_now() -> void:
-	if not persist:
-		return
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+# 读一份存档；读不出来（不存在 / 半截 JSON / 版本比我们新）一律回空字典。
+# 版本比我们新时也回空 —— 让上面把它当「坏档」挪走，别用旧版逻辑覆盖新档。
+static func _read_save(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return
+		return {}
 	var raw := f.get_as_text()
 	f.close()
 	# 先粗筛一遍：不是对象就别喂给 JSON 解析器（它会往控制台喷 ERROR）
 	var trimmed := raw.strip_edges()
 	if trimmed.is_empty() or not trimmed.begins_with("{"):
-		return
+		return {}
 	var parsed: Variant = JSON.parse_string(trimmed)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return
+		return {}
 	var d: Dictionary = parsed
-	# 版本比我们认识的新：别猜，保持现状
 	if int(d.get("v", 1)) > 1:
+		return {}
+	return d
+
+
+static func load_now() -> void:
+	if not persist:
 		return
+	var d := _read_save(SAVE_PATH)
+	if d.is_empty():
+		# 主档读不出来 —— 先看看有没有上次的备份（正常换名留下的）
+		d = _read_save(SAVE_BAK)
+		if d.is_empty():
+			# 全新玩家：没有主档，什么也不用做
+			if not FileAccess.file_exists(SAVE_PATH):
+				return
+			# 坏档：改名留证，然后照常开新档。之所以不「锁死写盘」，是因为
+			# 锁死会让玩家整局都存不了进度，而留证 + 从 .bak 恢复已经保住了数据。
+			var dir := DirAccess.open("user://")
+			if dir != null:
+				var stamp := Time.get_datetime_string_from_system().replace(":", "-")
+				dir.rename(SAVE_PATH, SAVE_CORRUPT_PREFIX + stamp + ".json")
+				push_warning("存档损坏，已改名留证：%s" % stamp)
+			return
 	# 逐字段校验类型 —— 存档损坏时宁可保留内存里的值，也别把银行冲成 0
 	var bank_v: Variant = d.get("bank", bank)
 	if typeof(bank_v) == TYPE_INT or typeof(bank_v) == TYPE_FLOAT:

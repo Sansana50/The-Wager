@@ -361,7 +361,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十个测试
+## 三十一个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -542,6 +542,17 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **D 字体层级**：`style_title(26 粗 哑光金高光 #E3C98F + 投影)` / `style_subtitle(19 粗 #C9A25B)` / `style_body(15)` / `style_dim(13)`。**坑：Godot 4.7 的 `get_theme_font_size("font_size")` 单参查找不解析节点 `theme_type_variation`**（主题侧 `get_font_size("font_size","Title")` 正常、节点侧回落默认）——所以标题统一用节点级 override（style_*），不用 variation。各场景顶栏标题（图鉴/卡组/合成/当铺/设置/卡店/战斗）与覆盖层标题已全部接线。
 - 金色三档统一：`C_GOLD_HI #E3C98F / C_GOLD #C9A25B / C_GOLD_LO #7A5A2E`（哑光 = 低对比高光）；进度条填充是程序生成的 48×12 圆角金色渐变纹理（`gold_fill`，圆角 alpha 逐像素裁剪）。
 - 测试：`tests/test_theme_var.gd`（style_* 字号/颜色、make_panel 投影高光、gold_fill 纹理与圆角）。
+
+## 顺手一轮：可读性（2026-11-30）
+
+玩家反馈“不知道自己还有多少血、卡太大、海克斯看不懂”，集中改了一批。
+
+- **血条写数字**：`main.gd` 的 `_style_bar()` 改成返回一个叠在条上的 Label；条自身改成轮廓圆角 = 高/2 的胶囊，字带 4px 黑描边（在金条与暗底上都能认）。截图：庄家「50 / 50」、玩家「100 / 100」。
+- **手牌上限 6 张**：`gambler.gd` 的 `MAX_HAND := 6` + `draw()` 开头拦截。每回合仍抽 3 张（`combat.BASE_HAND_SIZE` 未动），抽牌卡可以堆到 6。顺手把手牌缩到 `HAND_CARD_SC = 0.85`（170×237），腾出中间的桌面空间。
+- **海克斯竖卡 + 字徽记**：`card_view.make_augment` 宽 250→300（比例同卡面）；新增 `GameData.AUGMENT_MARK`（全 25 个海克斯各一个汉字 + 族名，如 护/defend、码/resource、转/deck）与 `AUGMENT_TONES`（六族六色）。图标就是汉字：看一眼就知道这张卡干吗。要真图标得另做美术。
+- **「本局战况」重做**：右下小按钮不再只列一串字，改成三堆真卡面（手牌 / 抽牌堆 / 弃牌堆，数量相加 = 牌组总数），每张小卡都点得开、弹出 1.0 倍大卡面 + 当前挡位的动态文案。位置在 `overlays.gd` 的 `show_run_deck()` / `show_run_card()`。
+- **字号归并**：全局散着 13 / 14 / 15 / 16 / 17 五档字号，差 1px 看不出层级只觉得乱。压成「注释 14 / 正文 16」两档（13→14、15→16、17→16，共 36 处）。18/19/20 是标题级，目视本就接近，不动。`card_view.gd` 刻意不改：卡面是定高排版，字一大就溢出。
+- **点击保护**：`make_card` 的展示用卡传空 Callable，原来一点就报 `call_deferred` on Nil。`_on_widget_gui_input` 开头加了 `if not on_click.is_valid(): return`。
 
 ## 发布后修掉的四个 bug（2026-11-27）
 

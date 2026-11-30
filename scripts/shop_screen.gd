@@ -87,7 +87,7 @@ func _rebuild() -> void:
 	if Profile.shop_stock.is_empty():
 		var empty := Label.new()
 		empty.text = "货架空了。刷新一下，或者明天再来。"
-		empty.add_theme_font_size_override("font_size", 17)
+		empty.add_theme_font_size_override("font_size", 16)
 		empty.add_theme_color_override("font_color", Color(0.5, 0.55, 0.5))
 		row.add_child(empty)
 	else:
@@ -107,7 +107,7 @@ func _rebuild() -> void:
 	refresh_row.add_child(refresh)
 
 	message_label = Label.new()
-	message_label.add_theme_font_size_override("font_size", 15)
+	message_label.add_theme_font_size_override("font_size", 16)
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.add_theme_color_override("font_color", Color(0.9, 0.75, 0.45))
 	vb.add_child(message_label)
@@ -163,3 +163,11 @@ func _refresh_stock() -> void:
 
 func _go_back() -> void:
 	get_tree().change_scene_to_file("res://menu.tscn")
+
+
+# Esc = 返回（和左上角那个按钮等价）
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	_go_back()

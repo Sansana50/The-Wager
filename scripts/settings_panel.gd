@@ -95,7 +95,7 @@ func _build() -> void:
 
 	var hint := Label.new()
 	hint.text = "改动立刻生效、并且会记住（存在 user://settings.cfg）。"
-	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	vb.add_child(hint)
 
@@ -209,7 +209,7 @@ func _mode_names() -> Dictionary:
 func _section(text: String) -> void:
 	var label := Label.new()
 	label.text = "—— " + text + " ——"
-	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", UiTheme.C_GOLD_DIM)
 	list.add_child(label)
 
@@ -236,7 +236,7 @@ func _row(title: String, desc: String, make_control: Callable) -> void:
 	var name_label := Label.new()
 	name_label.text = title
 	name_label.custom_minimum_size = Vector2(190, 0)
-	name_label.add_theme_font_size_override("font_size", 17)
+	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
 	head.add_child(name_label)
 
@@ -246,7 +246,7 @@ func _row(title: String, desc: String, make_control: Callable) -> void:
 	if desc != "":
 		var desc_label := Label.new()
 		desc_label.text = desc
-		desc_label.add_theme_font_size_override("font_size", 13)
+		desc_label.add_theme_font_size_override("font_size", 14)
 		desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 		desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rows.add_child(desc_label)
@@ -264,7 +264,7 @@ func _segment(title: String, desc: String, options: Array, names: Dictionary,
 			b.toggle_mode = true
 			b.button_group = group
 			b.custom_minimum_size = Vector2(0, 34)
-			b.add_theme_font_size_override("font_size", 15)
+			b.add_theme_font_size_override("font_size", 16)
 			b.button_pressed = str(opt) == current
 			b.pressed.connect(func() -> void: on_pick.call(str(opt)))
 			box.add_child(b)
@@ -276,7 +276,7 @@ func _toggle(title: String, desc: String, value: bool, on_change: Callable) -> v
 		var cb := CheckButton.new()
 		cb.button_pressed = value
 		cb.custom_minimum_size = Vector2(110, 34)
-		cb.add_theme_font_size_override("font_size", 15)
+		cb.add_theme_font_size_override("font_size", 16)
 		cb.toggled.connect(func(v: bool) -> void: on_change.call(v))
 		return cb)
 
@@ -295,7 +295,7 @@ func _slider(title: String, desc: String, lo: float, hi: float, step: float,
 		var val := Label.new()
 		val.text = "%.2f 秒" % value
 		val.custom_minimum_size = Vector2(80, 0)
-		val.add_theme_font_size_override("font_size", 15)
+		val.add_theme_font_size_override("font_size", 16)
 		val.add_theme_color_override("font_color", UiTheme.C_GOLD)
 		s.value_changed.connect(func(v: float) -> void:
 			val.text = "%.2f 秒" % v
@@ -319,7 +319,7 @@ func _slider_pct(title: String, desc: String, lo: float, hi: float, step: float,
 		var val := Label.new()
 		val.text = "%d%%" % int(round(value * 100.0))
 		val.custom_minimum_size = Vector2(60, 0)
-		val.add_theme_font_size_override("font_size", 15)
+		val.add_theme_font_size_override("font_size", 16)
 		val.add_theme_color_override("font_color", UiTheme.C_GOLD)
 		s.value_changed.connect(func(v: float) -> void:
 			val.text = "%d%%" % int(round(v * 100.0))
@@ -342,3 +342,14 @@ func _on_reset() -> void:
 func _on_reset_tips() -> void:
 	Profile.seen_tips.clear()
 	note.text = "新手提示已经重置 —— 下次遇到会重新弹。"
+
+
+# Esc = 关闭。局内打开时走 on_close（回到牌桌），独立打开时回主页。
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if on_close.is_valid():
+		on_close.call()
+	elif on_home.is_valid():
+		on_home.call()

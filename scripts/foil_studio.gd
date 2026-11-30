@@ -186,7 +186,7 @@ func _button(text: String, cb: Callable) -> Button:
 	b.text = text
 	b.custom_minimum_size = Vector2(0, 36)
 	b.add_theme_font_override("font", UiTheme.make_font())
-	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_font_size_override("font_size", 16)
 	b.pressed.connect(cb)
 	return b
 
@@ -292,3 +292,11 @@ func _capture() -> void:
 	img.save_png("user://shot.png")
 	print("SHOT_SAVED style=", _style, " card=", _current_id())
 	get_tree().quit()
+
+
+# Esc = 返回主页
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	get_tree().change_scene_to_file("res://menu.tscn")

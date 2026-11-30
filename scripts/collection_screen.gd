@@ -95,14 +95,14 @@ func _rebuild() -> void:
 	top.add_child(spacer)
 
 	bank_label = Label.new()
-	bank_label.add_theme_font_size_override("font_size", 17)
+	bank_label.add_theme_font_size_override("font_size", 16)
 	top.add_child(bank_label)
 	_refresh_bank()
 
 	# ---- 当前卡组 ----
 	deck_label = Label.new()
 	deck_label.text = "当前卡组"
-	deck_label.add_theme_font_size_override("font_size", 17)
+	deck_label.add_theme_font_size_override("font_size", 16)
 	deck_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
 	vb.add_child(deck_label)
 
@@ -121,7 +121,7 @@ func _rebuild() -> void:
 		coll_label.text = "收藏是空的 —— 回主页开一局，选一套起始卡组"
 	else:
 		coll_label.text = "收藏（点开看完整卡面）　共 %d 张" % Profile.collection.size()
-	coll_label.add_theme_font_size_override("font_size", 15)
+	coll_label.add_theme_font_size_override("font_size", 16)
 	coll_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	vb.add_child(coll_label)
 
@@ -194,7 +194,7 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 	overlay_box.add_child(cards.make_card(card, func() -> void: pass, Callable(), 1.0))
 
 	var info := Label.new()
-	info.add_theme_font_size_override("font_size", 15)
+	info.add_theme_font_size_override("font_size", 16)
 	info.add_theme_color_override("font_color", UiTheme.C_GOLD)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.text = "售价 %d 金币　｜　同名 %d 张" % [
@@ -382,3 +382,14 @@ func _go_back() -> void:
 		return
 	get_tree().change_scene_to_file("res://menu.tscn")
 
+
+
+# Esc：先关卡牌详情，没有详情就走「返回」（里面还有牌组没配满的拦截）
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if overlay != null and overlay.visible:
+		_close_detail()
+	else:
+		_go_back()

@@ -13,6 +13,10 @@ const BASE_BET_GAIN := [1, 3, 6]
 const BUST_PER_PLAY := 0.0
 const BUST_MAX := 0.85
 
+# 手牌上限。抽牌卡能一直抽，没有上限会把牌堆抽干、手牌区也塞不下。
+# 6 张 = 一屏放得下的极限（卡宽 200×0.85，露出 62%，6 张约 900px）。
+const MAX_HAND := 6
+
 # 以下都做成实例变量，因为海克斯会改它们
 var hand_size := 3
 var chips_per_turn := 3
@@ -95,6 +99,10 @@ func start_turn() -> void:
 
 func draw(count: int) -> void:
 	for i in count:
+		# 手牌上限：抽牌卡（抽码/头彩/连环…）能一直抽，不设上限的话
+		# 一手 10 张牌会把牌堆抽干、手牌区也塞不下。
+		if hand.size() >= MAX_HAND:
+			return
 		if draw_pile.is_empty():
 			if discard_pile.is_empty():
 				return

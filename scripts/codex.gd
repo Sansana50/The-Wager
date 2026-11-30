@@ -286,7 +286,7 @@ func _fill_detail() -> void:
 
 	var strat := Label.new()
 	strat.text = GameData.card_strategy(_detail_id)
-	strat.add_theme_font_size_override("font_size", 15)
+	strat.add_theme_font_size_override("font_size", 16)
 	strat.add_theme_color_override("font_color", Color(0.62, 0.66, 0.60))
 	strat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	strat.custom_minimum_size = Vector2(440, 0)
@@ -416,7 +416,7 @@ func _make_entry(title: String, sub: String, desc: String, tint: Color) -> Contr
 
 	var sub_label := Label.new()
 	sub_label.text = sub
-	sub_label.add_theme_font_size_override("font_size", 13)
+	sub_label.add_theme_font_size_override("font_size", 14)
 	sub_label.add_theme_color_override("font_color", tint)
 	sub_label.visible = sub != ""
 	vb.add_child(sub_label)
@@ -476,7 +476,7 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 		sub += "　会爆"
 	var sub_label := Label.new()
 	sub_label.text = sub
-	sub_label.add_theme_font_size_override("font_size", 13)
+	sub_label.add_theme_font_size_override("font_size", 14)
 	sub_label.add_theme_color_override("font_color", tint)
 	vb.add_child(sub_label)
 
@@ -515,3 +515,14 @@ func _fade_in() -> void:
 	var tw := fade.create_tween()
 	tw.tween_property(fade, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(fade.queue_free)
+
+
+# Esc：先把卡片详情收起来，没有详情就返回主页
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if overlay != null and overlay.visible:
+		_close_card()
+	else:
+		_back()

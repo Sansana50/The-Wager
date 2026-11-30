@@ -112,7 +112,7 @@ func _tip(text: String) -> void:
 
 	var label := Label.new()
 	label.text = "▸ " + text
-	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_font_size_override("font_size", 16)
 	label.add_theme_color_override("font_color", UiTheme.C_GOLD)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -175,7 +175,7 @@ func _make_mode_widget(id: String) -> Control:
 		fee_label.text = "入场费 %d 金币" % fee
 	else:
 		fee_label.text = "入场费 %d —— 银行只有 %d" % [fee, Profile.bank]
-	fee_label.add_theme_font_size_override("font_size", 17)
+	fee_label.add_theme_font_size_override("font_size", 16)
 	var fee_col := Color("#8FE3B0") if fee == 0 else (Color("#E0B453") if affordable else Color("#D2685A"))
 	fee_label.add_theme_color_override("font_color", fee_col)
 	fee_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -208,7 +208,7 @@ func _make_mode_widget(id: String) -> Control:
 
 	var desc_label := Label.new()
 	desc_label.text = str(prof["desc"])
-	desc_label.add_theme_font_size_override("font_size", 13)
+	desc_label.add_theme_font_size_override("font_size", 14)
 	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_label.custom_minimum_size = Vector2(272, 0)
@@ -229,7 +229,7 @@ func show_deck_select() -> void:
 	_title("选择你的牌组", 28)
 	var hint := Label.new()
 	hint.text = "第一次进赌场，挑一套。之后可以在主页的「卡组」里改。"
-	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	m.overlay_box.add_child(hint)
@@ -281,7 +281,7 @@ func _make_deck_widget(deck: Dictionary, index: int) -> Control:
 
 	var desc_label := Label.new()
 	desc_label.text = str(deck["desc"])
-	desc_label.add_theme_font_size_override("font_size", 13)
+	desc_label.add_theme_font_size_override("font_size", 14)
 	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_label.custom_minimum_size = Vector2(254, 0)
@@ -291,7 +291,7 @@ func _make_deck_widget(deck: Dictionary, index: int) -> Control:
 	if deck.has("lesson"):
 		var lesson := Label.new()
 		lesson.text = "这套教你：" + str(deck["lesson"])
-		lesson.add_theme_font_size_override("font_size", 13)
+		lesson.add_theme_font_size_override("font_size", 14)
 		lesson.add_theme_color_override("font_color", UiTheme.C_GOLD)
 		lesson.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(lesson)
@@ -303,7 +303,7 @@ func _make_deck_widget(deck: Dictionary, index: int) -> Control:
 
 	var cards_label := Label.new()
 	cards_label.text = deck_summary(deck["cards"])
-	cards_label.add_theme_font_size_override("font_size", 13)
+	cards_label.add_theme_font_size_override("font_size", 14)
 	cards_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
 	cards_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cards_label.custom_minimum_size = Vector2(254, 0)
@@ -481,60 +481,86 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 # ------------------------------------------------------------
 func show_run_deck(deck: Array, loot: Array, gold: int, hp: int) -> void:
 	_begin()
-	_title("本 局 牌 组", 28, UiTheme.C_GOLD)
-	_sub("本金 %d　｜　桌上金币 +%d　｜　牌组 %d 张" % [hp, gold, deck.size()],
+	_title("本 局 战 况", 28, UiTheme.C_GOLD)
+
+	# 手牌 / 抽牌堆 / 弃牌堆 分三块。
+	# 原来只有一行「Lv1 压注 ×3」的文字列表：玩家打出一张牌，它既不在手上了、
+	# 也不在「牌组」那行里，就以为牌丢了。三堆分开摆，牌在哪一目了然。
+	var hand: Array = []
+	var draw: Array = []
+	var disc: Array = []
+	if m.combat != null:
+		hand = m.combat.player.hand
+		draw = m.combat.player.draw_pile
+		disc = m.combat.player.discard_pile
+	_sub("本金 %d　｜　桌上金币 +%d　｜　牌组共 %d 张" % [hp, gold, deck.size()],
 		15, Color(0.78, 0.78, 0.82))
 
-	# 牌组：按档位色写一行一张，同名卡标数量（能一眼看出合成素材够不够）
-	var counts := {}
-	for c in deck:
-		var cid := GameData.card_id(c)
-		counts[cid] = int(counts.get(cid, 0)) + 1
-	var lines: Array[String] = []
-	for cid in counts:
-		var sample: Dictionary = {}
-		for c in deck:
-			if GameData.card_id(c) == cid:
-				sample = c
-				break
-		var lv := GameData.card_lv(sample)
-		var affix_id := GameData.card_affix(sample)
-		var affix := "" if affix_id == "" else GameData.affix_short(affix_id)
-		var name := GameData.card_name(sample)
-		var suffix := ""
-		if affix != "":
-			suffix = "（%s）" % affix
-		lines.append("Lv%d  %s%s%s" % [lv, name, suffix,
-			"" if int(counts[cid]) <= 1 else "  ×%d" % int(counts[cid])])
-	var deck_label := Label.new()
-	deck_label.text = "\n".join(lines) if lines.size() > 0 else "（空）"
-	deck_label.add_theme_font_size_override("font_size", 15)
-	deck_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
-	# 左对齐成一列才好扫读（居中的话每一行长短不一，看起来是散开的）
-	deck_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	deck_label.custom_minimum_size = Vector2(236, 0)
-	m.overlay_box.add_child(deck_label)
+	_deck_section("手牌（这回合还能打）", hand)
+	_deck_section("抽牌堆（还没抽到）", draw)
+	_deck_section("弃牌堆（打出去的）", disc)
 
 	# 战利品：撤离成功才进收藏 —— 这句话必须出现在界面上，不然玩家以为是白给的
 	var loot_head := Label.new()
 	loot_head.text = "战利品 %d 张（撤离成功才带得走）" % loot.size()
-	loot_head.add_theme_font_size_override("font_size", 15)
+	loot_head.add_theme_font_size_override("font_size", 16)
 	loot_head.add_theme_color_override("font_color", Color("#E0B453"))
 	loot_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	m.overlay_box.add_child(loot_head)
 
 	if loot.size() > 0:
-		var row := _row(10)
+		var lrow := _row(10)
 		for c in loot:
-			row.add_child(m.cards.make_mini(c))
+			lrow.add_child(m.cards.make_mini(c, m._show_run_card.bind(c)))
 	else:
 		_sub("这一局还没拿到战利品。", 14, UiTheme.C_TEXT_DIM)
 
 	var close := Button.new()
 	close.text = "关 闭"
 	close.custom_minimum_size = Vector2(160, 44)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	close.pressed.connect(m._close_run_deck)
 	m.overlay_box.add_child(close)
+
+
+# 一块牌堆：标题 + 一排能点开的小牌。牌数多时最多列 9 张，剩下的写个「+N」。
+func _deck_section(title: String, cards: Array) -> void:
+	var head := Label.new()
+	head.text = "%s　%d 张" % [title, cards.size()]
+	head.add_theme_font_size_override("font_size", 14)
+	head.add_theme_color_override("font_color", UiTheme.C_GOLD_DIM)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.overlay_box.add_child(head)
+	if cards.is_empty():
+		_sub("（空）", 13, UiTheme.C_TEXT_DIM)
+		return
+	var row := _row(6)
+	for i in mini(cards.size(), 9):
+		row.add_child(m.cards.make_mini(cards[i], m._show_run_card.bind(cards[i])))
+	if cards.size() > 9:
+		_sub("…还有 %d 张" % (cards.size() - 9), 13, UiTheme.C_TEXT_DIM)
+
+
+# 牌堆里点开一张牌：大卡面 + 当前押注档位下的描述 + 返回。
+# 「返回」重新走 _open_run_deck，所以返回后三块牌堆还是最新的状态。
+func show_run_card(card: Dictionary) -> void:
+	clear()
+	_title(GameData.card_name(card), 26, UiTheme.C_GOLD)
+	var badge := GameData.card_badge(card)
+	if badge != "":
+		_sub(badge, 14, Color(0.72, 0.70, 0.62))
+
+	var row := _row(16)
+	row.add_child(m.cards.make_card(card, Callable(), Callable(), 1.0))
+
+	_sub(GameData.desc_at_bet(card, m.selected_bet), 17, UiTheme.C_TEXT)
+
+	var back := Button.new()
+	back.text = "返 回"
+	back.custom_minimum_size = Vector2(160, 44)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(m._open_run_deck)
+	m.overlay_box.add_child(back)
 
 
 # ------------------------------------------------------------

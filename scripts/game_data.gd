@@ -950,6 +950,58 @@ const AUGMENTS := {
 	"forge": {"name": "锻炉", "kind": "meta", "desc": "撤离成功时，牌组里随机一张卡永久 +1 级。"},
 }
 
+# 海克斯的效果标记：一个字 + 一族颜色。
+# kind 只有 rule / deck / num / meta 四种，说不出「这张卡是防守还是赌命」。
+# mark 写在卡面顶部当徽记，tone 决定徽记和边框的颜色。
+const AUGMENT_MARK := {
+	"iron_grip": ["护", "defend"],
+	"extra_chip": ["筹", "resource"],
+	"cold_blood": ["准", "chance"],
+	"vault": ["库", "resource"],
+	"double_down": ["猛", "attack"],
+	"slow_play": ["稳", "chance"],
+	"blood_sport": ["血", "defend"],
+	"stubborn": ["抗", "defend"],
+	"backwater": ["险", "attack"],
+	"blitz": ["速", "attack"],
+	"tax_free": ["免", "resource"],
+	"swap_strike": ["换", "deck"],
+	"swap_guard": ["甲", "deck"],
+	"add_allin": ["赌", "deck"],
+	"to_poor": ["转", "deck"],
+	"to_tempo": ["转", "deck"],
+	"loan": ["债", "attack"],
+	"ante": ["底", "attack"],
+	"pump": ["抽", "resource"],
+	"high_odds": ["赔", "attack"],
+	"deep_pocket": ["深", "profit"],
+	"cashback": ["返", "profit"],
+	"raise": ["码", "profit"],
+	"policy": ["单", "profit"],
+	"forge": ["锻", "profit"],
+}
+
+const AUGMENT_TONES := {
+	"defend": Color("#3FD0C9"),     # 防守：少掉本金、保险、免死
+	"resource": Color("#E0B453"),   # 资源：筹码、抽牌、上限
+	"chance": Color("#7FB3E8"),     # 概率：成功率、稳定性
+	"attack": Color("#E8735A"),     # 进攻：倍率、伤害、赌命
+	"deck": Color("#B08BDE"),       # 牌组：换牌、改造构筑
+	"profit": Color("#A9D95E"),     # 收益：金币、撤离、成长
+}
+
+
+static func augment_mark(aug_id: String) -> String:
+	var m: Array = AUGMENT_MARK.get(aug_id, [])
+	return str(m[0]) if m.size() > 0 else "?"
+
+
+static func augment_tone(aug_id: String) -> Color:
+	var m: Array = AUGMENT_MARK.get(aug_id, [])
+	var key := str(m[1]) if m.size() > 1 else "rule"
+	return AUGMENT_TONES.get(key, Color("#8F968C"))
+
+
 # 牌组类海克斯会给这些卡：id -> [[card_id, 数量], ...]。
 # 数量为 0 表示「整组替换」，不写 ×N；海克斯卡面上要展示这些卡的描述。
 const AUGMENT_GRANTS := {

@@ -96,6 +96,7 @@ var overlays = null
 # HBoxContainer 会覆写子节点的 position，所以每张卡外面套一层固定尺寸的 slot：
 # 容器管 slot，卡片在 slot 里自由位移/缩放/倾斜，互不干扰。
 const HAND_LIFT := 24.0        # 抬起多少像素
+const HAND_CARD_SC := 0.85     # 手牌卡面缩放（1.0 = 200×279；0.85 ≈ 170×237）
 const HAND_LIFT_SC := 1.25     # 放大到多少
 const HAND_REVEAL := 0.62      # 叠放时每张牌露出多少（占卡宽）
 const HAND_REVEAL_MIN := 0.30  # 牌多到放不下时，最多压到只露这么多
@@ -140,6 +141,7 @@ var loot_label: Label
 var augment_label: Label
 var dealer_name_label: Label
 var dealer_bar: ProgressBar
+var dealer_bar_text: Label
 var dealer_bankroll_label: Label
 var dealer_info_label: Label
 var dealer_hand_row: HBoxContainer
@@ -151,6 +153,7 @@ var log_line: Label
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
 var bankroll_label: Label
 var bankroll_bar: ProgressBar
+var bankroll_bar_text: Label
 var chips_label: Label
 var multiplier_label: Label
 var insurance_label: Label
@@ -158,6 +161,11 @@ var bet_hint_label: Label
 var bet_cards: Array = []       # 三档押注的小卡片 [{panel, style, gain, rate, cum, hovered}]
 var dice_box: VBoxContainer
 var settings_panel: Control = null   # 局内打开的设置覆盖层
+# 骰子动画期间冻结面板刷新。
+# combat.play_card() 内部是同步 emit state_changed 的，等我们 await 骰子动画回来，
+# 数值早就变了；不 freeze 的话「骰子还在滚」和「倍率已经涨上去」会同时出现 ——
+# 等于把这一手的结果提前写在脸上。
+var _ui_frozen := false
 var dice_tray: PanelContainer
 var dice_tens: Label
 var dice_units: Label
@@ -466,8 +474,26 @@ func _make_die(parent: Control) -> Label:
 	return lbl
 
 
-func _style_bar(bar: ProgressBar, fill_color: Color) -> void:
-	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill_color, Color(0, 0, 0, 0), 8, 0))
+# 血条：胶囊形状 + 条上叠一层数字。
+# 圆角取条高的一半才是胶囊；固定 8px 在 22-24px 高的条上看起来是「切角方块」。
+# 数字用「米白 + 黑描边」：条被填满时压在金色上、被打空时压在暗背景上，两种都要能读。
+func _style_bar(bar: ProgressBar, fill_color: Color) -> Label:
+	var r := int(round(maxf(bar.custom_minimum_size.y, 18.0) * 0.5))
+	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill_color, Color(0, 0, 0, 0), r, 0))
+	bar.add_theme_stylebox_override("background",
+		UiTheme.make_box(Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.06), r, 1))
+
+	var l := Label.new()
+	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 4)
+	bar.add_child(l)
+	return l
 
 
 # ------------------------------------------------------------
@@ -514,7 +540,7 @@ func _build_ui() -> void:
 
 	# 顶栏只是「你在第几局」的坐标，不是标题：15px 暗字，别抢倍率的戏。
 	header_label = Label.new()
-	header_label.add_theme_font_size_override("font_size", 15)
+	header_label.add_theme_font_size_override("font_size", 16)
 	header_label.add_theme_color_override("font_color", C_TEXT_DIM)
 	top_row.add_child(header_label)
 
@@ -583,7 +609,7 @@ func _build_ui() -> void:
 	dealer_bar.custom_minimum_size = Vector2(0, 22)
 	dealer_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dealer_bar.show_percentage = false
-	_style_bar(dealer_bar, C_DEALER)
+	dealer_bar_text = _style_bar(dealer_bar, C_DEALER)
 	dealer_top.add_child(dealer_bar)
 
 	# 「筹码 / 下一手伤害」并进这一行：下一手能打多少是这张屏幕上第二重要的数字，
@@ -611,7 +637,7 @@ func _build_ui() -> void:
 	log_box.custom_minimum_size = Vector2.ZERO
 
 	log_line = Label.new()
-	log_line.add_theme_font_size_override("font_size", 15)
+	log_line.add_theme_font_size_override("font_size", 16)
 	log_line.add_theme_color_override("font_color", C_TEXT_DIM)
 	log_line.custom_minimum_size = Vector2(0, 20)
 	log_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -673,7 +699,7 @@ func _build_ui() -> void:
 	# 血条撑满中间，把 筹码 / 保险 推到右边 —— 底栏左半边不再是「一坨数字挤在左边」
 	bankroll_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bankroll_bar.show_percentage = false
-	_style_bar(bankroll_bar, C_GOLD)
+	bankroll_bar_text = _style_bar(bankroll_bar, C_GOLD)
 	info_row.add_child(bankroll_bar)
 
 	chips_label = Label.new()
@@ -1352,6 +1378,12 @@ func _open_run_deck() -> void:
 	overlays.show_run_deck(run_deck, run_loot_cards, run_loot, run_hp)
 
 
+func _show_run_card(card: Dictionary) -> void:
+	if overlays == null:
+		return
+	overlays.show_run_card(card)
+
+
 func _close_run_deck() -> void:
 	overlays.clear()
 	overlay.visible = false
@@ -1384,6 +1416,9 @@ func _shake(amount := 10.0) -> void:
 #  刷新界面
 # ------------------------------------------------------------
 func _refresh_ui() -> void:
+	if _ui_frozen:
+		# 骰子还在滚：这一帧不刷，等 _play_card_at 演完再一次性刷出来
+		return
 	_refresh_bar()
 	if combat == null:
 		return
@@ -1422,6 +1457,8 @@ func _refresh_bar() -> void:
 	_update_dealer_portrait()
 	_refresh_dealer_hp()
 	dealer_bankroll_label.text = "本金 %d/%d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
+	if dealer_bar_text != null:
+		dealer_bar_text.text = "%d / %d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
 
 	# 庄家这一行只留「他手上有多少筹码」和「下一手能打多少」。
 	# 下一手能打多少是这张屏幕上第二重要的数字（决定这一回合敢不敢押），
@@ -1444,6 +1481,8 @@ func _refresh_bar() -> void:
 		view3d.set_dealer_hand(combat.dealer.hand)
 
 	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
+	if bankroll_bar_text != null:
+		bankroll_bar_text.text = "%d / %d" % [combat.player.bankroll, combat.player.max_bankroll]
 	_refresh_player_hp()
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
 	insurance_label.text = "保险 %d" % combat.player.insurance
@@ -1634,7 +1673,7 @@ func _refresh_hand() -> void:
 		# 预览不靠鼠标信号驱动（enter/exit 的到达顺序不可靠），改成每帧轮询，见 _process
 		# 战斗手牌传动态文案：按当前押注档位把公式换成数字（desc_at_bet）
 		# 战斗手牌传动态文案：按当前押注档位把公式换成数字（desc_at_bet）
-		var widget := cards.make_card(card, _play_card_at.bind(i), Callable(), 1.0, GameData.desc_at_bet(card, selected_bet))
+		var widget := cards.make_card(card, _play_card_at.bind(i), Callable(), HAND_CARD_SC, GameData.desc_at_bet(card, selected_bet))
 		widget.position = Vector2.ZERO
 		widget.size = widget.custom_minimum_size
 
@@ -1915,6 +1954,8 @@ func _reset_preview_labels() -> void:
 		return
 	_cancel_pulse()
 	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
+	if bankroll_bar_text != null:
+		bankroll_bar_text.text = "%d / %d" % [combat.player.bankroll, combat.player.max_bankroll]
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
 	insurance_label.text = "保险 %d" % combat.player.insurance
 	_refresh_multiplier_display()
@@ -2161,12 +2202,16 @@ func _play_card_at(index: int) -> void:
 	combat.forced_bet_roll = randf()
 	input_locked = true
 	_log_hold = true
+	# 从这里到骰子落定，面板一律不刷（见 _ui_frozen 的注释）
+	_ui_frozen = true
 	combat.play_card(index, bet)
 	if combat == null:
+		_ui_frozen = false
 		input_locked = false
 		_log_hold = false
 		return
 	await _dice_check(bet)
+	_ui_frozen = false
 	# 骰子落定之后再放日志 —— 顺序反了就是剧透
 	_log_hold = false
 	_flush_log()
@@ -2284,8 +2329,16 @@ func _play_bust_fx() -> void:
 	_shake()
 	_big_text("爆 了")
 	await get_tree().create_timer(Settings.t(Settings.bust_pause)).timeout
-	if combat != null and not combat.finished:
-		combat.continue_after_bust()
+	if combat == null or combat.finished:
+		return
+	# 爆牌也要有庄家出手的那一拍。
+	# 少了它，玩家看到的顺序是「爆 了」四个字 → 自己的本金莫名少一截，
+	# 中间没有任何东西告诉他这是庄家打的（收手路径本来就有这一拍，两条路要对齐）。
+	await _dealer_windup()
+	if combat == null or combat.finished:
+		return
+	combat.continue_after_bust()
+	Sfx.play("card")
 
 
 # 卡片从手牌位置飞向牌桌
@@ -2436,3 +2489,13 @@ func _restart() -> void:
 	overlay.visible = false
 	overlays.clear()
 	_start_run()
+
+
+# Esc：只关自己打开的面板，绝不「返回主页」。
+# 战斗里按一下 Esc 就把进行中的一局连牌组一起丢掉，是比「没反应」坏得多的体验。
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"):
+		return
+	if settings_panel != null and is_instance_valid(settings_panel):
+		get_viewport().set_input_as_handled()
+		_close_settings()

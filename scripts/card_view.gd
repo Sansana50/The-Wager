@@ -393,7 +393,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	return panel
 
 
-func make_mini(card) -> Control:
+func make_mini(card, on_click := Callable()) -> Control:
 	# 小牌的边框也按等级上色，和卡面一致
 	var tint := GameData.lv_face_color(GameData.card_lv(card))
 	var panel := PanelContainer.new()
@@ -425,6 +425,11 @@ func make_mini(card) -> Control:
 		tip = "%s（%s）\n%s" % [GameData.card_name(card), badge, GameData.card_desc(card)]
 	panel.mouse_entered.connect(show_tooltip.bind(tip))
 	panel.mouse_exited.connect(hide_tooltip)
+	# 传了回调就是「能点开看详情」的牌：加手型光标 + 描边提亮
+	if on_click.is_valid():
+		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		style.border_color = tint
+		panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
 	return panel
 
 
@@ -433,10 +438,13 @@ func make_mini(card) -> Control:
 # ------------------------------------------------------------
 func make_augment(aug_id: String, on_click: Callable) -> Control:
 	var aug: Dictionary = GameData.AUGMENTS[aug_id]
-	var tint := UiTheme.kind_color(str(aug["kind"]))
+	# 颜色按「效果族」而不是 kind：kind 只有规则/牌组/数值/收益四种，
+	# 说不出这张卡是防守（护）还是赌命（险）
+	var tint := GameData.augment_tone(aug_id)
 
 	# 和卡牌一样的比例（734:1024）竖卡，玩家扫一眼就知道是「卡」
-	var w := 250
+	# 300x418 在 720p 下会贴到底边，压到 285x397 留一口气
+	var w := 285
 	var h := int(round(float(w) / CARD_RATIO))
 
 	var panel := PanelContainer.new()
@@ -461,13 +469,39 @@ func make_augment(aug_id: String, on_click: Callable) -> Control:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(vb)
 
-	var kind_label := _stack_label(str(UiTheme.KIND_NAMES.get(aug["kind"], "")), 12, tint)
-	vb.add_child(kind_label)
+	# 顶部徽记：一个汉字（护/筹/险/转/返…）配一族颜色。
+	# 原来只有「规则 / 牌组 / 数值 / 收益」四五个词，扫一排卡看不出区别。
+	var mark_row := HBoxContainer.new()
+	mark_row.add_theme_constant_override("separation", 9)
+	mark_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(mark_row)
 
-	var name_label := _stack_label(str(aug["name"]), 20, UiTheme.C_TEXT)
+	var mark_box := PanelContainer.new()
+	mark_box.custom_minimum_size = Vector2(44, 44)
+	mark_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	mark_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mb := StyleBoxFlat.new()
+	mb.bg_color = Color(tint.r, tint.g, tint.b, 0.16)
+	mb.border_color = tint
+	mb.set_border_width_all(1)
+	mb.set_corner_radius_all(9)
+	mark_box.add_theme_stylebox_override("panel", mb)
+	mark_row.add_child(mark_box)
+
+	var mark_label := _stack_label(GameData.augment_mark(aug_id), 24, tint)
+	mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mark_box.add_child(mark_label)
+
+	var kind_label := _stack_label(str(UiTheme.KIND_NAMES.get(aug["kind"], "")), 14, tint)
+	kind_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark_row.add_child(kind_label)
+
+	var name_label := _stack_label(str(aug["name"]), 26, UiTheme.C_TEXT)
 	vb.add_child(name_label)
 
-	var desc_label := _stack_label(str(aug["desc"]), 13, UiTheme.C_TEXT_DIM)
+	var desc_label := _stack_label(str(aug["desc"]), 15, UiTheme.C_TEXT_DIM)
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(desc_label)
 
@@ -475,12 +509,15 @@ func make_augment(aug_id: String, on_click: Callable) -> Control:
 	# 不然玩家不知道「血契」是什么牌（用户要求）
 	var grants: Array = GameData.augment_grants(aug_id)
 	if grants.size() > 0:
+		# 固定间距而不是 EXPAND_FILL：一开始用撑满会把「会给这些牌」推到底部，
+		# 结果只给 1 张牌的卡（如血洗）中间空一大块，和给 3 张的卡看起来不是一套。
+		# 三张卡统一顶部对齐，空白留在底部，才像同一摞牌。
 		var gap := Control.new()
-		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		gap.custom_minimum_size = Vector2(0, 12)
 		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(gap)
 
-		var title := _stack_label("会给这些牌：", 12, UiTheme.C_GOLD)
+		var title := _stack_label("会给这些牌：", 13, UiTheme.C_GOLD)
 		vb.add_child(title)
 
 		for g in grants:
@@ -488,9 +525,9 @@ func make_augment(aug_id: String, on_click: Callable) -> Control:
 			var cnt := int(g[1])
 			var line := "「%s」×%d" % [GameData.card_name_by_id(cid), cnt] if cnt > 0 \
 				else "「%s」" % GameData.card_name_by_id(cid)
-			var grant_name := _stack_label(line, 12, UiTheme.C_TEXT_DIM)
+			var grant_name := _stack_label(line, 13, UiTheme.C_TEXT_DIM)
 			vb.add_child(grant_name)
-			var grant_desc := _stack_label(GameData.card_desc_by_id(cid, 1), 11, Color(0.66, 0.64, 0.56))
+			var grant_desc := _stack_label(GameData.card_desc_by_id(cid, 1), 13, Color(0.66, 0.64, 0.56))
 			grant_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vb.add_child(grant_desc)
 
@@ -512,6 +549,9 @@ func _on_aug_hover(style: StyleBoxFlat, tint: Color, hovered: bool) -> void:
 
 
 func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
+	# 有些卡只是「展示用」（比如牌堆详情里的大卡面），传进来的是空 Callable
+	if not on_click.is_valid():
+		return
 	var mb := event as InputEventMouseButton
 	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 		on_click.call_deferred()
