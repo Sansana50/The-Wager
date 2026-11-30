@@ -325,6 +325,8 @@ func _capture_and_quit() -> void:
 			" factor=", _w.content_scale_factor,
 			" mode=", _w.content_scale_mode,
 			" ui_scale=", Settings.ui_scale,
+			" ui_base=", Settings.ui_base,
+			" base=", Settings.base_for(_w.size.x, _w.size.y),
 			" ui_factor=", Settings.ui_factor(),
 			" screen=", DisplayServer.screen_get_size(),
 			" screen_scale=", DisplayServer.screen_get_scale(),

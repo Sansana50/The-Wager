@@ -305,8 +305,10 @@ func _test_settings_panel() -> void:
 	var toggles := _count_switch(overlay_panel)
 	check(sliders == 3, "3 个滑块（爆牌暂停 / 音效音量 / 音乐音量），实际 %d" % sliders)
 	check(toggles == 6, "6 个开关（悬停预览 / 成功率图标 / 全屏 / 音效 / 音乐 / 卡面镭射；3D 牌桌已退役移除），实际 %d" % toggles)
-	# 「设计基准」是自动的，不该再出现在面板上（玩家没法选错，也少一个概念）
-	check(_count_button(overlay_panel, "1280×720") == 0, "面板上没有手动设计基准选项")
+	# 「设计基准」现在是可选项：窗口 / 基准 = 最终缩放，两个方向都合法，所以交给玩家选
+	check(_count_button(overlay_panel, "自动") == 1, "设计基准有「自动」档")
+	check(_count_button(overlay_panel, "1280×720") == 1, "设计基准有 720p 档（无空格，和窗口大小的「1280 × 720」不是同一个按钮）")
+	check(_count_button(overlay_panel, "1920×1080") == 1, "设计基准有 1080p 档")
 	overlay_panel.queue_free()
 	await self.process_frame
 

@@ -145,20 +145,27 @@ func _build() -> void:
 			Settings.save_to_disk())
 
 	_section("画面")
-	# 「设计基准」不给手动选项：大屏自动换 1080p 基准就够了，
-	# 摆一个三选一反而让玩家去猜「选错会不会糊」。逻辑留在 Settings.base_for()。
 	_segment("界面缩放", "窗口变大时引擎已经按分辨率等比放大整体界面（任意比例都铺满，不留黑边）；这里只叠个人偏好。",
 		Settings.UI_SCALES.keys(), Settings.UI_NAMES, Settings.ui_scale,
 		func(v: String) -> void:
 			Settings.ui_scale = v
 			Settings.save_to_disk()
 			Settings.apply_display())
-	_segment("窗口大小", "只决定窗口的像素尺寸，界面是矢量的，开大不会糊、只会更清楚（一屏也装得下更多）。全屏时这一项不起作用。",
+	_segment("窗口大小", "只决定窗口的像素尺寸，界面是矢量的，开大不会糊、只会更清楚。全屏时这一项不起作用。",
 		Settings.WINDOW_SIZES.keys(), Settings.WINDOW_SIZE_NAMES, Settings.window_size,
 		func(v: String) -> void:
 			Settings.window_size = v
 			Settings.save_to_disk()
 			Settings.apply_display())
+	# 「设计基准」= 界面按多大的画布排版。窗口 / 基准 = 最终缩放比例：
+	# 窗口 1920 + 基准 1280 → 1.5 倍（元素变大）；窗口 1920 + 基准 1920 → 1.0 倍（尺寸不变、一屏更多）。
+	# 两个方向都合法，所以给玩家选，而不是替他想。
+	_segment("设计基准", "界面按多大的画布排版：基准比窗口小，界面就整体放大；基准和窗口一样大，元素保持原尺寸、一屏装下更多。「自动」= 窗口到 2560×1440 才换 1080p 基准。",
+		Settings.BASE_SIZES.keys(), Settings.BASE_NAMES, Settings.ui_base,
+		func(v: String) -> void:
+			Settings.ui_base = v
+			Settings.save_to_disk()
+			Settings.apply_scale())
 	_toggle("全屏", "按桌面分辨率铺满；远程桌面/虚拟机里如果切了没画面，关掉即可回到窗口。",
 		Settings.fullscreen,
 		func(v: bool) -> void:

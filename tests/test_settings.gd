@@ -45,6 +45,7 @@ func _init() -> void:
 	Settings.default_mode = GameData.MODE_HARD
 	Settings.fullscreen = false
 	Settings.window_size = "fhd"
+	Settings.ui_base = "hd"
 	Settings.save_to_disk()
 	check(FileAccess.file_exists(Settings.PATH), "文件写出来了")
 
@@ -57,6 +58,7 @@ func _init() -> void:
 	Settings.bust_pause = 0.75
 	Settings.default_mode = GameData.MODE_NORMAL
 	Settings.window_size = "auto"
+	Settings.ui_base = "auto"
 	Settings.load_from_disk()
 	check(Settings.speed == "fast", "速度读回来是 fast（%s）" % Settings.speed)
 	check(Settings.dice == "off", "骰子读回来是 off（%s）" % Settings.dice)
@@ -66,6 +68,7 @@ func _init() -> void:
 	check(is_equal_approx(Settings.bust_pause, 1.10), "爆牌暂停读回来是 1.10（%.2f）" % Settings.bust_pause)
 	check(Settings.default_mode == GameData.MODE_HARD, "默认难度读回来是困难场")
 	check(Settings.window_size == "fhd", "窗口大小读回来是 fhd（%s）" % Settings.window_size)
+	check(Settings.ui_base == "hd", "设计基准读回来是 hd（%s）" % Settings.ui_base)
 
 	print("== 非法值兜底 ==")
 	# 兜底值取的是「当前内存里的值」，所以先把内存恢复成默认，再喂一个坏文件
@@ -147,6 +150,11 @@ func _init() -> void:
 	Settings.window_size = "auto"
 
 	print("== 设计基准 ==")
+	check(Settings.BASE_SIZES.keys() == Settings.BASE_NAMES.keys(),
+		"基准表和名字表键一致（%d 项）" % Settings.BASE_SIZES.size())
+	check(Settings.BASE_SIZES.get("auto", Vector2i.ONE) == Vector2i.ZERO,
+		"auto = 由窗口大小自己定（ZERO 是哨兵值）")
+	check(Settings.BASE_NAMES.get("fhd") == "1920×1080", "1080p 基准显示成「1920×1080」")
 	Settings.ui_base = "auto"
 	check(Settings.base_for(1280, 720) == Vector2i(1280, 720), "1280×720 用 720p 基准")
 	check(Settings.base_for(1920, 1080) == Vector2i(1280, 720), "1080p 还是 720p 基准（1.5 倍刚好）")
