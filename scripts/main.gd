@@ -1403,11 +1403,9 @@ func _refresh_hand() -> void:
 	_preview_blocked = -1
 	_cancel_hand_lift()
 	hand_slots.clear()
-	# 只清「带 hand_slot 标记」的槽位：hand_row 里还坐着牌桌和倍率框，
-	# 按「不是 table_felt 就删」的老写法会把它们一起删掉（倍率框曾因此被释放）。
 	for child in hand_row.get_children():
-		if not child.has_meta("hand_slot"):
-			continue
+		if child == table_felt:
+			continue      # 牌桌是背景，不是手牌
 		hand_row.remove_child(child)
 		child.queue_free()
 	var can_act: bool = combat.player_turn_active and not combat.finished and not input_locked
@@ -1426,7 +1424,6 @@ func _refresh_hand() -> void:
 		slot.custom_minimum_size = widget.custom_minimum_size
 		slot.size = widget.custom_minimum_size
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.set_meta("hand_slot", true)
 		slot.add_child(widget)
 		if not can_act or (combat.player.chips < 1 and not combat.player.next_free):
 			# 灰掉画在 slot 上：juice.settle 会按 modulate.a 跳过灰牌，画的层级要统一

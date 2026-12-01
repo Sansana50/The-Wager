@@ -164,55 +164,6 @@ static func build(m) -> void:
 	m.hand_row.add_child(m.table_felt)
 	m.table_felt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# ---- 桌面焦点：倍率 ----
-	# 整屏只有一个大数字，就是这个。放在桌面上部正中，视线从庄家一路引到手牌。
-	# 原来它挤在底栏、和押注卡并排 —— 玩家要横扫整屏才能把「押了几 → 倍率多少」连起来。
-	var mult_box := VBoxContainer.new()
-	mult_box.add_theme_constant_override("separation", -8)
-	mult_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	mult_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.hand_row.add_child(mult_box)
-	mult_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	mult_box.offset_left = -230
-	mult_box.offset_right = 230
-	mult_box.offset_top = 10
-	mult_box.offset_bottom = 205
-
-	var mult_caption := Label.new()
-	mult_caption.text = "倍率"
-	mult_caption.add_theme_font_size_override("font_size", 14)
-	mult_caption.add_theme_color_override("font_color", m.C_TEXT_DIM)
-	mult_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mult_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mult_box.add_child(mult_caption)
-
-	m.multiplier_label = Label.new()
-	m.multiplier_label.text = "×1.0"
-	m.multiplier_label.add_theme_color_override("font_color", m.C_GOLD)
-	m.multiplier_label.add_theme_font_size_override("font_size", 104)
-	m.multiplier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	m.multiplier_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mult_box.add_child(m.multiplier_label)
-
-	# 筹码 / 保险 跟着倍率：它们三个是同一个决定（押几、手上还剩几张码、还有几条命）
-	var stat_row := HBoxContainer.new()
-	stat_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	stat_row.add_theme_constant_override("separation", 24)
-	stat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mult_box.add_child(stat_row)
-
-	m.chips_label = Label.new()
-	m.chips_label.add_theme_color_override("font_color", Color("#8FE0B0"))
-	m.chips_label.add_theme_font_size_override("font_size", 17)
-	m.chips_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stat_row.add_child(m.chips_label)
-
-	m.insurance_label = Label.new()
-	m.insurance_label.add_theme_color_override("font_color", Color("#88B4E8"))
-	m.insurance_label.add_theme_font_size_override("font_size", 16)
-	m.insurance_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stat_row.add_child(m.insurance_label)
-
 	# ---- 3D 牌桌 / 手牌 ----
 	# 铺满整个战斗界面、垫在所有 HUD 底下：桌面 + 手牌都在 3D 里，
 	# 2D 的顶栏/对手面板/底栏照常盖在上面。
@@ -224,7 +175,7 @@ static func build(m) -> void:
 	bottom_style.border_color = Color("#2A3D33")
 	bottom_style.set_border_width_all(1)
 	bottom_style.set_corner_radius_all(12)
-	bottom_style.set_content_margin_all(8)
+	bottom_style.set_content_margin_all(10)
 	bottom.add_theme_stylebox_override("panel", bottom_style)
 	# 3D 模式的手牌区占位：手牌区隐藏后 VBox 没有 expand 控件，
 	# 押注行会贴到顶栏下面去。这个透明 spacer 顶替手牌区的位置。
@@ -232,7 +183,7 @@ static func build(m) -> void:
 	root.add_child(bottom)
 
 	var bottom_vb := VBoxContainer.new()
-	bottom_vb.add_theme_constant_override("separation", 6)
+	bottom_vb.add_theme_constant_override("separation", 8)
 	bottom.add_child(bottom_vb)
 
 	# ---- 信息区 ----
@@ -268,9 +219,49 @@ static func build(m) -> void:
 	m.bet_hint_label.add_theme_color_override("font_color", Color(0.88, 0.82, 0.70))
 	action_row.add_child(m.bet_hint_label)
 
+	# 筹码 / 保险 跟着押注走：它们三个是同一个决定（押几、手里几张码），
+	# 放到本金条那头会隔着大半个屏幕。上面那行只剩「本金」一根条，也不再挤。
+	var info_gap := Control.new()
+	info_gap.custom_minimum_size = Vector2(18, 0)
+	action_row.add_child(info_gap)
+
+	m.chips_label = Label.new()
+	m.chips_label.add_theme_color_override("font_color", Color("#8FE0B0"))
+	m.chips_label.add_theme_font_size_override("font_size", 18)
+	m.chips_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	action_row.add_child(m.chips_label)
+
+	m.insurance_label = Label.new()
+	m.insurance_label.add_theme_color_override("font_color", Color("#88B4E8"))
+	m.insurance_label.add_theme_font_size_override("font_size", 16)
+	m.insurance_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	action_row.add_child(m.insurance_label)
+
 	var action_spacer := Control.new()
 	action_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_row.add_child(action_spacer)
+
+	# ---- 焦点：倍率 ----
+	# 屏幕上只有一个大数字，就是这个。伤害不写在它旁边，而是写在「收手」按钮上
+	# —— 原来「倍率 ×N　兑现系数 0.x → 收手 N 伤害」挤在一行里，没有任何一个是重点。
+	var mult_box := VBoxContainer.new()
+	mult_box.add_theme_constant_override("separation", -4)
+	mult_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	action_row.add_child(mult_box)
+
+	var mult_caption := Label.new()
+	mult_caption.text = "倍率"
+	mult_caption.add_theme_font_size_override("font_size", 12)
+	mult_caption.add_theme_color_override("font_color", m.C_TEXT_DIM)
+	mult_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mult_box.add_child(mult_caption)
+
+	m.multiplier_label = Label.new()
+	m.multiplier_label.text = "×1.0"
+	m.multiplier_label.add_theme_color_override("font_color", m.C_GOLD)
+	m.multiplier_label.add_theme_font_size_override("font_size", 46)
+	m.multiplier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mult_box.add_child(m.multiplier_label)
 
 	m.end_turn_button = Button.new()
 	m.end_turn_button.text = "收手"

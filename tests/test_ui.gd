@@ -64,18 +64,6 @@ func _test_battle_ui() -> void:
 	main._preview_forced = true
 	await self.process_frame
 	await self.process_frame
-	# 桌面焦点：倍率必须挂在手牌区（也就是牌桌）上，而不是挤在底栏。
-	# 它是整屏唯一的大数字，位置一旦被挪回去，这条会先红。
-	var ml: Label = main.multiplier_label
-	var ml_box: Node = ml.get_parent() if ml != null else null
-	check(ml_box != null and ml_box.get_parent() == main.hand_row,
-		"倍率挂在桌面上（label -> mult_box -> hand_row）")
-	var ml_size: int = ml.get_theme_font_size("font_size") if ml != null else 0
-	check(ml_size >= 90, "倍率字号 ≥ 90（实测 %d）" % ml_size)
-	var cl: Label = main.chips_label
-	var cl_row: Node = cl.get_parent().get_parent() if cl != null else null
-	check(cl_row != null and cl_row.get_parent() == main.hand_row,
-		"筹码跟着倍率，也在桌面上")
 
 	# 全屏死循环的回归护栏：切窗口模式会触发 size_changed，
 	# 所以 resize 只能调「缩放」，绝不能调会切模式的 apply_display。
