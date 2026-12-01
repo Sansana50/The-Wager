@@ -216,6 +216,16 @@ static func _capture(m) -> void:
 		m._refresh_bar()
 		m._open_run_deck()
 		m._shot_delay = 0.45
+	elif "shotdealhover" in args:
+		# 庄家手牌：牌背朝上，鼠标压在第 2 张上就翻过来
+		if m.starter_choices.size() > 0:
+			m._on_deck_selected(0)
+		m._on_augment_clicked("iron_grip")
+		await m.get_tree().create_timer(0.55).timeout
+		if m.dealer_slots.size() > 1:
+			var slot: Control = m.dealer_slots[1]["slot"]
+			Input.warp_mouse(slot.get_global_rect().get_center())
+		m._shot_delay = 0.55
 	elif "shotplay" in args:
 		# 出牌飞行：抓到卡片飞在半路的画面
 		if m.starter_choices.size() > 0:
