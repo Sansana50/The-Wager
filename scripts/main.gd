@@ -486,8 +486,6 @@ func _tut_ctx() -> Dictionary:
 	d["gain"] = g
 	d["double_gain"] = int(round(float(g) * 2.0))
 	d["dmg"] = combat.player_expected_cash()
-	if _tut_dealer_dmg <= 0:
-		d["dealer_dmg"] = combat.dealer_expected_cash()
 	return d
 
 
@@ -1224,13 +1222,10 @@ func _refresh_bar() -> void:
 	_set_bar_text(dealer_bar_text, combat.dealer.bankroll, combat.dealer.insurance,
 		combat.dealer.max_bankroll, dealer_ins_bar)
 
-	# 庄家这一行只留「他手上有多少筹码」和「下一手能打多少」。
-	# 下一手能打多少是这张屏幕上第二重要的数字（决定这一回合敢不敢押），
-	# 所以它跟名字、血条排在同一行，不缩到下面。
-	var di := "筹码 %d · 下一手 %d" % [
-		combat.dealer.chips, combat.dealer_expected_cash(),
-	]
-	dealer_info_label.text = di
+	# 庄家这一行只留「他手上有多少筹码」。
+	# 以前这里还写着「下一手 N」—— 等于把庄家这回合要打你多少提前摊牌，
+	# 玩家不用读牌、不用算，看一眼数字就知道该不该押，整局的判断力被这一行替掉了。
+	dealer_info_label.text = "筹码 %d" % combat.dealer.chips
 
 	_refresh_dealer_hand()
 
@@ -2281,7 +2276,7 @@ func _play_bust_fx() -> void:
 	# 爆牌也要有庄家出手的那一拍。
 	# 少了它，玩家看到的顺序是「爆 了」四个字 → 自己的本金莫名少一截，
 	# 中间没有任何东西告诉他这是庄家打的（收手路径本来就有这一拍，两条路要对齐）。
-	await _dealer_windup()
+	await _dealer_beat()
 	if combat == null or combat.finished:
 		return
 	combat.continue_after_bust()
@@ -2330,7 +2325,7 @@ func _on_end_turn_pressed() -> void:
 		return
 	# 庄家回合前摇：先报「他这一手大概出多少」，停一下，血才掉。
 	# 没有这一拍的话，收手演出刚结束、自己的本金就已经被打掉了 —— 玩家不知道是谁打的。
-	await _dealer_windup()
+	await _dealer_beat()
 	input_locked = false
 	if combat != null and not combat.finished and combat.player_turn_active:
 		# 庄家这一手实际打掉多少血：end_player_turn 是同步结算的，前后一比就是真数
@@ -2343,20 +2338,17 @@ func _on_end_turn_pressed() -> void:
 			_tut_enter(4)
 
 
-# 庄家要出多少，先写在玩家血条上面，停一下再真的掉血。
-# 文案放在操作行里（不是飘字层）：飘字会被手牌盖住，而且这个位置眼睛本来就在看。
-func _dealer_windup() -> void:
+# 庄家出手前的那一拍。
+# 以前这里会先写「庄家要出 13」—— 等于把庄家这手打多少提前摊在桌上，
+# 玩家不用读牌、不用算，看一眼就知道该不该押。现在改成不说话的一拍：
+# 只有停顿和庄家名字的一次呼吸，提示「接下来是他的回合」，
+# 但不替玩家算账 —— 想预判就自己数他桌上还剩几张牌。
+func _dealer_beat() -> void:
 	if combat == null:
 		return
-	var incoming: int = combat.dealer_expected_cash()
-	if incoming <= 0:
-		return
-	bet_hint_label.text = "庄家要出 %d" % incoming
-	bet_hint_label.add_theme_color_override("font_color", Color(0.92, 0.48, 0.42))
-	_pulse(bet_hint_label)
+	_pulse(dealer_name_label)
 	await get_tree().create_timer(Settings.t(0.35)).timeout
 	_cancel_pulse()
-	bet_hint_label.text = ""
 
 
 # 把这回合攒的倍率演成一次打击
