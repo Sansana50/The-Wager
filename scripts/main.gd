@@ -1636,6 +1636,11 @@ func _flip_dealer(index: int, show_front: bool) -> void:
 		return
 	if not show_front and not front.visible:
 		return
+	# 镜像扇形是左压右，被压住的那张翻过来也只露出三分之一 ——
+	# 悬停的那张必须临时浮到最上层，不然「翻面」等于没翻。
+	var slot := s["slot"] as Control
+	if slot != null:
+		slot.z_index = 100 if show_front else (dealer_slots.size() - 1 - index)
 	var tw := create_tween()
 	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var showing := back if not show_front else front

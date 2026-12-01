@@ -21,10 +21,18 @@ static func _capture(m) -> void:
 	var args := OS.get_cmdline_user_args()
 	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
 	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。
-	if not m._is_shot(args):
+	# 只有「纯 -- shot」（不带具体场景名）才截难度选择那一屏；
+	# 其余场景都要先把档选掉，否则 starter_choices / run_deck 都是空的。
+	if not (args.size() > 0 and str(args[0]) == "shot"):
 		m._on_mode_picked(Profile.mode)
+	# 老玩家已有牌组时 _on_mode_picked 会跳过牌组三选一，这里补一个兜底，
+	# 让所有「要进战斗」的截图都不至于拿着空牌组去开打。
+	if m.run_deck.is_empty():
+		m.run_deck = GameData.normalize_deck(GameData.STARTER_DECKS[0]["cards"])
 	# 动画类截图必须先让界面真的渲染出来，否则抓到的是空白帧
-	if "shotplay" in args or "shotcash" in args or "shotdmg" in args or "shotdesc" in args or "shotdesc3" in args:
+	if ("shotplay" in args or "shotcash" in args or "shotdmg" in args
+			or "shotdesc" in args or "shotdesc3" in args
+			or "shotdealhover" in args or "shotbattle" in args):
 		await m.get_tree().create_timer(0.4).timeout
 	# 动态卡面文案：同一手牌分别在押 1 / 押 3 两个档位下截图对比
 	if "shotdesc" in args or "shotdesc3" in args:
@@ -225,6 +233,10 @@ static func _capture(m) -> void:
 		if m.dealer_slots.size() > 1:
 			var slot: Control = m.dealer_slots[1]["slot"]
 			Input.warp_mouse(slot.get_global_rect().get_center())
+			# 无焦点窗口里 warp_mouse 不会产生鼠标事件，截图上就永远看不到翻面；
+			# 这里直接把悬停状态推到位，等于替玩家把鼠标压上去。
+			m._dealer_hover = 1
+			m._flip_dealer(1, true)
 		m._shot_delay = 0.55
 	elif "shotplay" in args:
 		# 出牌飞行：抓到卡片飞在半路的画面
