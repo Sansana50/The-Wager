@@ -191,6 +191,54 @@ func _run() -> void:
 	m3.queue_free()
 	await process_frame
 
+	print("== 第三课：押 2 ==")
+	Profile.tutorial_lesson = 3
+	Profile.tutorial_request = true
+	var m4: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(m4)
+	await process_frame
+	await process_frame
+	check(int(m4.get("tut_lesson")) == 3, "第三课认得出来")
+	var c4 = m4.get("combat")
+	check(c4.player.hand.size() == 3, "手里三张牌：%d" % c4.player.hand.size())
+	check(bool(m4._tut_allows("bet2")), "第 1 幕只许押 2")
+	check(not bool(m4._tut_allows("bet1")), "第 1 幕不许押 1")
+	check(not bool(m4._tut_allows("bet3")), "第 1 幕不许押 3")
+	check(not bool(m4._tut_allows("cash")), "第 1 幕不许收手")
+
+	m4.select_bet(2)
+	await process_frame
+	check(int(m4.get("selected_bet")) == 2, "押 2 生效：%d" % int(m4.get("selected_bet")))
+	check(int(m4.get("tut_step")) == 1, "押 2 之后进第 2 幕：%d" % int(m4.get("tut_step")))
+
+	await m4._play_card_at(0)
+	await process_frame
+	check(int(m4.get("tut_step")) == 2, "第一张之后进第 3 幕：%d" % int(m4.get("tut_step")))
+	var mult4: float = float(c4.player.multiplier)
+	check(mult4 >= 4.0, "押 2 一张压注就到 ×4：%.1f" % mult4)
+
+	await m4._play_card_at(0)
+	await process_frame
+	check(int(m4.get("tut_step")) == 3, "加倍之后进第 4 幕：%d" % int(m4.get("tut_step")))
+	check(float(c4.player.multiplier) > mult4,
+		"加倍又抬了一截：%.1f -> %.1f" % [mult4, float(c4.player.multiplier)])
+
+	await m4._on_end_turn_pressed()
+	await process_frame
+	check(int(m4.get("tut_step")) == 4, "收手之后进第 5 幕：%d" % int(m4.get("tut_step")))
+	check(int(m4.get("_tut_dealer_dmg")) > 0,
+		"庄家这一手的真实伤害被记下来了：%d" % int(m4.get("_tut_dealer_dmg")))
+
+	await create_timer(4.6).timeout
+	check(int(m4.get("tut_step")) == Tutorial.l3_count() - 1, "四秒后自动进最后一幕：%d" % int(m4.get("tut_step")))
+	var bank4: int = Profile.bank
+	m4._tut_skip()   # 最后一幕的按钮是「明白了」，等同读完
+	await process_frame
+	check(not bool(m4.get("tutorial")), "读完第三课 tutorial 关掉")
+	check(Profile.bank == bank4 + 50, "第三课通关也给 50 金：%d -> %d" % [bank4, Profile.bank])
+	m4.queue_free()
+	await process_frame
+
 	Profile.tutorial_lesson = 1
 
 	Profile.disable_persistence()

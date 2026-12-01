@@ -326,6 +326,8 @@ func _open_tutorial_menu() -> void:
 		"六幕。从押注一路讲到撤离，先学这节", 1, layer))
 	box.add_child(_tut_lesson_entry("第 二 课　筹码 · 保险 · 天赋",
 		"三幕。讲清楚一回合到底能出几张牌", 2, layer))
+	box.add_child(_tut_lesson_entry("第 三 课　押 2 与押 3",
+		"六幕。赌注的份量与爆率，这一课押 2", 3, layer))
 
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 6)

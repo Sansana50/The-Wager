@@ -409,10 +409,16 @@ func _start_tutorial() -> void:
 	starter_choices = []
 	_continues = 0
 	run_hp = GameData.RUN_HP
-	run_deck = GameData.normalize_deck(
-		GameData.TUTORIAL_DECK if tut_lesson == 1 else GameData.TUTORIAL_DECK2)
-	stage_fights = [
-		(GameData.TUTORIAL_OPPONENT if tut_lesson == 1 else GameData.TUTORIAL_OPPONENT2).duplicate(true)]
+	var tut_deck: Array = GameData.TUTORIAL_DECK
+	var tut_opp: Dictionary = GameData.TUTORIAL_OPPONENT
+	if tut_lesson == 2:
+		tut_deck = GameData.TUTORIAL_DECK2
+		tut_opp = GameData.TUTORIAL_OPPONENT2
+	elif tut_lesson == 3:
+		tut_deck = GameData.TUTORIAL_DECK3
+		tut_opp = GameData.TUTORIAL_OPPONENT3
+	run_deck = GameData.normalize_deck(tut_deck)
+	stage_fights = [tut_opp.duplicate(true)]
 	# 教学局不赌难度：进场不扣钱、输了不丢牌组
 	Profile.mode = GameData.MODE_NORMAL
 	_start_battle()
@@ -434,6 +440,20 @@ func _tut_deal() -> void:
 		p.draw_pile.clear()
 		for i in 6:
 			p.draw_pile.append(GameData.make_card("guard", 1, ""))
+		_refresh_hand()
+		return
+	if tut_lesson == 3:
+		# 第三课押 2：每张牌花 2 点筹码，默认 3 点只够一张，第二张会被
+		# _play_card_at 自动降回押 1 —— 台词里的「押 2 的 +3 变成 +6」就不成立了。
+		# 给 6 点，让「压注 → 加倍」都按 2 档打出去。
+		p.hand.clear()
+		p.hand.append(GameData.make_card("press", 1, ""))
+		p.hand.append(GameData.make_card("double", 1, ""))
+		p.hand.append(GameData.make_card("guard", 1, ""))
+		p.draw_pile.clear()
+		for i in 6:
+			p.draw_pile.append(GameData.make_card("press", 1, ""))
+		p.chips = 6
 		_refresh_hand()
 		return
 	p.hand.clear()
@@ -464,6 +484,13 @@ func _tut_enter(step: int) -> void:
 		tut_bar.show_step(step, Tutorial.l2_line(step, _tut_ctx()), _tut_target(step),
 			Tutorial.l2_title(step), Tutorial.l2_count(),
 			"明白了" if step == Tutorial.l2_count() - 1 else "跳过教学")
+		return
+	if tut_lesson == 3:
+		tut_bar.show_step(step, Tutorial.l3_line(step, _tut_ctx()), _tut_target(step),
+			Tutorial.l3_title(step), Tutorial.l3_count(),
+			"明白了" if step == Tutorial.l3_count() - 1 else "跳过教学")
+		if step == 4:
+			_schedule_tut_final()
 		return
 	tut_bar.show_step(step, Tutorial.line(step, _tut_ctx()), _tut_target(step))
 	if step == 4:
@@ -502,6 +529,10 @@ func _tut_ctx() -> Dictionary:
 	var g: int = p.bet_gain(selected_bet)
 	d["gain"] = g
 	d["double_gain"] = int(round(float(g) * 2.0))
+	# 第三课的台词要对比三个档位，每一档的增益都得现算
+	d["gain1"] = p.bet_gain(1)
+	d["gain2"] = p.bet_gain(2)
+	d["gain3"] = p.bet_gain(3)
 	d["dmg"] = combat.player_expected_cash()
 	return d
 
@@ -510,7 +541,8 @@ func _tut_ctx() -> Dictionary:
 func _tut_target(step: int) -> Control:
 	if combat == null:
 		return null
-	var tgt: String = Tutorial.l2_target(step) if tut_lesson == 2 else Tutorial.target(step)
+	var tgt: String = Tutorial.l2_target(step) if tut_lesson == 2 else (
+		Tutorial.l3_target(step) if tut_lesson == 3 else Tutorial.target(step))
 	match tgt:
 		"bet":
 			if bet_cards.size() > 0:
@@ -534,6 +566,8 @@ func _tut_retarget() -> void:
 func _tut_allows(action: String) -> bool:
 	if tut_lesson == 2:
 		return Tutorial.l2_allows(tut_step, action)
+	if tut_lesson == 3:
+		return Tutorial.l3_allows(tut_step, action)
 	return Tutorial.allows(tut_step, action)
 
 
@@ -544,10 +578,12 @@ func _tut_deny(msg: String) -> void:
 
 
 func _tut_skip() -> void:
-	# 第二课最后一幕的按钮是「明白了」—— 那是读完，不是跳过
-	if tutorial and tut_lesson == 2 and tut_step == Tutorial.l2_count() - 1:
-		_tutorial_finish(true)
-		return
+	# 第二、三课最后一幕的按钮是「明白了」—— 那是读完，不是跳过
+	if tutorial and tut_lesson >= 2:
+		var cnt := Tutorial.l2_count() if tut_lesson == 2 else Tutorial.l3_count()
+		if tut_step == cnt - 1:
+			_tutorial_finish(true)
+			return
 	_tutorial_finish(false)
 
 
@@ -559,7 +595,11 @@ func _tutorial_finish(won: bool) -> void:
 		tut_bar = null
 	# 第一次打完才给钱：这是「读完教程的奖励」，不是刷钱的口子
 	var gold := 0
-	var key := "tutorial_done" if tut_lesson == 1 else "tutorial2_done"
+	var key := "tutorial_done"
+	if tut_lesson == 2:
+		key = "tutorial2_done"
+	elif tut_lesson == 3:
+		key = "tutorial3_done"
 	if won and Profile.first_time(key):
 		gold = 50
 		Profile.bank += gold
@@ -2068,14 +2108,20 @@ func select_bet(bet: int) -> void:
 	if combat == null or combat.finished or input_locked or not combat.player_turn_active:
 		return
 	if tutorial:
-		# 教学局锁死押 1：台词里的「+1」「成功率 90%」都是按押 1 说的，
-		# 允许换档就会对不上账。押 2/押 3 的差别在第 1 幕的台词里讲。
-		if bet != 1:
-			_tut_deny("这一局锁在押 1 —— 押得越大倍率涨得越快，但骰子越难过。先看完流程")
-			return
-		if not _tut_allows("bet1"):
-			_tut_deny("押注已经定了，往下走：%s" % Tutorial.title(tut_step))
-			return
+		if tut_lesson == 3:
+			# 第三课反过来：这一课讲押 2，锁死押 2 —— 台词按 2 档报数字。
+			if not _tut_allows("bet%d" % bet):
+				_tut_deny("这一课锁在押 2 —— 台词里的 +3、80% 都是按 2 档说的")
+				return
+		else:
+			# 第一、二课锁死押 1：台词里的「+1」「成功率 90%」都是按押 1 说的，
+			# 允许换档就会对不上账。押 2/押 3 的差别放到第三课专门讲。
+			if bet != 1:
+				_tut_deny("这一局锁在押 1 —— 押得越大倍率涨得越快，但骰子越难过。先看完流程")
+				return
+			if not _tut_allows("bet1"):
+				_tut_deny("押注已经定了，往下走")
+				return
 	var b := clampi(bet, 1, GameData.MAX_BET)
 	# 只有真的换档才响。点同一个档位也响一次，就成了「点了没反应但声音乱叫」
 	if b != selected_bet:
@@ -2084,7 +2130,7 @@ func select_bet(bet: int) -> void:
 	# 记到最后一次的档位：卡店 / 卡组页的卡面按它算真数字
 	Settings.last_bet = b
 	_refresh_ui()
-	if tutorial and tut_lesson == 1 and tut_step == 0:
+	if tutorial and tut_step == 0 and (tut_lesson == 1 or tut_lesson == 3):
 		_tut_enter(1)
 
 
@@ -2286,6 +2332,10 @@ func _play_card_at(index: int) -> void:
 	if tutorial and tut_lesson == 1 and (tut_step == 1 or tut_step == 2) \
 			and combat != null and not combat.last_bet_busted:
 		_tut_enter(tut_step + 1)
+	# 第三课：同样前两幕各打一张（压注 / 加倍）
+	if tutorial and tut_lesson == 3 and (tut_step == 1 or tut_step == 2) \
+			and combat != null and not combat.last_bet_busted:
+		_tut_enter(tut_step + 1)
 	# 第二课：前两幕各打一张护盘
 	if tutorial and tut_lesson == 2 and tut_step < 2 \
 			and combat != null and not combat.last_bet_busted:
@@ -2436,7 +2486,7 @@ func _on_end_turn_pressed() -> void:
 	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
 		return
 	if tutorial and not _tut_allows("cash"):
-		_tut_deny("这一手还没打完：%s" % Tutorial.title(tut_step))
+		_tut_deny("这一手还没打完 —— 先把提示里的动作做完")
 		return
 	# 核心公式的演出：先让玩家看见「倍率 ×4.5」变成「42 伤害」，再真正结算。
 	# 顺序很重要 —— 先演后算，玩家才会觉得那个伤害是自己攒出来的。

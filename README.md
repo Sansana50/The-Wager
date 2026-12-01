@@ -147,7 +147,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 27 个天赋 | `game_data.gd` `AUGMENTS` | 五类 kind，天赋竖卡渲染 |
 | 合成系统 | `fuse_screen.gd` `profile.gd` | 3 同名同级 → +1 级；收集 ≥11 才解锁；带词条素材要二次确认 |
 | 卡店 / 当铺 / 卡组 / 图鉴 | `shop_screen.gd` `pawn_screen.gd` `collection_screen.gd` `codex.gd` | 卡价 = 稀有度：`TIER_PRICE [40,80,140]` × `PRICE_LV_MULT [1,3,9]` × 词条 1.45 |
-| 教学局六幕 | `tutorial.gd` `tutorial_bar.gd` | 一场真的对局，不是假动画 |
+| 教学局三课（6 / 3 / 6 幕） | `tutorial.gd` `tutorial_bar.gd` | 一场真的对局，不是假动画 |
 | 存档 + 续跑 | `profile.gd` | `8f2d78c` |
 | 9 项设置 | `settings.gd` `settings_panel.gd` | 覆盖层实现（不是独立场景，否则丢本局） |
 | 音频 13 音效 + 1 BGM | `audio.gd` `sfx.gd` `music.gd` | 合成音，0 外部素材 |
@@ -173,7 +173,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
    `daily_seed_for()`，main 的 `_rng`），**同一天所有人同一副牌序**。首次撤离通关额外 +200 金
    （`GameData.DAILY_BONUS`），`Profile.daily_date` 保证同一天只发一次；中途退出可续跑，`rng_state` 接着走。
    测试：`test_daily` / `test_daily_flow`。
-5. **教学局只到第二课**：六幕主流程完整，后续课（`bb2453f` 之后）没有。
+5. ~~**教学局只到第二课**~~：**2026-12-01 已做完**——第三课「押 2 的份量」六幕已上（`tutorial.gd` 的 `L3_*` 表 + `main.gd` 的 `tut_lesson == 3` 分支）。主页「教学局」→「进阶」→「第三课」。闸门锁押 2、给 6 点筹码、对手 200 血，最后两幕讲赌注的份量。测试：`test_tutorial` 的 L3 段 + `test_tutorial_play` 的第三课端到端。
 
 ## 6. 已知问题 + 试过但无效的方案
 
@@ -648,8 +648,8 @@ godot --headless --path . --script res://tests/test_ui.gd           # 界面契�
 godot --headless --path . --script res://tests/test_sfx.gd          # 十三个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同
 godot --headless --path . --script res://tests/test_music.gd        # BGM：mp3 手写加载 / 153.692 秒 / 循环 / Music 总线
-godot --headless --path . --script res://tests/test_tutorial.gd     # 教学局：六幕闸门 / 目标控件 / 台词数字
-godot --headless --path . --script res://tests/test_tutorial_play.gd # 教学局端到端：第一课六幕 + 第二课三幕
+godot --headless --path . --script res://tests/test_tutorial.gd     # 教学局：三课闸门表 / 目标控件 / 台词数字
+godot --headless --path . --script res://tests/test_tutorial_play.gd # 教学局端到端：第一课六幕 + 第二课三幕 + 第三课六幕
 godot --headless --path . --script res://tests/test_events.gd        # 局内插曲：事件表 / 卖卡只动战利品
 godot --headless --path . --script res://tests/test_codex_search.gd   # 图鉴搜索：命中数、空态、换页签保留关键字
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
@@ -984,6 +984,18 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **最后一幕的按钮是「明白了」而不是「跳过教学」**：`show_step()` 多收了 `head / total / btn` 三个默认参数。点「明白了」走 `_tut_finish(true)` 给钱 —— 那是读完教程，不是跳过。`_tut_skip()` 里按「第二课且停在最后一幕」判了一次。
 - **两课各自记奖励**：`first_time` 的 key 分 `tutorial_done` / `tutorial2_done`，各 50 金，各只给一次。
 - **闸门必须按课次分派**：`select_bet` / `_play_card_at` / `_on_end_turn_pressed` 三处原先直接问 `Tutorial.allows(tut_step, ...)`，第二课接上去就会错位（第一课第 1 幕只许押注，第二课第 1 幕只许出牌，同一张表互相打架）。`test_tutorial_play.gd` 的后半段专门断言这份表。
+
+## 教学局第三课：押 2 的份量（2026-12-01）
+
+主页「教学局」→「进阶」二级菜单里的第三项（`_tut_lesson_entry("第 三 课　押 2 与押 3", ..., 3)`）。
+
+- **六幕**：① 押 2（80% 爆率 vs 押 1 的 90%，+3 vs +1）→ ② 押 2 给的倍率（×4，是 mult² 倍底子）→ ③ 加倍再拉一次（+3 变 +6，倍率到 ×10，平方放大 6.2 倍）→ ④ 收手（6 伤、90% 成功率、押 1 只有 +1）→ ⑤ 庄家回手（真实打掉 13 本金，押 1 只丢 7）→ ⑥ 收尾（真正的大赌注在撤离点）。
+- **押注锁死在 2 档**：`L3_ALLOW` 前三幕只放行 `bet2`，`select_bet()` 拒绝押 1/押 3 并给台词（「台词里的 +3、80% 都是按 2 档说的」）。押完进第 2 幕，两张牌各推进一幕。
+- **筹码要够**：押 2 每张花 2 点，默认 3 点只够一张，第二张会被 `_play_card_at` 自动降回押 1——「+3 变成 +6」就不成立。`_tut_deal()` 给第三课发 6 点筹码，两张都按 2 档打出去。
+- **对手血要厚**：`TUTORIAL_OPPONENT3` 本金 200。40 点时押 2 + 加倍打出的 100+ 伤害直接把庄家打死，幕 4 收手后直接赢，庄家回手那一拍（幕 5）永远看不到。
+- **三课各自记奖励**：`first_time` 的 key 加 `tutorial3_done`，读完给 50 金，只给一次；「跳过教学」一分不给。
+- 测试：`test_tutorial.gd` 的「第三课」段断言闸门表 / 目标控件 / 台词数字（含「换爆率台词跟着变」）；`test_tutorial_play.gd` 真打第三课六幕（押 2 → 两张牌 → 收手 → 4 秒自动进最后一幕 → +50 金）。
+
 
 ## 发布后修掉的四个 bug（2026-11-27）
 

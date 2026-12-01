@@ -1232,6 +1232,22 @@ const TUTORIAL_OPPONENT2 := {
 	"desc": "教学局第二课。它每一手都比你看得准。",
 }
 
+# 第三课：赌注的份量。对手一直押 1，玩家先押 2 —— 同一张牌，档位把倍率
+# 曲线整个抬高，代价是骰子成功线掉下来。手牌与第一课相同（_tut_deal 复用）。
+const TUTORIAL_DECK3 := ["press","press","press","double","double","guard","guard","guard","point"]
+const TUTORIAL_OPPONENT3 := {
+	"name": "学　徒",
+	"id": "apprentice",
+	"tier": 2,
+	"bankroll": 200,
+	"deck": STANDARD_DECK,
+	"can_bust": false,
+	"bet": 1,
+	"rule": "",
+	"desc": "教学局第三课。它只押 1，你押 2 —— 先看清倍数差在哪儿。血量给厚，"
+		+ "是为了让押 2 打两张之后庄家还能回手（不然幕 4 直接打赢，教不了回手那一拍）。",
+}
+
 # ---------------- 敌人 ----------------
 #
 #  敌人档位（tier）决定它出现在 6 场里的哪个位置，和「阶段」不是一回事：

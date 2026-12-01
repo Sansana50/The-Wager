@@ -164,3 +164,91 @@ static func l2_line(step: int, ctx: Dictionary) -> String:
 				int(ctx.get("dealer_dmg", 0)), int(ctx.get("ins", 0))]
 		_:
 			return "最后两样是长期的东西，这一局不会用到，但你迟早会撞上：\n\n天赋 —— 每深入一个阶段，系统让你三选一，选完立刻改牌组。有的把「压注」全换成「加倍」，有的直接把整副牌换成另一个流派。\n\n合成 —— 3 张同名同级合成 1 张高一级。9 张 Lv1 能换 1 张 Lv3。等级是实打实的乘区，不合成就永远打不出大数字。\n\n这两样都能在主页的「图鉴」里查。"
+
+
+# ------------------------------------------------------------
+#  第三课：押 2 —— 赌注的份量
+# ------------------------------------------------------------
+#  第一课讲「倍率怎么来的」，第二课讲「一回合能打几张」「血怎么扛」，
+#  第三课讲「押得越大，换到的是什么、赔了什么」。押注锁在押 2：
+#  台词里的「+3」「80%」都是按 2 档说的，中途换档就对不上账。
+const L3_COUNT := 6
+
+const L3_TITLES := [
+	"① 押 2",
+	"② 押 2 给的倍率",
+	"③ 加倍，再拉一次杠杆",
+	"④ 收手",
+	"⑤ 庄家回手",
+	"⑥ 赌注的份量",
+]
+
+# 第一幕只能押 2；押 1 / 押 3 都会被闸门挡住。
+const L3_ALLOW := [
+	["bet2"],
+	["card"],
+	["card"],
+	["cash"],
+	[],
+	[],
+]
+
+const L3_TARGET := [
+	"bet",
+	"card",
+	"card",
+	"cash",
+	"",
+	"",
+]
+
+
+static func l3_count() -> int:
+	return L3_COUNT
+
+
+static func l3_allows(step: int, action: String) -> bool:
+	if step < 0 or step >= L3_ALLOW.size():
+		return true
+	var list: Array = L3_ALLOW[step]
+	if list.is_empty():
+		return true
+	return list.has(action)
+
+
+static func l3_title(step: int) -> String:
+	if step < 0 or step >= L3_TITLES.size():
+		return ""
+	return L3_TITLES[step]
+
+
+static func l3_target(step: int) -> String:
+	if step < 0 or step >= L3_TARGET.size():
+		return ""
+	return L3_TARGET[step]
+
+
+# 和第一课同一套 ctx 字段：数字全部现算，说 80% 的时候骰子就是 80%。
+static func l3_line(step: int, ctx: Dictionary) -> String:
+	var rate1 := int(round((1.0 - float(ctx.get("chance", 0.10))) * 100.0))
+	var rate2 := int(round((1.0 - float(ctx.get("chance2", 0.20))) * 100.0))
+	var rate3 := int(round((1.0 - float(ctx.get("chance3", 0.35))) * 100.0))
+	var gain1 := int(ctx.get("gain1", 1))
+	var gain2 := int(ctx.get("gain2", 3))
+	var gain3 := int(ctx.get("gain3", 6))
+	var mult := int(round(float(ctx.get("mult", 1.0))))
+	match step:
+		0:
+			return "这次押 2。骰子 %d%% 过，押 1 是 %d%% —— 少了 %d 个百分点，换来的是一张牌 +%d 倍率（押 1 只有 +%d）。倍率是乘出来的：起步高三倍，后面每一步都跟着高三倍。点「押 2」。" % [rate2, rate1, rate1 - rate2, gain2, gain1]
+		1:
+			return "倍率现在 ×%d。押 2 的「压注」给 +%d，押 1 只给 +%d —— 同样是打一张牌，2 档把这条曲线整个抬高。再打一张「加倍」。" % [mult, gain2, gain1]
+		2:
+			var dg := int(ctx.get("double_gain", gain2 * 2))
+			var nxt := mult + dg
+			return "「加倍」把这一次押注的增益翻一倍：+%d 变成 +%d，倍率到 ×%d。伤害按倍率的平方算 —— ×%d 是 %d 倍底子，×%d 是 %d 倍，一张「加倍」把底子放大了 %.1f 倍。" % [gain2, dg, nxt, mult, mult * mult, nxt, nxt * nxt, float(nxt * nxt) / float(maxi(1, mult * mult))]
+		3:
+			return "收手：×%d 能打 %d 点。代价也看得见 —— 押 2 每次出牌只有 %d%% 的机会过，连着打三张全过的概率只有 %d%%。倍率抬得越高，活下来的概率掉得越快：先问自己还活着吗，再问能打多少。" % [mult, int(ctx.get("dmg", 0)), rate2, int(round(pow(1.0 - float(ctx.get("chance2", 0.20)), 3.0) * 100.0))]
+		4:
+			return "庄家还了你 %d 点。押 3 是 %d%% 过、每张 +%d —— 押 1 是磨，押 2 是跑，押 3 是赌。三档没有对错，只有你受不受得了。" % [int(ctx.get("dealer_dmg", 0)), rate3, gain3]
+		_:
+			return "这一课就到这里。真正的大赌注在撤离点：打赢之后，带着钱走，还是再押一把、往深里打 —— 这个游戏赌的是「什么时候停」。"

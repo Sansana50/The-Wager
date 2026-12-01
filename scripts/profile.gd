@@ -31,7 +31,7 @@ static var mode: String = GameData.MODE_NORMAL
 # 菜单点「教学模式」时置 true，main.tscn 起来后读一次并清掉。
 # 不落盘：这是「这一次要干什么」的临时状态，不是玩家的资产。
 static var tutorial_request := false
-static var tutorial_lesson := 1     # 1 = 基础课，2 = 进阶课（筹码 / 保险 / 天赋与合成）
+static var tutorial_lesson := 1     # 1 = 基础课，2 = 进阶课，3 = 赌注课（押 2 / 押 3）
 
 # 进行中的一局：每场战斗开始前写一次存档点，撤离成功 / 全灭时清空。
 # 只记「这一场开始时是什么样」，读回来就从这一场重打 —— 不做任何防作弊

@@ -90,6 +90,43 @@ func _init() -> void:
 	check(Tutorial.line(2, ctx1).contains("×1"), "倍率还是 1 的时候就说 ×1")
 
 	print("")
+	print("== 第三课：押 2 ==")
+	check(Tutorial.l3_count() == 6, "第三课一共 6 幕")
+	check(Tutorial.L3_TITLES.size() == Tutorial.l3_count(), "L3 标题表齐")
+	check(Tutorial.L3_ALLOW.size() == Tutorial.l3_count(), "L3 闸门表齐")
+	check(Tutorial.L3_TARGET.size() == Tutorial.l3_count(), "L3 目标表齐")
+	check(Tutorial.l3_title(0) != "" and Tutorial.l3_title(Tutorial.l3_count() - 1) != "", "首末幕有标题")
+	check(Tutorial.l3_allows(0, "bet2"), "幕 1 放行押 2")
+	check(not Tutorial.l3_allows(0, "bet1"), "幕 1 挡住押 1")
+	check(not Tutorial.l3_allows(0, "bet3"), "幕 1 挡住押 3")
+	check(not Tutorial.l3_allows(0, "card"), "幕 1 挡住出牌")
+	check(Tutorial.l3_allows(1, "card") and not Tutorial.l3_allows(1, "cash"), "幕 2 只放行出牌")
+	check(Tutorial.l3_allows(2, "card") and not Tutorial.l3_allows(2, "cash"), "幕 3 只放行出牌")
+	check(Tutorial.l3_allows(3, "cash") and not Tutorial.l3_allows(3, "card"), "幕 4 只放行收手")
+	check(Tutorial.l3_target(0) == "bet", "幕 1 点亮押注格")
+	check(Tutorial.l3_target(1) == "card" and Tutorial.l3_target(2) == "card", "幕 2/3 点亮手牌")
+	check(Tutorial.l3_target(3) == "cash", "幕 4 点亮收手按钮")
+	check(Tutorial.l3_target(99) == "", "越界幕号没有目标")
+
+	var l3ctx := {
+		"chance": 0.10, "chance2": 0.20, "chance3": 0.35,
+		"gain1": 1, "gain2": 3, "gain3": 6, "gain": 3, "double_gain": 6,
+		"mult": 4.0, "dmg": 6, "dealer_dmg": 7,
+	}
+	var t0 := Tutorial.l3_line(0, l3ctx)
+	check(t0.contains("80%") and t0.contains("90%"), "幕 1 报出押 2 = 80%、押 1 = 90%")
+	check(t0.contains("+3") and t0.contains("+1"), "幕 1 报出 +3 / +1 的档位差")
+	check(Tutorial.l3_line(1, l3ctx).contains("×4"), "幕 2 报出当前倍率 ×4")
+	var t2 := Tutorial.l3_line(2, l3ctx)
+	check(t2.contains("+6") and t2.contains("×10"), "幕 3 报出加倍 +6 → ×10")
+	check(t2.contains("倍底子") and t2.contains("放大了"), "幕 3 讲出平方放大")
+	check(Tutorial.l3_line(3, l3ctx).contains("51%"), "幕 4 报出三张全过 51%")
+	check(Tutorial.l3_line(4, l3ctx).contains("65%"), "幕 5 报出押 3 = 65%")
+	var l3slow := l3ctx.duplicate()
+	l3slow["chance2"] = 0.30
+	check(Tutorial.l3_line(0, l3slow).contains("70%"), "第三课的百分比跟着爆率变")
+
+	print("")
 	if fails == 0:
 		print("ALL PASS")
 	else:
