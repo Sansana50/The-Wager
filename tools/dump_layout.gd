@@ -15,6 +15,8 @@ const KEYS := ["ui_margin", "header_label", "augment_label", "dealer_panel",
 
 
 func _initialize() -> void:
+	# 用真实的逻辑画布尺寸（1920 屏 + large 缩放 = 1600x900），窗口尺寸在这里没意义
+	root.size = Vector2i(1600, 900)
 	Profile.persist = false
 	_go()
 

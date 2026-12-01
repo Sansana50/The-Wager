@@ -83,6 +83,7 @@ static func _capture(m) -> void:
 		m._shot_delay = 0.5
 	elif "shotinfo" in args:
 		# 排查画面清晰度：把真实的窗口 / 内容缩放参数打出来
+		print("VIEWPORT ", m.get_viewport_rect().size)
 		var _w: Window = m.get_window()
 		print("WINDOW size=", _w.size,
 			" content_scale_size=", _w.content_scale_size,
