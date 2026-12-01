@@ -24,6 +24,18 @@ func check(cond: bool, msg: String) -> void:
 		fails += 1
 
 
+# 递归收集按钮与标签的文字，用来断言覆盖层里到底摆了什么。
+func _texts(node: Node) -> Array:
+	var out: Array = []
+	if node is Button:
+		out.append((node as Button).text)
+	elif node is Label:
+		out.append((node as Label).text)
+	for c in node.get_children():
+		out.append_array(_texts(c))
+	return out
+
+
 func _initialize() -> void:
 	Settings.lock_disk()
 	Settings.speed = "fast"
@@ -36,6 +48,32 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	print("== 主页：教学局的二级菜单 ==")
+	var mn: Node = (load("res://menu.tscn") as PackedScene).instantiate()
+	root.add_child(mn)
+	await process_frame
+	mn._open_tutorial_menu()
+	await process_frame
+	var layer = mn.get("_tut_layer")
+	check(layer != null, "点「教学局」弹出二级菜单")
+	if layer != null:
+		var txt := _texts(layer)
+		var has1 := false
+		var has2 := false
+		for t in txt:
+			if String(t).begins_with("第 一 课"):
+				has1 = true
+			if String(t).begins_with("第 二 课"):
+				has2 = true
+		check(has1, "菜单里有第一课")
+		check(has2, "菜单里有第二课")
+		check(txt.has("返 回"), "菜单里有返回")
+		mn._close_tutorial_menu()
+		await process_frame
+		check(mn.get("_tut_layer") == null, "关掉之后层被清掉")
+	mn.queue_free()
+	await process_frame
+
 	Profile.tutorial_request = true
 	Profile.seen_tips = {}
 	var m: Node = (load("res://main.tscn") as PackedScene).instantiate()
@@ -55,6 +93,11 @@ func _run() -> void:
 	check(int(m.get("tut_step")) == 1, "押注之后进第 2 幕：%d" % int(m.get("tut_step")))
 
 	print("== 第 2 幕：打一张压注 ==")
+	# 手牌是扇形排的，卡片带着几度倾斜 —— 高亮框必须跟着转，否则会错开一个角。
+	var bar = m.get("tut_bar")
+	var fr = bar.get("_frame") if bar != null else null
+	check(fr != null and absf(fr.rotation) > 0.001,
+		"高亮框跟着卡片倾斜：%.3f rad" % (fr.rotation if fr != null else 0.0))
 	await m._play_card_at(0)
 	await process_frame
 	check(int(m.get("tut_step")) == 2, "出牌之后进第 3 幕：%d" % int(m.get("tut_step")))

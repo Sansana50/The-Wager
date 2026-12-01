@@ -9,6 +9,9 @@ const Sfx = preload("res://scripts/sfx.gd")
 var _title: Label
 
 
+var _tut_layer: Control = null   # 教学局的二级菜单，同一时刻只允许一个
+
+
 func _ready() -> void:
 	theme = UiTheme.build_theme()
 	Sfx.setup(self)
@@ -27,7 +30,8 @@ func _ready() -> void:
 			"fight": 3, "ace": false, "continues": 1,
 		}
 	_build()
-	if "shot" in OS.get_cmdline_user_args() or "shotresume" in OS.get_cmdline_user_args():
+	var _args := OS.get_cmdline_user_args()
+	if "shot" in _args or "shotresume" in _args or "shottutmenu" in _args:
 		_capture()
 	else:
 		_polish_title()
@@ -36,6 +40,10 @@ func _ready() -> void:
 
 func _capture() -> void:
 	await get_tree().process_frame
+	# `-- shottutmenu`：直接摆开教学局的二级菜单，用来核对两颗课按钮的排布
+	if "shottutmenu" in OS.get_cmdline_user_args():
+		await get_tree().create_timer(0.2).timeout
+		_open_tutorial_menu()
 	await get_tree().create_timer(0.6).timeout
 	get_viewport().get_texture().get_image().save_png("user://shot.png")
 	print("SHOT_SAVED")
@@ -113,24 +121,14 @@ func _build() -> void:
 		resume_btn.pressed.connect(_resume_game)
 		vb.add_child(resume_btn)
 
-	# 教学局：不进正式进度，不赌存档，只把规则走一遍
-	# 两课并排：第一课讲押注/出牌/倍率/收手，第二课讲筹码/保险/天赋与合成。
-	var tut_row := HBoxContainer.new()
-	tut_row.add_theme_constant_override("separation", 8)
-	tut_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_child(tut_row)
-
-	var tut_btn := _make_button("教 学 局", 196, 44)
+	# 教学局：不进正式进度，不赌存档，只把规则走一遍。
+	# 两节课收在二级菜单里 —— 主页要的是「开始 / 续跑 / 教学 / 库房」四级跳，
+	# 并排摆两个教学按钮会让主按钮和进阶按钮争同一层注意力。
+	var tut_btn := _make_button("教 学 局", 280, 44)
 	tut_btn.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
-	tut_btn.tooltip_text = "五分钟，只打一场。不用担心输 —— 教学局不扣钱也不丢牌组"
-	tut_btn.pressed.connect(_start_tutorial)
-	tut_row.add_child(tut_btn)
-
-	var tut2_btn := _make_button("进 阶", 76, 44)
-	tut2_btn.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
-	tut2_btn.tooltip_text = "第二课：筹码、保险、天赋与合成。同样只打一场，不扣钱"
-	tut2_btn.pressed.connect(_start_tutorial.bind(2))
-	tut_row.add_child(tut2_btn)
+	tut_btn.tooltip_text = "两节短课，每节只打一场。不用担心输 —— 教学局不扣钱也不丢牌组"
+	tut_btn.pressed.connect(_open_tutorial_menu)
+	vb.add_child(tut_btn)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -240,6 +238,92 @@ func _resume_game() -> void:
 	Profile.tutorial_request = false
 	Profile.resume_request = true
 	_go("res://main.tscn")
+
+
+# 两节课都从主页这一个按钮进去。用覆盖层而不是新场景：切场景要把菜单的淡入、
+# 齿轮、设置面板全部重建一遍，还得维护两份长得一样的界面。
+func _open_tutorial_menu() -> void:
+	if _tut_layer != null and is_instance_valid(_tut_layer):
+		return
+	var layer := Control.new()
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.z_index = 320
+	add_child(layer)
+	_tut_layer = layer
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.035, 0.028, 0.88)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(dim)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(cc)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	cc.add_child(box)
+
+	var title := Label.new()
+	title.text = "教 学 局"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	box.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "每节只打一场，不扣钱、不丢牌组。"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	box.add_child(sub)
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	box.add_child(gap)
+
+	box.add_child(_tut_lesson_entry("第 一 课　押注 · 出牌 · 倍率 · 收手",
+		"六幕。从押注一路讲到撤离，先学这节", 1, layer))
+	box.add_child(_tut_lesson_entry("第 二 课　筹码 · 保险 · 天赋",
+		"三幕。讲清楚一回合到底能出几张牌", 2, layer))
+
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(0, 6)
+	box.add_child(gap2)
+
+	var back := _make_button("返 回", 420, 40)
+	back.pressed.connect(_close_tutorial_menu)
+	box.add_child(back)
+
+
+# 一课一颗按钮 + 一行副标题：玩家选的是「哪一课」，标题要一眼能读完，
+# 解释放下面小字，别把两句不同长度的话挤进同一个按钮里。
+func _tut_lesson_entry(text: String, tip: String, lesson: int, layer: Control) -> Control:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 3)
+	var b := _make_button(text, 420, 48)
+	b.add_theme_color_override("font_color", Color("#FFE9AE"))
+	b.pressed.connect(func() -> void:
+		layer.queue_free()
+		_tut_layer = null
+		_start_tutorial(lesson))
+	col.add_child(b)
+	var d := Label.new()
+	d.text = tip
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d.add_theme_font_size_override("font_size", 13)
+	d.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	col.add_child(d)
+	return col
+
+
+func _close_tutorial_menu() -> void:
+	if _tut_layer != null and is_instance_valid(_tut_layer):
+		_tut_layer.queue_free()
+	_tut_layer = null
 
 
 func _start_tutorial(lesson := 1) -> void:

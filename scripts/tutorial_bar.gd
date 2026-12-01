@@ -129,8 +129,29 @@ func _follow() -> void:
 	var r := _target.get_global_rect()
 	# 外扩 9px：3px 的描边要整个落在控件外面。
 	# 只外扩 5px 的话描边会压进卡内边缘 —— 押注卡右上角的「+1」正好在那儿，会被吃掉。
-	_frame.position = global_position + r.position - Vector2(9, 9)
 	_frame.size = r.size + Vector2(18, 18)
+	_frame.pivot_offset = _frame.size * 0.5
+	# 手牌是扇形排的，卡片本身带着几度倾斜。get_global_rect() 给的是未旋转的包围盒，
+	# 照着它画的框是立正的、跟卡片错开一个角。角度要单独取出来套在框上。
+	# 只取角度不取缩放：描边要跟着卡片转，但厚度不能被摊薄或加粗。
+	_frame.rotation = _target_angle()
+	_frame.position = global_position + r.get_center() - _frame.size * 0.5
+
+
+# 角度可能挂在任意一层：手牌的倾斜在卡面板上，押注卡和收手按钮自身没有旋转。
+# 顺着第一条子链往下加，取累积角度 —— 子链最多几层，直接循环就够。
+func _target_angle() -> float:
+	var ang := 0.0
+	var node: Node = _target
+	var depth := 0
+	while node != null and depth < 6:
+		if node is Control:
+			ang += (node as Control).rotation
+		if node.get_child_count() == 0:
+			break
+		node = node.get_child(0)
+		depth += 1
+	return ang
 
 
 func _process(delta: float) -> void:
