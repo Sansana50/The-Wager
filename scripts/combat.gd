@@ -55,12 +55,16 @@ var forced_bet_roll := -1.0    # >= 0 时代替随机（UI 掷出来的就是它
 
 
 func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
-		augments: Array = [], depth: int = 0, player_max_hp: int = -1) -> void:
+		augments: Array = [], depth: int = 0, player_max_hp: int = -1,
+		seed_value: int = -1) -> void:
 	stage_index = depth
 	finished = false
 	player_won = false
 	round_index = 1
-	rng.randomize()   # 每场战斗独立随机，别让所有战斗共用一条随机序列
+	if seed_value >= 0:
+		rng.seed = seed_value   # 同 seed 同牌序：测试复现、以后做每日挑战都靠它
+	else:
+		rng.randomize()   # 每场战斗独立随机，别让所有战斗共用一条随机序列
 	player_turn_active = false
 	player_cash = BASE_CASH
 	dealer_cash = float(opponent.get("cash", BASE_DEALER_CASH))
@@ -96,6 +100,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 		extra += int(opponent["extra_chips"])
 	if extra > 0:
 		dealer.chips_per_turn += extra
+		dealer.draw_per_turn += extra
 		dealer.hand_size += extra
 
 	_apply_augments(augments)
@@ -129,7 +134,7 @@ func _setup_gambler(g: Gambler, deck_cards: Array, hp: int, max_hp: int = -1) ->
 	g.bust_easy_discount = 0.0
 	g.free_first_card = false
 	g.damage_mult = 1.0
-	g.setup(deck_cards, hp)
+	g.setup(deck_cards, hp, rng)
 	# 血上限与当前血量分开：跨场带过来的血只有当前值变低，上限永远是 100
 	if max_hp > 0:
 		g.max_bankroll = maxi(max_hp, g.bankroll)
@@ -186,6 +191,7 @@ func _apply_augments(ids: Array) -> void:
 				player.start_multiplier = 1.5
 			"pump":
 				player.hand_size += 1
+				player.draw_per_turn += 1
 				# 抽到的牌得有筹码才打得出去 —— 光多抽一张没什么用。
 				player.free_first_card = true
 			"deep_pocket":
@@ -197,8 +203,10 @@ func _begin_round() -> void:
 	# 护城河：上一回合剩下的保险会被 start_turn 保留，flag 在那一刻被消费掉。
 	# 所以要先把「保留了多少」记下来，回合开始后播报给玩家看。
 	var kept_ins := player.insurance if player.insurance_keep else 0
-	player.start_turn()
-	dealer.start_turn()
+	# 开场那一手抽 3，之后每回合只补 1 —— 手牌不清空，攒着等时机
+	var first := round_index == 1
+	player.start_turn(first)
+	dealer.start_turn(first)
 
 	# 收税人：每两回合从你桌上拿走 1 个筹码
 	if dealer_rule == "tax" and round_index % 2 == 0 and player.chips > 0:
@@ -264,9 +272,11 @@ func play_card(index: int, bet: int = 1) -> bool:
 	else:
 		player.chips -= bet
 	player.hand.remove_at(index)
-	player.discard_pile.append(card)
-
+	# 先进 limbo：结算期间这张牌不在任何 zone，抽牌效果不会把它洗回牌堆
+	player.limbo.append(card)
 	var did_bust := _resolve_bet(player, card, bet)
+	player.limbo.clear()
+	player.discard_pile.append(card)
 	state_changed.emit()
 
 	if player.bankroll <= 0:
@@ -313,7 +323,6 @@ func _finish_player_turn(skip_cash: bool) -> void:
 			_finish(true)
 			return
 
-	player.discard_hand()
 	_dealer_act()
 
 
@@ -328,8 +337,11 @@ func _dealer_act() -> void:
 		var bet := mini(dealer_bet, dealer.chips)
 		dealer.chips -= bet
 		dealer.hand.remove_at(0)
+		dealer.limbo.append(card)
+		var dealer_busted_now := _resolve_bet(dealer, card, bet)
+		dealer.limbo.clear()
 		dealer.discard_pile.append(card)
-		if _resolve_bet(dealer, card, bet):
+		if dealer_busted_now:
 			dealer_busted = true
 			state_changed.emit()
 			if dealer.bankroll <= 0:
@@ -351,7 +363,6 @@ func _dealer_act() -> void:
 			_finish(false)
 			return
 
-	dealer.discard_hand()
 	round_index += 1
 	_begin_round()
 
@@ -615,6 +626,9 @@ func _deck_count(side: Gambler, id: String) -> int:
 	for c in side.discard_pile:
 		if GameData.card_id(c) == id:
 			n += 1
+	for c in side.limbo:
+		if GameData.card_id(c) == id:
+			n += 1
 	return n
 
 
@@ -689,9 +703,9 @@ func preview_play(index: int, bet: int) -> Dictionary:
 	var before := _snapshot_player()
 	var damage_before := player.expected_cash(player_cash)
 
-	# 按 play_card 的顺序模拟：拿走手牌 → 处理免费 / 扣筹码 → 结算
+	# 按 play_card 的顺序模拟：拿走手牌 → 进 limbo → 处理免费 / 扣筹码 → 结算
 	player.hand.remove_at(index)
-	player.discard_pile.append(card)   # play_card 也是先丢进弃牌堆，孤张要数它
+	player.limbo = [card]   # 孤张要数它；真结算完 play_card 也会落到弃牌堆
 	if player.next_free:
 		player.free_charges = maxi(player.free_charges - 1, 0)
 		player.next_free = player.free_charges > 0
@@ -731,6 +745,7 @@ func _snapshot_player() -> Dictionary:
 		"hand": player.hand.duplicate(),
 		"draw_pile": player.draw_pile.duplicate(),
 		"discard_pile": player.discard_pile.duplicate(),
+		"limbo": player.limbo.duplicate(),
 	}
 
 
@@ -749,6 +764,7 @@ func _restore_player(s: Dictionary) -> void:
 	player.hand = s["hand"]
 	player.draw_pile = s["draw_pile"]
 	player.discard_pile = s["discard_pile"]
+	player.limbo = s["limbo"]
 
 
 # ---------- 给 UI 的查询 ----------

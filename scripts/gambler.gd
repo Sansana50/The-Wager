@@ -17,9 +17,12 @@ const BUST_MAX := 0.85
 # （最紧到只露出 HAND_REVEAL_MIN 的卡宽），不会溢出屏幕。
 
 # 以下都做成实例变量，因为天赋会改它们
-var hand_size := 3
+var hand_size := 3          # 开场那一手抽几张
+var draw_per_turn := 1      # 之后每回合补几张（手牌不清空，攒着等时机）
+var hand_cap := 6           # 手牌上限，超出的抽牌直接进弃牌堆
 var chips_per_turn := 3
 var chip_cap := 9
+var rng: RandomNumberGenerator = null   # 由 Combat 注入；同 seed 同牌序
 var bet_bust: Array = [0.10, 0.20, 0.35]
 var bet_gain_table: Array = [1, 3, 6]
 var start_multiplier := 1.0
@@ -61,9 +64,13 @@ var can_bust := true
 var draw_pile: Array = []
 var hand: Array = []
 var discard_pile: Array = []
+# 结算中的牌：play_card 先把它从手上摘下来，结算完才进弃牌堆。
+# 不借道 limbo 的话，抽牌类效果会把「正在打的这张」洗回牌堆又抽回手 —— 同一张卡能打两次。
+var limbo: Array = []
 
 
-func setup(cards: Array, hp: int) -> void:
+func setup(cards: Array, hp: int, r: RandomNumberGenerator = null) -> void:
+	rng = r
 	bankroll = hp
 	max_bankroll = hp
 	insurance = 0
@@ -71,12 +78,13 @@ func setup(cards: Array, hp: int) -> void:
 	multiplier = 1.0
 	bets_this_turn = 0
 	draw_pile = GameData.normalize_deck(cards)
-	draw_pile.shuffle()
+	_shuffle(draw_pile)
 	hand.clear()
 	discard_pile.clear()
+	limbo.clear()
 
 
-func start_turn() -> void:
+func start_turn(first_round := false) -> void:
 	if keep_insurance_always:
 		pass
 	elif insurance_keep:
@@ -93,7 +101,7 @@ func start_turn() -> void:
 	next_free = free_charges > 0
 	bust_immune = 0
 	chips = mini(chips + chips_per_turn, chip_cap)
-	draw(hand_size)
+	draw(hand_size if first_round else draw_per_turn)
 
 
 func draw(count: int) -> void:
@@ -103,8 +111,30 @@ func draw(count: int) -> void:
 				return
 			draw_pile = discard_pile.duplicate()
 			discard_pile.clear()
-			draw_pile.shuffle()
-		hand.append(draw_pile.pop_back())
+			_shuffle(draw_pile)
+		var card: Dictionary = draw_pile.pop_back()
+		if hand.size() >= hand_cap:
+			# 超抽（手牌已满）：多出来的牌明确进弃牌堆，而不是凭空消失
+			discard_pile.append(card)
+		else:
+			hand.append(card)
+
+
+# 洗牌走 Gambler 自己的 rng，不用 Array.shuffle() —— 那个吃全局 RNG，没法复现。
+func _shuffle(arr: Array) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := _rand_i(i + 1)
+		var tmp = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+
+
+func _rand_i(n: int) -> int:
+	if n <= 1:
+		return 0
+	if rng == null:
+		return randi() % n
+	return rng.randi() % n
 
 
 func discard_hand() -> void:

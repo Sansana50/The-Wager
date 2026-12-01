@@ -295,7 +295,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 37 个测试（见「三十七个测试」一节的完整命令清单）
+├── tests/                  # 39 个测试（见「三十九个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -380,7 +380,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十七个测试
+## 三十九个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -419,6 +419,8 @@ godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡�
 godot --headless --path . --script res://tests/test_face_lv.gd      # 卡面等级三色 + 天赋竖卡 + 「会给这些牌」
 godot --headless --path . --script res://tests/test_theme_var.gd    # UI 质感：字体层级 / 面板投影高光 / 金色渐变填充
 godot --headless --path . --script res://tests/test_bugfix.gd      # 血条补间 / 护城河保留 / 伤害播报 / 幽灵卡文案
+godot --headless --path . --script res://tests/test_zones.gd       # 牌只在一个 zone / limbo 不被抽回 / 手牌节奏
+godot --headless --path . --script res://tests/test_seed.gd        # 同 seed 同牌序同结局
 ```
 
 ---
@@ -574,7 +576,7 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 玩家反馈“不知道自己还有多少血、卡太大、天赋看不懂”，集中改了一批。
 
 - **血条写数字**：`main.gd` 的 `_style_bar()` 改成返回一个叠在条上的 Label；条自身改成轮廓圆角 = 高/2 的胶囊，字带 4px 黑描边（在金条与暗底上都能认）。截图：庄家「50 / 50」、玩家「100 / 100」。
-- **手牌上限 6 张**：`gambler.gd` 的 `MAX_HAND := 6` + `draw()` 开头拦截。每回合仍抽 3 张（`combat.BASE_HAND_SIZE` 未动），抽牌卡可以堆到 6。顺手把手牌缩到 `HAND_CARD_SC = 0.85`（170×237），腾出中间的桌面空间。
+- **手牌上限 6 张**：`gambler.gd` 的 `MAX_HAND := 6` + `draw()` 开头拦截。（当时只写了描述、没真落地；2026-12-01 才以 `hand_cap` 实现，见下面「手牌节奏」一节。）每回合仍抽 3 张（`combat.BASE_HAND_SIZE` 未动），抽牌卡可以堆到 6。顺手把手牌缩到 `HAND_CARD_SC = 0.85`（170×237），腾出中间的桌面空间。
 - **天赋竖卡 + 字徽记**：`card_view.make_augment` 宽 250→300（比例同卡面）；新增 `GameData.AUGMENT_MARK`（全 25 个天赋各一个汉字 + 族名，如 护/defend、码/resource、转/deck）与 `AUGMENT_TONES`（六族六色）。图标就是汉字：看一眼就知道这张卡干吗。要真图标得另做美术。
 - **「本局战况」重做**：右下小按钮不再只列一串字，改成三堆真卡面（手牌 / 抽牌堆 / 弃牌堆，数量相加 = 牌组总数），每张小卡都点得开、弹出 1.0 倍大卡面 + 当前挡位的动态文案。位置在 `overlays.gd` 的 `show_run_deck()` / `show_run_card()`。
 - **字号归并**：全局散着 13 / 14 / 15 / 16 / 17 五档字号，差 1px 看不出层级只觉得乱。压成「注释 14 / 正文 16」两档（13→14、15→16、17→16，共 36 处）。18/19/20 是标题级，目视本就接近，不动。`card_view.gd` 刻意不改：卡面是定高排版，字一大就溢出。
@@ -681,6 +683,16 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 ### 代价
 
 庄家手牌从「一眼看全」变成「要悬停才看得见」，庄家区高度也从 ~114 涨到 ~208。
+
+## 手牌节奏 + 三处审计修复（2026-12-01）
+
+照着 `card-game` 那套验收标准把项目过了一遍，顺手把抽牌节奏也改了。
+
+- **开场各抽 3 张，之后每回合只补 1 张，手牌不清空**（`gambler.gd` 的 `hand_size` = 3 / `draw_per_turn` = 1）。原来每回合都抽 3、打完清空；现在手牌是库存 —— 攒着能一次打三张，不留就每回合一张。上限 `hand_cap = 6`，超抽的牌在 `draw()` 里明确进弃牌堆，不会凭空消失。
+  - 庄家同一套规则。它的 `_dealer_act` 是「手牌打空」循环，所以自然变成每回合 1 张 —— 敌人强度基线因此整体下降（押 1 ≈ 3.3/回合，押 2 ≈ 13，押 3 ≈ 39），`test_enemy_strength` 的期望值已按新机制重算。要恢复旧强度只能加押注档位或改庄家抽牌数，那是另一个决定。
+- **limbo：出牌不再先丢进弃牌堆**（`combat.gd` 的 `play_card`）。原来顺序是「摘出手牌 → 进弃牌堆 → 结算」，「头彩」这类抽牌效果在牌堆见底时会把弃牌堆整个洗回来 —— 包括这张**正在打的牌**，于是同一张卡能打两次（探针实测 `same_card_back_in_hand=true`）。现在结算期间它待在 `Gambler.limbo`（不算任何 zone），结算完才落进弃牌堆。`_deck_count`（孤张判定）与 `_preview_play` 一并跟上。
+- **洗牌走自己的种子**（`gambler.gd` 的 `_shuffle` / `Combat.setup(..., seed_value)`）。`Array.shuffle()` 吃全局 RNG、`rng.randomize()` 每次换种子，同 seed 也复现不了。现在牌堆用 Fisher-Yates 配 `Combat.rng`，`setup` 传 `seed_value >= 0` 时固定。这是以后做每日挑战、复现「这局很怪」的地基。
+- 新测试：`test_zones.gd`（40 场 330 回合，每步检查 uid 守恒 + 不重复 + 手牌节奏 + limbo 回归）、`test_seed.gd`（同 seed 轨迹一致、换 seed 必变）。
 
 ## 图鉴搜索（2026-12-01）
 
