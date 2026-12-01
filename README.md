@@ -2,7 +2,239 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：30 个测试全部通过；Windows exe 与 Android APK 均已打包。
+> 已用 **Godot 4.7.2** 验证：39 个测试全部通过。
+> `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
+
+---
+
+# 项目状态（交接用）
+
+> 这一节是**技术交接**，比下面那些叙述性章节先读。
+> 最后更新：2026-12-01，最新提交 `32036bf`，39 个测试全绿。
+
+## 1. 基本盘
+
+| 项 | 值 |
+|---|---|
+| 项目路径 | `C:\Users\Administrator\Documents\deepseek-harness\default-workspace\godot-m0`（仓库根就是这一层） |
+| 引擎 | Godot **4.7.2**，`project.godot` 里 `config/features=PackedStringArray("4.7")` |
+| 引擎可执行文件 | `C:\Users\Administrator\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe`（用 console 版才有 stdout） |
+| 项目名 | `下注`（`config/name`）→ **用户数据目录是 `C:\Users\Administrator\AppData\Roaming\Godot\app_userdata\下注\`** |
+| 入口场景 | `res://menu.tscn`（`run/main_scene`） |
+| 渲染器 | `mobile`（`renderer/rendering_method.mobile="mobile"`），不是 forward_plus |
+| 窗口 | 基准 1280×720，`stretch/aspect="expand"`，可全屏 |
+| 版本控制 | 本地 git，分支 `main`，身份 `dsh-agent / dsh-agent@localhost` |
+| 打包 | `export_presets.cfg` 在仓库根；`build/` 里的 exe/apk 是 **2026-11-27** 打的，之后改了 30+ 个提交，需要重打 |
+
+### 四条常用命令
+
+```bash
+GODOT="C:/Users/Administrator/Downloads/Godot_v4.7.2-stable_win64.exe/Godot_v4.7.2-stable_win64_console.exe"
+P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
+
+"$GODOT" --path "$P" main.tscn                              # 跑游戏
+"$GODOT" --headless --path "$P" --script res://tests/test_combat.gd   # 跑单个测试
+"$GODOT" --path "$P" main.tscn -- shotbattle                # 自拍截图（见下）
+"$GODOT" --headless --path "$P" --check-only --script res://scripts/xxx.gd  # 单文件语法检查
+```
+
+**截图落点固定是 `C:/Users/Administrator/AppData/Roaming/Godot/app_userdata/下注/shot.png`**，跑完会打印一行 `SHOT_SAVED:<路径>`。别去读旧目录 `Roguelike Card M0/shot.png`（那是改名前的残留，会让你以为截图没生成）。
+
+## 2. 目录与文件地图
+
+367 个受版本控制的文件，其中 **36 个脚本**、**39 个测试**、**26 个工具**、**4 个 shader**。
+
+| 目录 | 负责什么 |
+|---|---|
+| `scripts/` | 全部游戏逻辑与界面（没有编辑器里搭的场景，见 3.2） |
+| `tests/` | 39 个 `SceneTree` 无头测试，一个文件一件事 |
+| `tools/` | 一次性 / 开发期脚本（Python 做图与文档、GDScript 导出内容） |
+| `docs/` | 设计文档 + `docs/img/` 里由游戏本体渲染出来的卡面图 |
+| `assets/enemies/` | 15 张敌人立绘（占位，`gen_enemy_art.py` 生成） |
+| `assets/models/` | 3D 试验残留（不再被引用） |
+| `shaders/` | `card_foil_2d.gdshader`（卡面镭射）、`rounded_mask.gdshader` |
+| 根目录 | `menu.tscn` / `main.tscn` / `shop.tscn` / `codex.tscn` / `foil_studio.tscn` 等场景壳，都只挂一个脚本 |
+
+### 关键脚本（按重要度）
+
+| 文件 | 行数量级 | 职责 |
+|---|---|---|
+| `scripts/game_data.gd` | ~1500 | **唯一数据源**：36 张卡 + 三级数值 + 三级文案 + 27 个天赋 + 15 个敌人 + 三档难度 + 价目表 + 高亮规则 |
+| `scripts/combat.gd` | ~700 | 一场战斗的全部规则：押注、结算、爆牌、庄家行动、腐蚀降级、seed |
+| `scripts/gambler.gd` | ~150 | 单侧的牌堆状态机：手牌 / 抽牌堆 / 弃牌堆 / **limbo** / 筹码 / 保险 |
+| `scripts/main.gd` | ~2700 | 战斗界面与整局流程（历史上最大，已瘦身两轮，仍有 2700 行） |
+| `scripts/main_ui.gd` | ~600 | 从 main.gd 拆出来的**界面骨架**（血条、庄家区、桌面、押注行、日志） |
+| `scripts/card_view.gd` | ~700 | 卡面渲染：真值卡面 / 牌背 / 小卡 / 天赋竖卡 / 镭射层 |
+| `scripts/overlays.gd` | ~700 | 所有覆盖层：奖励三选一、卡店、当铺、事件、结算、撤离 |
+| `scripts/profile.gd` | ~300 | 存档、难度、金币、图鉴进度、存档续跑 |
+| `scripts/juice.gd` | ~250 | 手感层：飘字、飞行、血条追赶、收手演出 |
+| `scripts/shot.gd` | ~400 | 截图模式的全部 `-- shot*` 分支（**往这里加新图**） |
+| `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
+| `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
+
+### 39 个测试
+
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones`
+
+## 3. 架构决策（改东西前必须知道）
+
+### 3.1 数据：全是 GDScript 静态常量表，**没有 .tres / .json**
+
+`game_data.gd` 里 `const CARDS := [...]`、`const OPPONENTS := [...]` 就是数据库。理由：改数值不用开编辑器，diff 可读，测试能直接读。
+
+- 卡实例是 `{id, lv, affix, uid}` 字典，**uid 是身份**，`id` 是模板。判「同一张卡」用 uid，判「同名卡」用 id。
+- 三级数值在 `CARD_LV`，三级文案在 `CARD_DESC`，策略文案在 `CARD_STRATEGY`（不含数字，防三处漂移）。
+- 用户覆盖：`user://card_overrides.cfg` 里 24 张卡的文本会**盖住** `CARD_DESC`，战斗中的动态数字叠在覆盖文本之上。
+
+### 3.2 界面：全部用 GDScript 现搭，**没有编辑器里摆的场景**
+
+`.tscn` 只负责「挂一个脚本」。所有控件在 `_ready()` / 工厂函数里 `new()` 出来。理由：AI 改 UI 不需要开编辑器。
+
+**代价**：布局问题只能靠 `dump_layout.gd` 打坐标，而且 **Label 的 `size.x` 常是 1.0**（受最小尺寸约束），只有设了 `custom_minimum_size` 的控件坐标可信。
+
+### 3.3 通信：**没有事件总线 autoload**
+
+`project.godot` 的 `[autoload]` 只有一个 `Music`（跨场景 BGM）。`McpInteractionServer` 被注释掉了。
+
+- 战斗内用 `Combat` 的 signal：`message` / `state_changed` / `card_degraded` / `busted` / `round_started`。
+- 界面层大量**直接调用**（`m._refresh_ui()` 这类），不是解耦架构。改一个函数的签名要 grep 全项目。
+
+### 3.4 输入：**没有自定义 InputMap action**
+
+只有键盘 `ui_cancel`（关覆盖层，5 个文件各写一遍）。其余全是 `gui_input` + 鼠标轮询：
+
+- 悬停预览：`main._process()` 里 `_update_preview_at(get_global_mouse_position())`（单源轮询，**不要改回 `mouse_entered` 信号**，以前两套驱动打架出过三个 bug）。
+- 庄家手牌翻面：同样在 `_process` 里 `_update_dealer_hover(mouse)`。
+
+### 3.5 存档：5 个 `user://` 文件 + 无痕模式
+
+| 文件 | 谁写 | 内容 |
+|---|---|---|
+| `profile.json` | `profile.gd` | 金币、图鉴进度、难解锁、**上一局的续跑点**、天赋选择、`seen_tips` |
+| `settings.cfg` | `settings.gd`（ConfigFile） | 9 项设置 |
+| `card_overrides.cfg` | 编辑器（`codex.gd`） | 用户改过的卡面文本 |
+| `foil_styles.cfg` | `foil_styles.gd` | 每张卡的镭射样式 |
+| `shot.png` | `shot.gd` | 截图产物 |
+
+**没有单独的 `run_save.json`**，续跑点存在 `profile.json` 里。
+
+- `Profile.save_now()` / `load_now()` 是手写的逐字段校验（`load_now` 遇损坏 JSON 会保留原值而不是清零）。
+- `persist` 默认 `false`，只有 `menu._ready` / `main._ready` 打开。
+- **任何 `-- shot*` 参数都调 `lock_disk()`**，测试与截图绝不碰玩家存档。新加测试必须自己 `lock_disk()`（`test_save` / `test_settings` 已有范式）。
+
+### 3.6 测试判据：退出码 + `^  FAIL` 行 + `SCRIPT ERROR`
+
+**不能只看 "ALL PASS" 字符串**——早期有 4 个测试本来就不打印这句话。正确判法：
+
+```bash
+out=$("$GODOT" --headless --path "$P" --script res://tests/test_xxx.gd 2>&1); rc=$?
+echo "$out" | grep -c "^  FAIL"      # 必须为 0
+echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
+# rc 必须为 0
+```
+
+一次跑全部要用循环 + 上面三条判据，**不要**依赖某一行输出。
+
+## 4. 已完成模块
+
+| 模块 | 关键文件 | 提交 / 说明 |
+|---|---|---|
+| 战斗核心（同规则对赌） | `combat.gd` `gambler.gd` | 伤害 =（兑现系数 + 加成）× 倍率²，倍率**无上限** |
+| 36 张卡 × 三级 × 词条 | `game_data.gd` `CARD_LV` `CARD_DESC` | 等级管数值、词条管机制，融合产物无词条 |
+| 15 个敌人 | `game_data.gd` `OPPONENTS` | 无 AI：行为只来自 `bankroll/bet/extra_chips/cash/can_bust/deck/rule` |
+| 三档难度 | `game_data.gd` `MODES` `profile.gd` | 新手（免费入场 / `lose_deck:false` / 金币 ×0.2）、普通（100 金 / ×1.0）、困难（233 金 / ×4.0） |
+| 搜打撤无尽流程 | `main.gd` `overlays.gd` | 6 场一个阶段，打完选「收手 / 继续下一阶段」 |
+| 27 个天赋 | `game_data.gd` `AUGMENTS` | 五类 kind，天赋竖卡渲染 |
+| 合成系统 | `fuse_screen.gd` `profile.gd` | 3 同名同级 → +1 级；收集 ≥11 才解锁；带词条素材要二次确认 |
+| 卡店 / 当铺 / 卡组 / 图鉴 | `shop_screen.gd` `pawn_screen.gd` `collection_screen.gd` `codex.gd` | 卡价 = 稀有度：`TIER_PRICE [40,80,140]` × `PRICE_LV_MULT [1,3,9]` × 词条 1.45 |
+| 教学局六幕 | `tutorial.gd` `tutorial_bar.gd` | 一场真的对局，不是假动画 |
+| 存档 + 续跑 | `profile.gd` | `8f2d78c` |
+| 9 项设置 | `settings.gd` `settings_panel.gd` | 覆盖层实现（不是独立场景，否则丢本局） |
+| 音频 13 音效 + 1 BGM | `audio.gd` `sfx.gd` `music.gd` | 合成音，0 外部素材 |
+| 卡面镭射（2D 加色层） | `shaders/card_foil_2d.gdshader` `foil_styles.gd` | 8 种样式，工坊可调，按 `card_id` 存 |
+| 卡面等级三色 | `card_view.gd` | Lv1 绿 / Lv2 蓝 / Lv3 紫，罗马数字与档位字同色 |
+| 结算演出四处 | `juice.gd` `overlays.gd` `main.gd` | `0331553`（赢的退场 / 战利品翻牌 / 收手滚倍率 / 撤离滚金币） |
+| 战斗卡面动态数字 | `game_data.gd` `desc_at_bet()` | 押注档位一变，手牌描述里的公式换成真数字（`ccebfe1`） |
+| 手牌节奏 + limbo + seed | `combat.gd` `gambler.gd` | `32036bf`：开场抽 3、之后每回合抽 1、上限 6；牌堆 limbo 修掉「抽到正在打的牌」；`setup(..., seed)` 可复现 |
+| 隐藏卡「底牌」 | `ace_shot.gd` | 零爆牌击败庄家·本尊掉落，图鉴不显示 |
+| Word/PDF 说明书 | `tools/build_doc.py` | 32 页，数字全部由 `tools/dump_content.gd` 从代码导出 |
+
+## 5. 未完成 / 进行中
+
+1. **平衡待定（最要紧）**：`32036bf` 把手牌节奏改成「每回合抽 1」后，庄家每回合只出 1 张牌，`押 1` 档的敌人伤害从 13 掉到 **3.3**，胜率普遍升到 100%（押 3 策略下 tier1/tier2 除了霉运 56% 全是 90-100%）。已给用户三个方案，**尚未拍板**：
+   - **A. 提高押注档位**（押 1 的敌人改成押 2，3.3→12.8 正好回旧基线，一行改动）——我推荐这个
+   - B. 让庄家也攒牌（每回合最多出 N 张，攒够打一次大的，要写庄家节奏）
+   - C. 接受变简单，难度靠深层阶段和敌人拉
+2. **`build/` 需要重打**：现有 exe/apk 是 11-27 的，之后 30+ 提交没进包。
+3. **敌人立绘是占位**：`assets/enemies/*.png` 由 `tools/gen_enemy_art.py` 程序生成，等真美术。
+4. **每日挑战**：seed 已经能复现了，但还没有入口。
+5. **教学局只到第二课**：六幕主流程完整，后续课（`bb2453f` 之后）没有。
+
+## 6. 已知问题 + 试过但无效的方案
+
+### 6.1 已知问题
+
+| 问题 | 现状 |
+|---|---|
+| `test_content` 的「Lv3 透支」**偶发失败**（只在全量跑时，单独跑 10 次全过） | 已加现场诊断（`ea46cc9`），**未复现、未修** |
+| 爆率有两个上限 | `gambler.gd:14 BUST_MAX := 0.85`，但 `combat.gd:166/418/423` 用 `0.95`。用户说过「统一上限已取消」，**代码里仍是两个值** |
+| `-- shotbattle` 落点不稳定 | 有时落在「选择你的牌组」；`-- shottutorial` 最稳 |
+| 桌面中间空 | 倍率曾搬到正中（`21f5544`），被用户否掉，已 `Revert`（`5ce4d71`） |
+| MCP 的 `godot_*` 工具**全坏** | `bridge spawn failed: spawn node ENOENT`。**不要修**，直接用 `ops_bash` 拉 exe（见 1 的命令） |
+| `main.gd` 仍 2700 行 | 已瘦身两轮（`ab239f4` `2059b16`），还可继续拆押注行、日志、牌桌 |
+| `_process` 里有调试 `print` | **已完成清理**，若再看到 `DBGHIT` 说明有人又加了没删 |
+
+### 6.2 试过但无效（不要重复）
+
+| 试过的 | 为什么不行 |
+|---|---|
+| **全 3D 牌桌**（`table3d` `hand3d` `battle3d`） | 能做出来，但**楔形 bug 修不了**（8 段 fx 里 `sqrt(edge_dist)` 取负产生 NaN，`NaN*0=NaN` 污染整块，最后靠每段加 `if (fx_x > 0.0001)` 才修掉——那是 2D shader 的修法）；且比 2D 贵得多。**已全部移除**（`147e80c`），`assets/models/` 是残留 |
+| **holo-cards 的 2D 箔面 v1**（照搬参考站思路） | 被判「太差」，整批回滚。真因：参考站靠 WebGL2 + HDR/glow，而项目是 `mobile` 渲染器没有那些 |
+| **`viewport/hdr_2d = true`** | 会把整个 2D 画面压暗（hpline 绿从 42 掉到 15），glow 改 LDR 阈值 0.93 |
+| **纯色镭射** | 像荧光笔涂抹，改成银白底掺 55% 彩虹 |
+| **卡面装饰 / 卡图** | 用户明确否掉，不要再提 |
+| **编辑器里改卡数值** | 用户取消了这个需求 |
+| **爆率上限统一 0.85** | 用户取消（但代码里的双值还在，见 6.1） |
+| **血条红色段（预告即将被打掉的血）** | 用户要求删（`7514a8b`），现在只有金=本金、半透明蓝=保险 |
+| **在庄家信息行预告「下一手 N」** | 用户要求删（`ef4ec0e`）。这是主题选择（赌博=不完全信息），**不是疏漏**，不要好心加回来 |
+| **牌背内层 1px 细金边** | 缩放 + 旋转后抗锯齿把它啃成虚线，像裁切线。只保留外层一道金边 |
+| **倍率上限 10** | 用户要求删，倍率现在无上限，`test_card_levels` 断言了这一点 |
+| **PowerShell 重写含中文的文件** | 编码必坏。用 Python `io.open(..., encoding='utf-8', newline='\n')` 或 edit/write 工具 |
+| **`Array.shuffle()` 做可复现洗牌** | 它吃全局 RNG，不受 `Combat.rng` 控制。牌堆已改自写 Fisher-Yates |
+| **`mouse_entered` 信号驱动悬停** | 会和 `_process` 轮询打架，出过「第一张卡无预览 / 离开卡面预览不消失 / 卡点不动」三个 bug。统一用轮询 |
+| **`Label.text` 判断日志内容** | `RichTextLabel.append_text()` 不改 `.text`，断言要读 `get_parsed_text()` |
+
+## 7. 最近一次失败的测试 / 报错原文
+
+### 7.1 `test_enemy_strength`（2026-12-01，`32036bf` 改手牌节奏后整片挂掉，已按新机制重算期望值）
+
+```
+FAIL  新手庄家　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白给率 0%
+FAIL  小鬼　　　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白给率 0%
+FAIL  老千　　　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白给率 0%
+FAIL  铁算盘　　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白给率 0%
+FAIL  收税人　　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白给率 0%
+FAIL  腐蚀者　　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白给率 0%
+```
+
+原因：庄家 `_dealer_act` 是「手牌打到空为止」的循环，抽 1 张/回合 → 每回合只出 1 张。**这不是 bug，是机制变化**；期望值已按实测重算（押 1≈3.3 / 押 2≈13 / 押 3≈39），但**平衡本身仍是未决定项**（见 5.1）。
+
+### 7.2 环境错误：MCP 的 Godot 桥
+
+```
+godot_ping → bridge spawn failed: spawn node ENOENT
+```
+
+之后本会话的 `godot_*` 工具全部 `unknown tool`。**不要试图修桥**，用 `ops_bash` + 引擎 exe 直连（第 1 节四命令）。
+
+### 7.3 曾踩过的解析期错误（都修了，留作模式识别）
+
+```
+Parse Error: Function "r()" not found in base self.        # 静态函数里调用 var r := func(...)
+Parse Error: Unindent doesn't match the previous indentation level   # 多行 lambda
+Cannot infer the type with "="                            # create_tween() 要显式标 Tween
+Condition "!is_valid()" is true                           # PCRE 不认 \u2013，必须用真的 – 字符
+```
 
 ---
 
@@ -402,6 +634,7 @@ godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 
 godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场景全部实例化一遍（防「灰屏启动」）
 godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
 godot --headless --path . --script res://tests/test_save.gd         # 无痕存档：写盘 → 清内存 → 读回
+godot --headless --path . --script res://tests/test_save_guard.gd   # 坏档/未来版本档不被当成正常存档 + 卡组可凑性判定
 godot --headless --path . --script res://tests/test_run_save.gd     # 续跑存档点：一局进行中的状态原样往返
 godot --headless --path . --script res://tests/test_resume_flow.gd  # 续跑接线：菜单按钮 + main 的启动分支
 godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
