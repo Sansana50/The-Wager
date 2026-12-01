@@ -351,7 +351,8 @@ func show_augment_select() -> void:
 		15, Color(0.75, 0.75, 0.8))
 
 	var row := _row(18)
-	pool.shuffle()
+	# 候选顺序也走局内 RNG：每日挑战里同一天两局，三张卡摆的位置要一样
+	m.shuffle_rng(pool)
 	for id in pool.slice(0, 3):
 		row.add_child(m.cards.make_augment(str(id), m._on_augment_clicked.bind(str(id))))
 
@@ -530,6 +531,10 @@ func show_extract() -> void:
 
 	_sub(extract_note(), 15, Color(0.62, 0.66, 0.60))
 
+	if m.daily:
+		_sub("每日挑战 · %s　同一天所有人、同一副牌序。" % m.daily_day,
+			14, Color(0.55, 0.60, 0.55))
+
 	if Profile.first_time("extract"):
 		_tip("离场 = 拿走桌上的钱。继续 = 再赌一个阶段，输了全没。")
 
@@ -567,7 +572,7 @@ func extract_note() -> String:
 # ------------------------------------------------------------
 func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictionary = {}) -> void:
 	_begin()
-	_title("你收手了", 32, UiTheme.C_GOLD)
+	_title("你收手了" + (" · 今日通关" if m.daily else ""), 32, UiTheme.C_GOLD)
 	# 钱要「数」出来，不是一句话告诉你带出了多少。
 	# 这一局所有的小心翼翼都兑现在这个数字上，它值得多停 0.7 秒。
 	var gold := Label.new()
@@ -588,7 +593,10 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 	if not forged.is_empty():
 		body += "\n「锻炉」把「%s」永久升到了 Lv%d。" % [
 			GameData.card_name(forged), GameData.card_lv(forged)]
-	body += "\n本次入场费 -%d　｜　银行现有 %d" % [GameData.mode_fee(Profile.mode), Profile.bank]
+	if m.daily:
+		body += "\n每日挑战免入场费　｜　银行现有 %d" % Profile.bank
+	else:
+		body += "\n本次入场费 -%d　｜　银行现有 %d" % [GameData.mode_fee(Profile.mode), Profile.bank]
 	_sub(body, 16, Color(0.78, 0.78, 0.82))
 
 	if Profile.first_time("extract_done"):

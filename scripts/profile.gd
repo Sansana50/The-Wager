@@ -42,6 +42,12 @@ static var run: Dictionary = {}
 # 菜单点「继续上一局」时置 true，main.tscn 起来后读一次并清掉（同 tutorial_request）。
 static var resume_request := false
 
+# 菜单点「每日挑战」时置 true，main.tscn 起来后读一次并清掉（同 tutorial_request）。
+static var daily_request := false
+
+# 最近一次通关每日挑战的日期（yyyy-mm-dd）。同一天只奖励一次，跨天自动失效。
+static var daily_date := ""
+
 
 # 有没有可以续跑的存档点
 static func has_run() -> bool:
@@ -63,6 +69,19 @@ static func first_time(key: String) -> bool:
 	return true
 
 
+# 这一天（yyyy-mm-dd）是否已经通关过每日挑战
+static func daily_done_on(date: String) -> bool:
+	return date != "" and daily_date == date
+
+
+# 记下「今天通关了」。跨天不用清 —— 比的是日期串，不是布尔值。
+static func mark_daily_done(date: String) -> void:
+	if date == "" or daily_date == date:
+		return
+	daily_date = date
+	save_now()
+
+
 static func reset() -> void:
 	bank = STARTING_BANK
 	collection = []
@@ -72,6 +91,7 @@ static func reset() -> void:
 	pawn = []
 	pawn_locked = false
 	seen_tips = {}
+	daily_date = ""
 	ensure_ready()
 
 
@@ -376,6 +396,7 @@ static func save_now() -> void:
 		"seen_tips": seen_tips,
 		"uid": GameData.peek_uid(),
 		"run": run,
+		"daily_date": daily_date,
 	}
 	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:
@@ -451,6 +472,9 @@ static func load_now() -> void:
 	seen_tips = tips if typeof(tips) == TYPE_DICTIONARY else {}
 	var run_v: Variant = d.get("run", {})
 	run = run_v if typeof(run_v) == TYPE_DICTIONARY else {}
+	var dd_v: Variant = d.get("daily_date", "")
+	if typeof(dd_v) == TYPE_STRING:
+		daily_date = str(dd_v)
 	GameData.raise_uid(int(d.get("uid", 0)))
 
 

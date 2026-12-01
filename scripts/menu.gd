@@ -121,6 +121,18 @@ func _build() -> void:
 		resume_btn.pressed.connect(_resume_game)
 		vb.add_child(resume_btn)
 
+	# 每日挑战：同一天所有人同一副牌序。当天打过还能再打，只是不再重复给奖励。
+	var daily_btn := _make_button(_daily_button_text(), 280, 48)
+	daily_btn.add_theme_font_size_override("font_size", 18)
+	daily_btn.add_theme_color_override("font_color", Color("#FFE9AE"))
+	daily_btn.add_theme_color_override("font_hover_color", Color("#FFF4CC"))
+	daily_btn.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#2A2412"), UiTheme.C_GOLD_DIM, 10, 2))
+	daily_btn.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#3A3018"), UiTheme.C_GOLD, 10, 2))
+	daily_btn.add_theme_stylebox_override("pressed", UiTheme.make_box(Color("#4A3C1E"), UiTheme.C_GOLD, 10, 2))
+	daily_btn.tooltip_text = "同一天所有人同一副牌序。今天首次撤离通关额外 +%d 金，免入场费。" % GameData.DAILY_BONUS
+	daily_btn.pressed.connect(_start_daily)
+	vb.add_child(daily_btn)
+
 	# 教学局：不进正式进度，不赌存档，只把规则走一遍。
 	# 两节课收在二级菜单里 —— 主页要的是「开始 / 续跑 / 教学 / 库房」四级跳，
 	# 并排摆两个教学按钮会让主按钮和进阶按钮争同一层注意力。
@@ -231,13 +243,38 @@ func _go(scene: String) -> void:
 func _start_game() -> void:
 	Profile.tutorial_request = false
 	Profile.resume_request = false
+	Profile.daily_request = false
 	_go("res://main.tscn")
 
 
 func _resume_game() -> void:
 	Profile.tutorial_request = false
 	Profile.resume_request = true
+	Profile.daily_request = false
 	_go("res://main.tscn")
+
+
+func _start_daily() -> void:
+	Profile.tutorial_request = false
+	Profile.resume_request = false
+	Profile.daily_request = true
+	_go("res://main.tscn")
+
+
+# 按钮上写日期，玩家一眼知道「今天打没打过」
+func _daily_button_text() -> String:
+	var day := GameData.daily_date()
+	var head := "每 日 挑 战　%s" % _cn_day(day)
+	if Profile.daily_done_on(day):
+		return head + " · 今日已通关"
+	return head
+
+
+func _cn_day(date: String) -> String:
+	var parts := date.split("-")
+	if parts.size() != 3:
+		return date
+	return "%d 月 %d 日" % [int(parts[1]), int(parts[2])]
 
 
 # 两节课都从主页这一个按钮进去。用覆盖层而不是新场景：切场景要把菜单的淡入、

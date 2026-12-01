@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：39 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：41 个测试全部通过。
 > `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-01，最新提交 `32036bf`，39 个测试全绿。
+> 最后更新：2026-12-01，**41 个测试全绿**（每日挑战入口已上）。
 
 ## 1. 基本盘
 
@@ -42,12 +42,12 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-367 个受版本控制的文件，其中 **36 个脚本**、**39 个测试**、**26 个工具**、**4 个 shader**。
+357 个受版本控制的文件，其中 **36 个脚本**、**41 个测试**、**26 个工具**、**4 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
 | `scripts/` | 全部游戏逻辑与界面（没有编辑器里搭的场景，见 3.2） |
-| `tests/` | 39 个 `SceneTree` 无头测试，一个文件一件事 |
+| `tests/` | 41 个 `SceneTree` 无头测试，一个文件一件事 |
 | `tools/` | 一次性 / 开发期脚本（Python 做图与文档、GDScript 导出内容） |
 | `docs/` | 设计文档 + `docs/img/` 里由游戏本体渲染出来的卡面图 |
 | `assets/enemies/` | 15 张敌人立绘（占位，`gen_enemy_art.py` 生成） |
@@ -72,9 +72,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 39 个测试
+### 41 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -167,7 +167,12 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
    - C. 接受变简单，难度靠深层阶段和敌人拉
 2. **`build/` 需要重打**：现有 exe/apk 是 11-27 的，之后 30+ 提交没进包。
 3. **敌人立绘是占位**：`assets/enemies/*.png` 由 `tools/gen_enemy_art.py` 程序生成，等真美术。
-4. **每日挑战**：seed 已经能复现了，但还没有入口。
+4. ~~**每日挑战没有入口**~~：**2026-12-01 已做完**。主页「开始游戏」下方是「每日挑战 12 月 1 日」按钮
+   （`menu.gd` 的 `_start_daily` → `Profile.daily_request`）。规则：固定普通场、**免入场费**、用你自己的牌组；
+   整局所有抽选（对手 / 战利品 / 插曲 / 天赋 / 骰子）都走同一条日期种子（`GameData.daily_date()` →
+   `daily_seed_for()`，main 的 `_rng`），**同一天所有人同一副牌序**。首次撤离通关额外 +200 金
+   （`GameData.DAILY_BONUS`），`Profile.daily_date` 保证同一天只发一次；中途退出可续跑，`rng_state` 接着走。
+   测试：`test_daily` / `test_daily_flow`。
 5. **教学局只到第二课**：六幕主流程完整，后续课（`bb2453f` 之后）没有。
 
 ## 6. 已知问题 + 试过但无效的方案
@@ -527,7 +532,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 39 个测试（见「三十九个测试」一节的完整命令清单）
+├── tests/                  # 41 个测试（见「四十一个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -612,7 +617,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十九个测试
+## 四十一个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -654,6 +659,8 @@ godot --headless --path . --script res://tests/test_theme_var.gd    # UI 质感�
 godot --headless --path . --script res://tests/test_bugfix.gd      # 血条补间 / 护城河保留 / 伤害播报 / 幽灵卡文案
 godot --headless --path . --script res://tests/test_zones.gd       # 牌只在一个 zone / limbo 不被抽回 / 手牌节奏
 godot --headless --path . --script res://tests/test_seed.gd        # 同 seed 同牌序同结局
+godot --headless --path . --script res://tests/test_daily.gd       # 每日挑战：日期种子稳定 / 同一天整局一致
+godot --headless --path . --script res://tests/test_daily_flow.gd  # 每日挑战：免单 / 首通 +200 / 同日不重复
 ```
 
 ---

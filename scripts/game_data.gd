@@ -737,8 +737,31 @@ static func affix_desc(affix: String) -> String:
 	return str(AFFIXES[affix]["desc"])
 
 
+# ------------------------------------------------------------
+#  随机源注入
+# ------------------------------------------------------------
+#  普通模式：调用方不传 rng，这里现造一个 randomize 过的 —— 跟原来的 randi()/randf() 等价。
+#  每日挑战：调用方传一个按日期播种的 RNG，同一天所有人、整局的每一次抽选都一模一样。
+static func _rand(rng: RandomNumberGenerator) -> RandomNumberGenerator:
+	if rng != null:
+		return rng
+	var r := RandomNumberGenerator.new()
+	r.randomize()
+	return r
+
+
+# 自写 Fisher-Yates：Array.shuffle() 不吃外部 RNG（README「试过但无效」）
+static func _shuffle(arr: Array, r: RandomNumberGenerator) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var tmp: Variant = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+
+
 # 按这张卡的流派加权抽一个词条
-static func roll_affix(card_id: String) -> String:
+static func roll_affix(card_id: String, rng: RandomNumberGenerator = null) -> String:
+	var r := _rand(rng)
 	var tags: Array = card_tags(card_id)
 	var pool: Array = []
 	for k in AFFIXES:
@@ -752,12 +775,13 @@ static func roll_affix(card_id: String) -> String:
 				break
 	if pool.is_empty():
 		return ""
-	return str(pool[randi() % pool.size()])
+	return str(pool[r.randi() % pool.size()])
 
 
-static func _roll_card_id() -> String:
+static func _roll_card_id(rng: RandomNumberGenerator = null) -> String:
+	var r := _rand(rng)
 	var ids: Array = CARDS.keys()
-	return str(ids[randi() % ids.size()])
+	return str(ids[r.randi() % ids.size()])
 
 
 # ---------------- 战利品：按你的牌组加权 ----------------
@@ -783,9 +807,10 @@ static func _deck_tag_counts(deck: Array) -> Dictionary:
 
 
 # 按牌组流派加权抽一个卡名
-static func _roll_loot_id(deck: Array) -> String:
+static func _roll_loot_id(deck: Array, rng: RandomNumberGenerator = null) -> String:
+	var r := _rand(rng)
 	if deck.is_empty():
-		return _roll_card_id()
+		return _roll_card_id(r)
 	var tags := _deck_tag_counts(deck)
 	var total := maxf(1.0, float(deck.size()))
 
@@ -800,14 +825,14 @@ static func _roll_loot_id(deck: Array) -> String:
 		weights.append(1.0 + LOOT_TAG_WEIGHT * best)
 
 	if pool.is_empty():
-		return _roll_card_id()
+		return _roll_card_id(r)
 	var sum := 0.0
 	for w in weights:
 		sum += float(w)
-	var r := randf() * sum
+	var x := r.randf() * sum
 	for i in pool.size():
-		r -= float(weights[i])
-		if r <= 0.0:
+		x -= float(weights[i])
+		if x <= 0.0:
 			return str(pool[i])
 	return str(pool[pool.size() - 1])
 
@@ -847,18 +872,20 @@ static func loot_profile(mode_id: String = MODE_NORMAL, stage_index: int = 0) ->
 #   force_affix = true 时一定带词条（大 Boss 用）
 #   deck = 这一局的牌组（用来加权），stage_index = 阶段深度（质量阶梯）
 static func roll_loot_card(force_affix: bool = false, mode_id: String = MODE_NORMAL,
-		deck: Array = [], stage_index: int = 0) -> Dictionary:
+		deck: Array = [], stage_index: int = 0,
+		rng: RandomNumberGenerator = null) -> Dictionary:
+	var r := _rand(rng)
 	var prof := loot_profile(mode_id, stage_index)
-	var id := _roll_loot_id(deck)
+	var id := _roll_loot_id(deck, r)
 	var lv := 1
-	if float(prof["lv3"]) > 0.0 and randf() < float(prof["lv3"]):
+	if float(prof["lv3"]) > 0.0 and r.randf() < float(prof["lv3"]):
 		lv = 3
-	elif randf() < float(prof["lv2"]):
+	elif r.randf() < float(prof["lv2"]):
 		lv = 2
 	var chance := float(prof["affix"])
 	var affix := ""
-	if chance > 0.0 and (force_affix or randf() < chance):
-		affix = roll_affix(id)
+	if chance > 0.0 and (force_affix or r.randf() < chance):
+		affix = roll_affix(id, r)
 	return make_card(id, lv, affix)
 
 
@@ -953,14 +980,16 @@ const EVENTS := [
 ## 这一阶段在第几场之后出插曲：1 .. STAGE_LENGTH-1（第 N 场赢了之后），-1 = 没有。
 ## 进阶段时一次掷定，而不是每场都掷 —— 每场都掷会让插曲变成流程的一部分，
 ## 而一次掷定能让玩家感觉到「这阶段还没出事」。
-static func roll_event_slot() -> int:
-	if randf() < EVENT_NONE_CHANCE:
+static func roll_event_slot(rng: RandomNumberGenerator = null) -> int:
+	var r := _rand(rng)
+	if r.randf() < EVENT_NONE_CHANCE:
 		return -1
-	return randi_range(1, STAGE_LENGTH - 1)
+	return r.randi_range(1, STAGE_LENGTH - 1)
 
 
 ## 抽一个当前条件下能出的事件。战利品为空时「陌生人」不会出现。
-static func pick_event(loot: Array) -> Dictionary:
+static func pick_event(loot: Array, rng: RandomNumberGenerator = null) -> Dictionary:
+	var r := _rand(rng)
 	var pool: Array = []
 	for ev in EVENTS:
 		if str(ev.get("need", "")) == "loot_card" and loot.is_empty():
@@ -968,7 +997,7 @@ static func pick_event(loot: Array) -> Dictionary:
 		pool.append(ev)
 	if pool.is_empty():
 		return {}
-	return pool[randi() % pool.size()].duplicate(true)
+	return pool[r.randi() % pool.size()].duplicate(true)
 
 
 static func event_sell_price(card) -> int:
@@ -976,15 +1005,17 @@ static func event_sell_price(card) -> int:
 
 
 # 货架上的一张：只出 Lv1 / Lv2，永远不带词条
-static func roll_shop_card() -> Dictionary:
-	var lv := 2 if randf() < SHOP_LV2_CHANCE else 1
-	return make_card(_roll_card_id(), lv, "")
+static func roll_shop_card(rng: RandomNumberGenerator = null) -> Dictionary:
+	var r := _rand(rng)
+	var lv := 2 if r.randf() < SHOP_LV2_CHANCE else 1
+	return make_card(_roll_card_id(r), lv, "")
 
 
-static func roll_shop_stock(count: int = SHOP_SLOTS) -> Array:
+static func roll_shop_stock(count: int = SHOP_SLOTS, rng: RandomNumberGenerator = null) -> Array:
+	var r := _rand(rng)
 	var out: Array = []
 	for i in count:
-		out.append(roll_shop_card())
+		out.append(roll_shop_card(r))
 	return out
 
 
@@ -1639,14 +1670,16 @@ static func scale_opponent(opp: Dictionary, stage_index: int, bankroll_mult: flo
 
 # 一个阶段 = 普通, 普通, 小Boss, 普通, 普通, 大Boss
 # tier 表由难度档位给；深度靠 scale_opponent 按阶段叠，无尽也不会有天花板。
-static func pick_stage(stage_index: int = 0, mode_id: String = MODE_NORMAL) -> Array:
+static func pick_stage(stage_index: int = 0, mode_id: String = MODE_NORMAL,
+		rng: RandomNumberGenerator = null) -> Array:
+	var r := _rand(rng)
 	var pools := {1: [], 2: [], 3: []}
 	for opp in OPPONENTS:
 		var t := int(opp["tier"])
 		if pools.has(t):
 			pools[t].append(opp)
 	for t in pools:
-		pools[t].shuffle()
+		_shuffle(pools[t], r)
 
 	var mult := float(mode(mode_id)["bankroll_mult"])
 	var cursor := {1: 0, 2: 0, 3: 0}
@@ -1657,7 +1690,7 @@ static func pick_stage(stage_index: int = 0, mode_id: String = MODE_NORMAL) -> A
 			continue
 		var pool: Array = pools[tier]
 		if cursor[tier] >= pool.size():
-			pool.shuffle()
+			_shuffle(pool, r)
 			cursor[tier] = 0
 		out.append(scale_opponent(pool[cursor[tier]], stage_index, mult))
 		cursor[tier] = int(cursor[tier]) + 1
@@ -1666,7 +1699,9 @@ static func pick_stage(stage_index: int = 0, mode_id: String = MODE_NORMAL) -> A
 
 # 处理"改牌组"的天赋。main 和测试都走这里。
 # 输入输出都是「卡实例」数组（字符串会被自动包成实例）。
-static func transform_deck(deck: Array, aug_id: String) -> Array:
+static func transform_deck(deck: Array, aug_id: String,
+		rng: RandomNumberGenerator = null) -> Array:
+	var r := _rand(rng)
 	var out := normalize_deck(deck)
 	# 转行类会整体换牌。换出来的牌沿用原牌组的**平均等级** ——
 	# 等级系统是后加的，这三件曾经静悄悄把一副 Lv3 牌组打回 Lv1。
@@ -1683,7 +1718,7 @@ static func transform_deck(deck: Array, aug_id: String) -> Array:
 		"add_allin":
 			for n in 2:
 				if out.size() > 0:
-					out.remove_at(randi() % out.size())
+					out.remove_at(r.randi() % out.size())
 					out.append(make_card("allin", avg, ""))
 		"to_poor":
 			out = _deck_at_level([
@@ -1715,3 +1750,23 @@ static func _deck_at_level(ids: Array, lv: int) -> Array:
 	for id in ids:
 		out.append(make_card(str(id), lv, ""))
 	return out
+
+
+# ------------------------------------------------------------
+#  每日挑战（同一天、所有人、同一副牌序）
+# ------------------------------------------------------------
+#  种子只跟本地日期走，不跟账号走 —— 「今天的局长什么样」可以互相说。
+const DAILY_BONUS := 200
+
+
+static func daily_date() -> String:
+	return Time.get_date_string_from_system()  # 本地日期，形如 2026-12-01
+
+
+# 日期 → 种子。自己写 FNV-1a 而不用 String.hash()：免得换引擎版本就换一副牌。
+static func daily_seed_for(date: String) -> int:
+	var h := 2166136261
+	for i in date.length():
+		h = (h ^ date.unicode_at(i)) * 16777619
+		h = h & 0x7fffffff
+	return h

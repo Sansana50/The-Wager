@@ -92,6 +92,13 @@ var _loot_tween: Tween
 var selected_bet := 1
 var input_locked := false
 
+# ---- 每日挑战（同一天所有人、同一副牌序）----
+var daily := false
+var daily_day := ""       # 这局属于哪一天；通关记录写在它上面
+# 本局唯一的随机源。普通模式每局重掷，每日挑战按日期播种；
+# 存档点记下它的 state，续跑时接着往下走（牌序才能完全复现）。
+var _rng := RandomNumberGenerator.new()
+
 # ---- 教学局（只打一场，锁输入，6 幕）----
 var tutorial := false
 var tut_lesson := 1
@@ -225,12 +232,20 @@ func _ready() -> void:
 	# 三个入口：教学局 → 续跑 → 新局。优先级最高的放前面，
 	# 每个分支都要把另一个 request 标志清掉，免得上一次点的按钮串到这一次。
 	var cli_args := OS.get_cmdline_user_args()
+	# 教学局 / 续跑不经过 _start_run，这里先保证有一个随机源
+	_rng.randomize()
 	if Profile.tutorial_request or _is_tutorial_shot(cli_args):
 		Profile.tutorial_request = false
 		Profile.resume_request = false
+		Profile.daily_request = false
 		if "shottutorial2" in cli_args:
 			Profile.tutorial_lesson = 2
 		_start_tutorial()
+	elif Profile.daily_request:
+		Profile.daily_request = false
+		Profile.tutorial_request = false
+		Profile.resume_request = false
+		_start_run(true)
 	elif Profile.resume_request and Profile.has_run():
 		Profile.resume_request = false
 		_resume_run()
@@ -378,6 +393,7 @@ func _set_bar_text(d: Dictionary, cur: int, armor: int, mx: int, ins_bar: Progre
 # ------------------------------------------------------------
 func _start_tutorial() -> void:
 	tutorial = true
+	daily = false
 	tut_lesson = Profile.tutorial_lesson
 	tut_step = 0
 	_tut_dealer_dmg = 0
@@ -551,7 +567,7 @@ func _tutorial_finish(won: bool) -> void:
 	overlays.show_tutorial_done(won, gold)
 
 
-func _start_run() -> void:
+func _start_run(daily_arg := false) -> void:
 	Profile.ensure_ready()
 	Profile.unlock_pawn()   # 上一局掉进当铺的牌，从这一局开始可以赎回
 	Profile.clear_run()     # 开新局就把旧的存档点作废，不然菜单会一直挂着「继续上一局」
@@ -569,27 +585,55 @@ func _start_run() -> void:
 	starter_choices = []
 	_continues = 0
 
+	daily = daily_arg
+	if daily:
+		# 每日挑战：种子只由日期决定。开局就定下「哪一天」，
+		# 哪怕打到过了零点，通关记录和奖励也记在开局那天。
+		daily_day = GameData.daily_date()
+		_rng.seed = GameData.daily_seed_for(daily_day)
+		_start_daily()
+		return
+	_rng.randomize()
+
 	# 先选难度档位 —— 入场费、敌人强度和 6 场的组成都由它决定，
 	# 所以扣钱和抽敌人要放到「选完之后」。
 	_set_overlay_solid(true)   # 这时后面还没有战场，别透出那套空 UI
 	overlays.show_mode_select()
 
 
+# 每日挑战不弹难度选择：固定普通场、免入场费，直接配桌。
+func _start_daily() -> void:
+	_set_overlay_solid(true)
+	_on_mode_picked(GameData.MODE_NORMAL)
+
+
+# 天赋三选一的候选顺序也走局内 RNG —— 否则每日挑战里三张卡的摆位每次不同，
+# 同一天两局的「画面」就对不上了。
+func shuffle_rng(arr: Array) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var tmp: Variant = arr[i]
+		arr[i] = arr[j]
+		arr[j] = tmp
+
+
 func _on_mode_picked(id: String) -> void:
-	# 钱不够就不许上桌 —— 以前是「把剩下的花光也算你入场」，等于破产了还能随便进
-	if not _can_afford_mode(id):
+	# 钱不够就不许上桌 —— 以前是「把剩下的花光也算你入场」，等于破产了还能随便进。
+	# 每日挑战免单：一天一次的挑战不该被银行余额挡住。
+	if not daily and not _can_afford_mode(id):
 		overlays.notice("银行不够：%s 要 %d 金，你现在只有 %d。" % [
 			str(GameData.mode(id)["name"]), GameData.mode_fee(id), Profile.bank])
 		return
 	Profile.mode = id
 	ace_taken = false   # 新的一局，彩蛋重新开放
-	# 记住这张桌子，下次开局默认还站这儿
-	if Settings.default_mode != id:
+	# 记住这张桌子，下次开局默认还站这儿（每日挑战不改默认桌）
+	if not daily and Settings.default_mode != id:
 		Settings.default_mode = id
 		Settings.save_to_disk()
-	_pay_entry_fee()
+	if not daily:
+		_pay_entry_fee()
 	run_hp = GameData.RUN_HP
-	stage_fights = GameData.pick_stage(0, Profile.mode)
+	stage_fights = GameData.pick_stage(0, Profile.mode, _rng)
 
 	# 还没配过卡组 → 让新手先三选一；配过就直接用
 	if Profile.ensure_deck_ready():
@@ -645,7 +689,7 @@ func _start_battle() -> void:
 	var new_stage := false
 	while fight_index >= stage_fights.size():
 		stage_index += 1
-		stage_fights = GameData.pick_stage(stage_index, Profile.mode)
+		stage_fights = GameData.pick_stage(stage_index, Profile.mode, _rng)
 		fight_index = 0
 		new_stage = true
 	if new_stage:
@@ -653,7 +697,7 @@ func _start_battle() -> void:
 		run_hp = GameData.RUN_HP
 	# 插曲在进阶段（含开局）时掷一次「第几场之后」，不是每场都掷
 	if new_stage or event_at == 0:
-		event_at = GameData.roll_event_slot()
+		event_at = GameData.roll_event_slot(_rng)
 
 	# 到这一步对手、阶段、场次、血量都定死了 —— 现在写存档点，
 	# 读回来直接就是这一场的开头，不会重新抽敌人（否则读档能刷对手）。
@@ -681,7 +725,9 @@ func _start_battle() -> void:
 	log_box.clear()
 	_log_hold = false
 	_log_buffer.clear()
-	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index, GameData.RUN_HP)
+	# 第七个参数是战斗内牌序的 seed：从局内 RNG 派生，续跑时靠 rng_state 接上
+	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index,
+		GameData.RUN_HP, int(_rng.randi()))
 	current_opponent = stage_fights[fight_index]   # combat 不存对手字典，UI 自己留一份
 
 
@@ -826,6 +872,9 @@ func _save_run_point() -> void:
 		"fight": fight_index,
 		"ace": ace_taken,
 		"continues": _continues,
+		"daily": daily,
+		"daily_day": daily_day,
+		"rng_state": _rng.state,
 	}
 	Profile.save_now()
 
@@ -848,6 +897,11 @@ func _resume_run() -> void:
 	fight_index = int(r.get("fight", 0))
 	ace_taken = bool(r.get("ace", false))
 	_continues = int(r.get("continues", 0))
+	daily = bool(r.get("daily", false))
+	daily_day = str(r.get("daily_day", ""))
+	var rs := int(r.get("rng_state", -1))
+	if rs != -1:
+		_rng.state = rs
 
 	# 存档坏了（牌组不满 / 没有对手 / 场次越界）就别硬开：清点回主页
 	if run_deck.size() != Profile.MAX_DECK or stage_fights.is_empty() \
@@ -1002,9 +1056,9 @@ func _grant_event_augment() -> void:
 	if pool.is_empty():
 		run_loot += GameData.EVENT_GOLD   # 全拿过了就折成钱，不给一个空按钮
 		return
-	var pick := str(pool[randi() % pool.size()])
+	var pick := str(pool[_rng.randi() % pool.size()])
 	run_augments.append(pick)
-	run_deck = GameData.transform_deck(run_deck, pick)
+	run_deck = GameData.transform_deck(run_deck, pick, _rng)
 	Sfx.play("augment")
 
 
@@ -1040,7 +1094,7 @@ func _show_loot_select(big_boss: bool) -> void:
 	for i in GameData.LOOT_CHOICES:
 		# 大 Boss 保底至少一张带词条；卡名按这一局牌组的流派加权；阶段越深质量越好
 		loot_choices.append(GameData.roll_loot_card(
-			big_boss and i == 0, Profile.mode, run_deck, stage_index))
+			big_boss and i == 0, Profile.mode, run_deck, stage_index, _rng))
 	overlays.show_loot_select(loot_choices)
 
 
@@ -2206,7 +2260,7 @@ func _play_card_at(index: int) -> void:
 		# 判定方向是 roll < chance 算爆，所以「必过」要掷最大值而不是 0。
 		combat.forced_bet_roll = 0.999
 	else:
-		combat.forced_bet_roll = randf()
+		combat.forced_bet_roll = _rng.randf()
 	input_locked = true
 	_log_hold = true
 	# 从这里到骰子落定，面板一律不刷（见 _ui_frozen 的注释）
@@ -2456,7 +2510,7 @@ func _on_augment_clicked(id: String) -> void:
 	Sfx.play("augment")
 	run_augments.append(id)
 	used_augments.append(id)
-	run_deck = GameData.transform_deck(run_deck, id)
+	run_deck = GameData.transform_deck(run_deck, id, _rng)
 	overlay.visible = false
 	overlays.clear()
 	_start_battle()
@@ -2478,6 +2532,10 @@ func _continue_run() -> void:
 
 func _do_extract() -> void:
 	Sfx.play("win")
+	# 每日挑战：首次撤离算通关，额外奖励一笔 —— 只在这一天第一次算
+	if daily and not Profile.daily_done_on(daily_day):
+		run_loot += GameData.DAILY_BONUS
+		Profile.mark_daily_done(daily_day)
 	var earned := run_loot
 	# 返水：撤离成功时本局金币 +50%
 	if run_augments.has("cashback"):
@@ -2506,7 +2564,8 @@ func _go_home() -> void:
 func _restart() -> void:
 	overlay.visible = false
 	overlays.clear()
-	_start_run()
+	# 每日挑战里「再进一次」还是今天这副牌序；普通局传 false
+	_start_run(daily)
 
 
 # Esc：只关自己打开的面板，绝不「返回主页」。
