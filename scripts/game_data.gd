@@ -874,20 +874,21 @@ static func roll_loot_card(force_affix: bool = false, mode_id: String = MODE_NOR
 const TIER_PRICE := [40, 80, 140]
 const PRICE_LV_MULT := [1.0, 3.0, 9.0]
 const PRICE_AFFIX_MULT := 1.45
-const SHOP_SLOTS := 3
+const SHOP_SLOTS := 5
 const SHOP_REFRESH_COST := 30
 
 # 卡店只卖「裸卡」：词条必须靠打 Boss 的战利品拿，不能花钱买。
 # 词条是构筑里的惊喜，一旦能直接买，它就变成商品，
 # 还要靠一个 ×1.45 的系数去解释它为什么贵 —— 玩家没法用它做决策。
 #
-# Lv2 刷出率 25%（战利品是 35%）：
-#   三格货架里「至少一张 Lv2」= 58%，「两张」= 16%，「三张全 Lv2」= 2%。
-#   大部分时候货架是「一张大的 + 两张小的」，正好给一个「升级 vs 换流派」的选择。
-#   拉到 35% 的话 73% 的货架都有 Lv2，小卡变陪衬，三格全大卡又买不起。
+# 货架 5 格、Lv2 刷出率 15%（战利品是 35%）：
+#   5 × 0.15 = 0.75 张 Lv2/货架，和原来的 3 × 0.25 完全等价 —— 格子多了一倍，
+#   但大件出现的期望没变，货架仍然是「一张大的 + 几张小的」。
+#   至少一张 Lv2 = 56%，两张以上 = 16%，五张全 Lv2 = 0.01%。
+#   若沿用 25%：至少一张 76%，小卡彻底变成陪衬，而五格全大卡又买不起。
 # 依据：同一套起手牌组全拉成 Lv2，撤离点①胜率 36% → 57%（全 Lv3 70%），
 #   所以 Lv2 是这个货架上唯一「大件」，它的出现率就是这个货架的节奏。
-const SHOP_LV2_CHANCE := 0.25
+const SHOP_LV2_CHANCE := 0.15
 
 
 static func card_price(card) -> int:
@@ -901,6 +902,77 @@ static func card_price(card) -> int:
 	if has_affix:
 		base *= PRICE_AFFIX_MULT
 	return int(round(base))
+
+
+# ------------------------------------------------------------
+#  局内插曲
+# ------------------------------------------------------------
+#  搜打撤里「搜」这一半现在只有战利品三选一。再加地图、再加一层房间，
+#  会把六场战斗的节奏拉长成十分钟；所以做「一页纸」的事件：
+#  一个阶段最多一次，打赢一场之后、下一场之前，两三句话、一个选择、一个结果。
+#
+#  刻意不做的两件事：
+#   1. 不换牌组里的卡 —— 牌组是这一局的命，动了它玩家会觉得自己被打劫。
+#      卖卡事件只收 run_loot_cards（还没带出去的），本来就只在撤离成功后才归你。
+#   2. 不做纯亏的选项 —— 事件的乐趣是「贪一点还是稳一点」，不是赌命。
+const EVENT_GOLD := 150           # 「耳语」白给多少金
+const EVENT_SELL_RATIO := 0.6     # 卖战利品卡按卡价回收多少
+const EVENT_HEAL_COST := 120      # 「一杯酒」的价钱
+const EVENT_HEAL := 25            # 「一杯酒」回多少本金
+const EVENT_NONE_CHANCE := 0.35   # 一个阶段完全没有插曲的概率
+
+const EVENTS := [
+	{
+		"id": "stranger",
+		"kind": "sell",
+		"title": "牌桌边的陌生人",
+		"body": "他没看你的牌，只看着你的手。\n「你那几张还没带走的东西 —— 我出价。」",
+		"need": "loot_card",
+	},
+	{
+		"id": "whisper",
+		"kind": "gold",
+		"title": "耳　语",
+		"body": "有人在你耳边说了句什么，把一卷钱塞进你口袋就走了。\n「别回头。」",
+	},
+	{
+		"id": "drink",
+		"kind": "heal",
+		"title": "一 杯 酒",
+		"body": "调酒师推过来一杯，没说价钱。\n「喝完再打，手会稳一点。」",
+	},
+	{
+		"id": "tip",
+		"kind": "augment",
+		"title": "洗手间的老头",
+		"body": "「小子，你这套打法我看了一晚上。」\n他递过来一样东西，「别问哪来的。」",
+	},
+]
+
+
+## 这一阶段在第几场之后出插曲：1 .. STAGE_LENGTH-1（第 N 场赢了之后），-1 = 没有。
+## 进阶段时一次掷定，而不是每场都掷 —— 每场都掷会让插曲变成流程的一部分，
+## 而一次掷定能让玩家感觉到「这阶段还没出事」。
+static func roll_event_slot() -> int:
+	if randf() < EVENT_NONE_CHANCE:
+		return -1
+	return randi_range(1, STAGE_LENGTH - 1)
+
+
+## 抽一个当前条件下能出的事件。战利品为空时「陌生人」不会出现。
+static func pick_event(loot: Array) -> Dictionary:
+	var pool: Array = []
+	for ev in EVENTS:
+		if str(ev.get("need", "")) == "loot_card" and loot.is_empty():
+			continue
+		pool.append(ev)
+	if pool.is_empty():
+		return {}
+	return pool[randi() % pool.size()].duplicate(true)
+
+
+static func event_sell_price(card) -> int:
+	return int(round(float(card_price(card)) * EVENT_SELL_RATIO))
 
 
 # 货架上的一张：只出 Lv1 / Lv2，永远不带词条
@@ -1113,6 +1185,20 @@ const TUTORIAL_OPPONENT := {
 	"bet": 1,
 	"rule": "",
 	"desc": "教学局。它一招都不藏，正好让你看清这套规则。",
+}
+
+# 第二课：筹码 / 保险。对手押 2（每注给 +3 倍率），收手一次就能打出两位数，保险才有意义。
+const TUTORIAL_DECK2 := ["guard","guard","guard","press","press","press","double","double","point"]
+const TUTORIAL_OPPONENT2 := {
+	"name": "账　房",
+	"id": "bookkeeper",
+	"tier": 2,
+	"bankroll": 50,
+	"deck": STANDARD_DECK,
+	"can_bust": false,
+	"bet": 2,
+	"rule": "",
+	"desc": "教学局第二课。它每一手都比你看得准。",
 }
 
 # ---------------- 敌人 ----------------

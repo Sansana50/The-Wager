@@ -114,11 +114,23 @@ func _build() -> void:
 		vb.add_child(resume_btn)
 
 	# 教学局：不进正式进度，不赌存档，只把规则走一遍
-	var tut_btn := _make_button("教 学 局", 280, 44)
+	# 两课并排：第一课讲押注/出牌/倍率/收手，第二课讲筹码/保险/天赋与合成。
+	var tut_row := HBoxContainer.new()
+	tut_row.add_theme_constant_override("separation", 8)
+	tut_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(tut_row)
+
+	var tut_btn := _make_button("教 学 局", 196, 44)
 	tut_btn.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	tut_btn.tooltip_text = "五分钟，只打一场。不用担心输 —— 教学局不扣钱也不丢牌组"
 	tut_btn.pressed.connect(_start_tutorial)
-	vb.add_child(tut_btn)
+	tut_row.add_child(tut_btn)
+
+	var tut2_btn := _make_button("进 阶", 76, 44)
+	tut2_btn.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	tut2_btn.tooltip_text = "第二课：筹码、保险、天赋与合成。同样只打一场，不扣钱"
+	tut2_btn.pressed.connect(_start_tutorial.bind(2))
+	tut_row.add_child(tut2_btn)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
@@ -230,9 +242,10 @@ func _resume_game() -> void:
 	_go("res://main.tscn")
 
 
-func _start_tutorial() -> void:
+func _start_tutorial(lesson := 1) -> void:
 	Profile.resume_request = false
 	Profile.tutorial_request = true
+	Profile.tutorial_lesson = lesson
 	_go("res://main.tscn")
 
 

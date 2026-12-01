@@ -295,7 +295,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 36 个测试（见「三十六个测试」一节的完整命令清单）
+├── tests/                  # 37 个测试（见「三十七个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -380,7 +380,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 三十六个测试
+## 三十七个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -411,7 +411,8 @@ godot --headless --path . --script res://tests/test_sfx.gd          # 十三个�
 godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同
 godot --headless --path . --script res://tests/test_music.gd        # BGM：mp3 手写加载 / 153.692 秒 / 循环 / Music 总线
 godot --headless --path . --script res://tests/test_tutorial.gd     # 教学局：六幕闸门 / 目标控件 / 台词数字
-godot --headless --path . --script res://tests/test_tutorial_play.gd # 教学局端到端：真打到第 6 幕再收尾
+godot --headless --path . --script res://tests/test_tutorial_play.gd # 教学局端到端：第一课六幕 + 第二课三幕
+godot --headless --path . --script res://tests/test_events.gd        # 局内插曲：事件表 / 卖卡只动战利品
 godot --headless --path . --script res://tests/test_codex_search.gd   # 图鉴搜索：命中数、空态、换页签保留关键字
 godot --headless --path . --script res://tests/test_hidden_card.gd  # 彩蛋「底牌」：不进池子/效果/金框猫眼
 godot --headless --path . --script res://tests/test_desc_bet.gd     # 战斗卡面动态数字 = 结算增量（36 卡 ×3 级 ×3 档）
@@ -601,6 +602,22 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - 一条都没命中时不显示空网格，改成单列 + 一句「没有匹配的条目　·　换个字试试，或者清空搜索框」。
 - 截图用 `-- shot search=倍率`：`codex.gd` 的 `_build()` 末尾解析 `search=` 直接灌进搜索框。
 
+## 局内插曲：一阶段最多一次（2026-12-01）
+
+打赢一场之后，有 65% 的概率在下一场开打前插一段**文字事件**：一张卡面大小的插画区 + 三个选项 + 一段结果。不做房间、不做地图、不改变流程 —— 它只是让「六场连打」中间有一点呼吸。
+
+- **位置随机**：`roll_event_slot()` 掷 1..5（不含最后一格，撤离点不插队），`event_at == fight_index` 时才弹。没触发（35%）本阶段就一次都没有。
+- **「牌桌边的陌生人」（换钱事件）只动战利品**：可选对象是 `run_loot_cards`，**绝不碰 `run_deck`**。这是硬约束 —— 已经在牌组里的卡是玩家带到这一局的本钱，一个随机事件不该能拆掉它。`test_events.gd` 里逐张断言牌组张数与内容不变。
+- **卖价 = 卡价 × 0.6**（`event_sell_price()`，`EVENT_SELL_RATIO`）。比当铺的 0.6 一致，比卡店的卖价（0.3）高 —— 因为这是「还没带出去的东西」，玩家没有别的价钱可比。
+- **天赋事件不进名额**：`_grant_event_augment()` 直接给人，不走 `used_augments`（那是难度档位定的每次三个）。池子空了就折成 150 金。
+- **酒杯**：120 金换 25 本金，钱不够时按钮变灰并直接写出「你只有 N」。不做「先扣成负数」这种事。
+- 触发链路：`_on_combat_won()` 的 `else` 分支先判 `if event_at == fight_index and fight_index < stage_fights.size(): _show_event(); return`，否则才是 `_start_battle()`。
+
+### 顺带调的两处
+
+- **卡店 3 格 → 5 格**（`SHOP_SLOTS := 5`）。同时把 `SHOP_LV2_CHANCE` 从 0.25 压到 **0.15**：5 × 0.15 = 0.75 张 Lv2/货架，和原来 3 × 0.25 完全等价 —— 格子翻倍但「大件」的期望不变。若沿用 0.25，「至少一张 Lv2」会从 58% 涨到 76%，小卡就变成陪衬了。
+- **图鉴排序**：卡牌页多一个「稀有度 / 卡名」切换按钮（`_toggle_sort()`，`ordered.sort_custom`）。只给卡牌页，敌人和天赋一共十几条，排不排都看得完。**不做卡店筛选** —— 一次只卖 5 张，筛了反而多一步。
+
 ## 教学局：一场真的对局，六幕手把手（2026-11-30）
 
 主页多了「教 学 局」按钮。它**不是贴图说明书**，是一局真打的战斗：同一个 `Combat`、同一套骰子、同一副牌，只是玩家赢的那 50 金由教学给。
@@ -615,6 +632,16 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - 截图：`-- shottutorial`（第 1 幕）`-- shottutorial3`（自动押 1 打两张，停在第 4 幕）`-- shottutorialend`（结算页）。
 - **六幕全走通了才算数**：`test_tutorial_play.gd` 实例化 `main.tscn` 真打一遍 —— `select_bet(1)` → 两次 `_play_card_at(0)` → `_on_end_turn_pressed()` → 等第 5 幕自己讲完 → 第 6 幕。第 6 幕原本是**死代码**（没有任何入口能推进到 `tut_step == 5`），就是这条测试抓出来的；现在 `_tut_enter(4)` 会用 `_schedule_tut_final()` 起一个 4 秒计时器推进。
 - **收手是协程**：`_on_end_turn_pressed()` 里有 `await _cash_out_fx()` 和 `await _dealer_windup()`，测试里必须 `await m._on_end_turn_pressed()`。直接调用再 `await process_frame` 读到的是「还没收手」—— 三个断言会全红，而且看起来像功能坏了。
+
+### 第二课：筹码 / 保险 / 天赋与合成（2026-12-01）
+
+主页「教学局」旁边多了「进阶」按钮（`_start_tutorial.bind(2)`）。课程长度不同，所以剧本表按课次分派：`tutorial.gd` 里第一课是 `ALLOW / TARGET / line()`，第二课是 `L2_ALLOW / L2_TARGET / l2_line()`，`main.gd` 用 `_tut_allows(action)` 和 `_tut_target(step)` 两个入口按 `tut_lesson` 分流。
+
+- **三幕**：① 点「护盘」讲筹码（`chips_per_turn` 每回合重置，打一张花 1 点）→ ② 讲保险（只挡伤害不换钱，先扣保险再扣本金，每回合清零）→ ③ 纯讲解天赋与合成（每深入一个阶段三选一；3 张同名同级 → 1 张高一级，9 张 Lv1 = 1 张 Lv3）。
+- **对手押 2**（`TUTORIAL_OPPONENT2`，50 本金「账房」）：押 2 每注给 +3 倍率，收手一次就能打出两位数，保险才有可讲的东西。押 1 的伤害太低，讲保险等于讲一个用不上的数。
+- **最后一幕的按钮是「明白了」而不是「跳过教学」**：`show_step()` 多收了 `head / total / btn` 三个默认参数。点「明白了」走 `_tut_finish(true)` 给钱 —— 那是读完教程，不是跳过。`_tut_skip()` 里按「第二课且停在最后一幕」判了一次。
+- **两课各自记奖励**：`first_time` 的 key 分 `tutorial_done` / `tutorial2_done`，各 50 金，各只给一次。
+- **闸门必须按课次分派**：`select_bet` / `_play_card_at` / `_on_end_turn_pressed` 三处原先直接问 `Tutorial.allows(tut_step, ...)`，第二课接上去就会错位（第一课第 1 幕只许押注，第二课第 1 幕只许出牌，同一张表互相打架）。`test_tutorial_play.gd` 的后半段专门断言这份表。
 
 ## 发布后修掉的四个 bug（2026-11-27）
 

@@ -377,6 +377,61 @@ func show_loot_select(choices: Array) -> void:
 
 
 # ------------------------------------------------------------
+#  局内插曲
+# ------------------------------------------------------------
+#  一页纸：标题、正文、一个「收下」和一个「算了」。
+#  卖卡事件把战利品直接摊在台上，点哪张卖哪张 —— 比「先选事件、再弹一层选卡」少一层。
+func show_event(ev: Dictionary, loot: Array, on_pick: Callable) -> void:
+	_begin()
+	_title(str(ev.get("title", "")), 30, UiTheme.C_GOLD)
+	_sub(str(ev.get("body", "")), 16, Color(0.80, 0.80, 0.84))
+
+	match str(ev.get("kind", "")):
+		"sell":
+			_sub("只收你还没带走的那几张　·　牌组里的东西他不碰", 13, Color(0.58, 0.58, 0.62))
+			var row := _row(16)
+			# 战利品可能攒了好几张：多了就缩一档，别把一行撑出屏幕
+			var sc := 0.8 if loot.size() <= 5 else 0.62
+			for i in loot.size():
+				var card: Dictionary = loot[i]
+				var box := VBoxContainer.new()
+				box.add_theme_constant_override("separation", 6)
+				box.add_child(m.cards.make_card(card, on_pick.bind("sell", i), Callable(), sc))
+				var tag := Label.new()
+				tag.text = "卖 %d 金" % GameData.event_sell_price(card)
+				tag.add_theme_font_size_override("font_size", 15)
+				tag.add_theme_color_override("font_color", UiTheme.C_GOLD)
+				tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				box.add_child(tag)
+				row.add_child(box)
+		"gold":
+			_accept_button("收下（+%d 金）" % GameData.EVENT_GOLD, on_pick)
+		"heal":
+			var b := _accept_button("喝一杯（-%d 金，回 %d 本金）" % [GameData.EVENT_HEAL_COST, GameData.EVENT_HEAL], on_pick)
+			# 钱不够就直接说清楚还差多少，不给一个点了没反应的按钮
+			if m.run_loot < GameData.EVENT_HEAL_COST:
+				b.disabled = true
+				b.text = "喝一杯（要 %d 金，你只有 %d）" % [GameData.EVENT_HEAL_COST, m.run_loot]
+		"augment":
+			_accept_button("收下", on_pick)
+
+	var no := Button.new()
+	no.text = "算了"
+	no.custom_minimum_size = Vector2(140, 40)
+	no.pressed.connect(on_pick.bind("no", -1))
+	m.overlay_box.add_child(no)
+
+
+func _accept_button(text: String, on_pick: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(260, 44)
+	b.pressed.connect(on_pick.bind("accept", -1))
+	m.overlay_box.add_child(b)
+	return b
+
+
+# ------------------------------------------------------------
 #  破产
 # ------------------------------------------------------------
 func show_tutorial_done(won: bool, gold: int) -> void:

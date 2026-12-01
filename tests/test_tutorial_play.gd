@@ -9,6 +9,7 @@ extends SceneTree
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Tutorial = preload("res://scripts/tutorial.gd")
 
 const TEST_DIR := "user://test_tutplay/"
 
@@ -112,6 +113,42 @@ func _run() -> void:
 	check(m2.get("tut_bar") == null, "跳过后引导条拆掉")
 	m2.queue_free()
 	await process_frame
+
+	print("== 第二课：筹码 / 保险 ==")
+	Profile.tutorial_lesson = 2
+	Profile.tutorial_request = true
+	var m3: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(m3)
+	await process_frame
+	await process_frame
+	check(int(m3.get("tut_lesson")) == 2, "第二课认得出来")
+	var c3 = m3.get("combat")
+	check(c3.player.hand.size() == 3, "手里三张牌：%d" % c3.player.hand.size())
+	check(GameData.card_id(c3.player.hand[0]) == "guard", "第一张是护盘")
+	check(int(c3.dealer_bet) == 2, "对手押 2（保险才有意义）：%d" % int(c3.dealer_bet))
+	check(bool(m3._tut_allows("card")), "第 1 幕只许出牌")
+	check(not bool(m3._tut_allows("cash")), "第 1 幕不许收手")
+
+	await m3._play_card_at(0)
+	await process_frame
+	check(int(m3.get("tut_step")) == 1, "打一张之后进第 2 幕：%d" % int(m3.get("tut_step")))
+	check(c3.player.insurance > 0, "护盘给了保险：%d" % int(c3.player.insurance))
+	check(c3.player.chips < int(c3.player.chips_per_turn), "打牌花掉了筹码：%d / %d" % [
+		c3.player.chips, c3.player.chips_per_turn])
+
+	await m3._play_card_at(0)
+	await process_frame
+	check(int(m3.get("tut_step")) == 2, "第二张之后进第 3 幕：%d" % int(m3.get("tut_step")))
+	check(int(m3.get("tut_step")) == Tutorial.l2_count() - 1, "第 3 幕就是最后一幕")
+	var bank3: int = Profile.bank
+	m3._tut_skip()   # 最后一幕的按钮是「明白了」，等同读完而不是跳过
+	await process_frame
+	check(not bool(m3.get("tutorial")), "读完第二课 tutorial 关掉")
+	check(Profile.bank == bank3 + 50, "第二课通关也给 50 金：%d -> %d" % [bank3, Profile.bank])
+	m3.queue_free()
+	await process_frame
+
+	Profile.tutorial_lesson = 1
 
 	Profile.disable_persistence()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Profile.SAVE_PATH))

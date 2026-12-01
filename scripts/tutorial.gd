@@ -100,3 +100,67 @@ static func line(step: int, ctx: Dictionary) -> String:
 			return "庄家还了你 %d 点。同一副牌，他的兑现系数是 0.8，你只有 0.4 —— 同样一个倍率，他打你一倍痛。所以你不能稳着打，只能靠更大的倍率一次性打穿他。" % int(ctx.get("dealer_dmg", 0))
 		_:
 			return "接下来按你自己的打。打到庄家本金归零这一场就赢 —— 赢了就能去撤离点，拿钱走人，或者继续往深里打。"
+
+# ------------------------------------------------------------
+#  第二课：筹码 / 保险 / 天赋与合成
+# ------------------------------------------------------------
+#  第一课讲「倍率怎么来的」，第二课讲「一回合能打几张」和「血怎么扛」。
+#  前两幕各要一次真实操作（打护盘），第三幕是纯讲解 —— 天赋和合成
+#  在这一局里本来就不会触发，硬塞进去只会让新手以为马上要用到。
+const L2_COUNT := 3
+
+const L2_TITLES := [
+	"① 筹码",
+	"② 保险",
+	"③ 天赋与合成",
+]
+
+# 前两幕只放「打牌」；第三幕没有操作，靠横幅上的「明白了」结束。
+const L2_ALLOW := [
+	["card"],
+	["card"],
+	[],
+]
+
+const L2_TARGET := [
+	"card",
+	"card",
+	"",
+]
+
+
+static func l2_count() -> int:
+	return L2_COUNT
+
+
+static func l2_allows(step: int, action: String) -> bool:
+	if step < 0 or step >= L2_ALLOW.size():
+		return true
+	var list: Array = L2_ALLOW[step]
+	if list.is_empty():
+		return true
+	return list.has(action)
+
+
+static func l2_title(step: int) -> String:
+	if step < 0 or step >= L2_TITLES.size():
+		return ""
+	return L2_TITLES[step]
+
+
+static func l2_target(step: int) -> String:
+	if step < 0 or step >= L2_TARGET.size():
+		return ""
+	return L2_TARGET[step]
+
+
+static func l2_line(step: int, ctx: Dictionary) -> String:
+	match step:
+		0:
+			return "你每回合有 %d 点筹码，打一张牌花 1 点，回合开始回满。\n所以「一回合能打几张」是筹码决定的，不是手牌决定的 —— 手上有 5 张、筹码只有 3 点，这一回合也只能打 3 张。\n点一张「护盘」：它不加倍率，但会给你 %d 点保险。" % [
+				int(ctx.get("chips_max", 3)), int(ctx.get("ins", 0))]
+		1:
+			return "保险是「只挡伤害、不换钱」的护甲。庄家这一手要打你 %d 点，你身上有 %d 点保险 —— 先扣保险，扣完才动本金。\n保险每回合结束清零，攒不到下一回合。它是「这一回合的命」，不是存款 —— 所以护盘要压在你真挨打的那一回合。" % [
+				int(ctx.get("dealer_dmg", 0)), int(ctx.get("ins", 0))]
+		_:
+			return "最后两样是长期的东西，这一局不会用到，但你迟早会撞上：\n\n天赋 —— 每深入一个阶段，系统让你三选一，选完立刻改牌组。有的把「压注」全换成「加倍」，有的直接把整副牌换成另一个流派。\n\n合成 —— 3 张同名同级合成 1 张高一级。9 张 Lv1 能换 1 张 Lv3。等级是实打实的乘区，不合成就永远打不出大数字。\n\n这两样都能在主页的「图鉴」里查。"

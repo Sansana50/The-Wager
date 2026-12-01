@@ -102,8 +102,11 @@ func _ready() -> void:
 
 
 # 换一幕：更新标题和台词，并把高亮框挪到新目标上
-func show_step(step: int, text: String, target: Control) -> void:
-	_step_label.text = "教学 %d / %d　·　%s" % [step + 1, Tutorial.STEP_COUNT, Tutorial.title(step)]
+func show_step(step: int, text: String, target: Control, head := "", total := 0, btn := "跳过教学") -> void:
+	var n: int = total if total > 0 else Tutorial.STEP_COUNT
+	var ttl: String = head if head != "" else Tutorial.title(step)
+	_step_label.text = "教学 %d / %d　·　%s" % [step + 1, n, ttl]
+	_skip_btn.text = btn
 	_text_label.text = text
 	_target = target
 	_frame.visible = target != null

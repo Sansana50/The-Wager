@@ -28,6 +28,10 @@ var tab_buttons := {}
 # 玩家常常是「在卡牌里搜「赌」，再想去天赋里搜同一个字」。
 var search_edit: LineEdit
 var count_label: Label
+var sort_btn: Button
+# 卡牌页的排序：false = 按稀有度（小注→中注→重注），true = 按卡名。
+# 卡名排序用的是字符码位序，不是拼音 —— 但它稳定，玩家找一张自己已经认识的卡够用。
+var sort_by_name := false
 var cur_kind := "cards"
 var search_text := ""
 
@@ -133,6 +137,15 @@ func _build() -> void:
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_child(fill)
+
+	sort_btn = Button.new()
+	sort_btn.custom_minimum_size = Vector2(96, 38)
+	sort_btn.add_theme_font_override("font", UiTheme.make_font())
+	sort_btn.add_theme_font_size_override("font_size", 14)
+	sort_btn.text = "稀有度"
+	sort_btn.tooltip_text = "点一下换成按卡名排"
+	sort_btn.pressed.connect(_toggle_sort)
+	tabs.add_child(sort_btn)
 
 	search_edit = LineEdit.new()
 	search_edit.placeholder_text = "搜卡名、标签、描述里的字"
@@ -370,6 +383,12 @@ func _rich(text: String, size: int, color: Color, min_w: float) -> RichTextLabel
 # ------------------------------------------------------------
 #  列表
 # ------------------------------------------------------------
+func _toggle_sort() -> void:
+	sort_by_name = not sort_by_name
+	sort_btn.text = "卡名" if sort_by_name else "稀有度"
+	_render(cur_kind, false)
+
+
 func _on_search_changed(t: String) -> void:
 	var v := t.strip_edges()
 	if v == search_text:
@@ -399,6 +418,7 @@ func _card_hay(id: String) -> String:
 func _render(kind: String, animate := true) -> void:
 	cur_kind = kind
 	search_edit.placeholder_text = "搜" + str(SEARCH_HINTS.get(kind, ""))
+	sort_btn.visible = kind == "cards"
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
@@ -413,6 +433,9 @@ func _render(kind: String, animate := true) -> void:
 				for id in GameData.CARDS:
 					if int(GameData.CARDS[id].get("tier", 0)) == t:
 						ordered.append(id)
+			if sort_by_name:
+				ordered.sort_custom(func(a, b) -> bool:
+					return str(GameData.CARDS[a].get("name", str(a))) < str(GameData.CARDS[b].get("name", str(b))))
 			total = ordered.size()
 			for id in ordered:
 				if not _match(_card_hay(str(id))):

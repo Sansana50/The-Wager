@@ -67,6 +67,11 @@ var stage_fights: Array = []
 var fight_index := 0
 var run_augments: Array = []
 var used_augments: Array = []
+
+# 局内插曲：进阶段时掷一次「第几场之后出」，-1 = 本阶段没有。
+# 0 是「还没掷过」的哨兵。
+var event_at := 0
+var event_pick: Dictionary = {}
 var _continues := 0          # 本局按过几次「继续」（加码用）
 var _log_hold := false       # 演出期间先把日志攒起来
 var _log_buffer: Array[String] = []
@@ -89,6 +94,7 @@ var input_locked := false
 
 # ---- 教学局（只打一场，锁输入，6 幕）----
 var tutorial := false
+var tut_lesson := 1
 var tut_step := 0
 var tut_bar = null
 var _tut_dealer_dmg := 0   # 庄家刚才这一手实际打掉多少血（幕 5 的台词要用）
@@ -320,6 +326,7 @@ func _style_bar(bar: ProgressBar, fill_color: Color) -> Label:
 # ------------------------------------------------------------
 func _start_tutorial() -> void:
 	tutorial = true
+	tut_lesson = Profile.tutorial_lesson
 	tut_step = 0
 	_tut_dealer_dmg = 0
 	ace_taken = true            # 教学局不给彩蛋，别让新手第一局就撞上金卡
@@ -334,8 +341,10 @@ func _start_tutorial() -> void:
 	starter_choices = []
 	_continues = 0
 	run_hp = GameData.RUN_HP
-	run_deck = GameData.normalize_deck(GameData.TUTORIAL_DECK)
-	stage_fights = [GameData.TUTORIAL_OPPONENT.duplicate(true)]
+	run_deck = GameData.normalize_deck(
+		GameData.TUTORIAL_DECK if tut_lesson == 1 else GameData.TUTORIAL_DECK2)
+	stage_fights = [
+		(GameData.TUTORIAL_OPPONENT if tut_lesson == 1 else GameData.TUTORIAL_OPPONENT2).duplicate(true)]
 	# 教学局不赌难度：进场不扣钱、输了不丢牌组
 	Profile.mode = GameData.MODE_NORMAL
 	_start_battle()
@@ -349,6 +358,16 @@ func _tut_deal() -> void:
 	if combat == null:
 		return
 	var p = combat.player
+	if tut_lesson == 2:
+		# 第二课只要「护盘」：三张在手，第一张讲筹码、第二张讲保险
+		p.hand.clear()
+		for i in 3:
+			p.hand.append(GameData.make_card("guard", 1, ""))
+		p.draw_pile.clear()
+		for i in 6:
+			p.draw_pile.append(GameData.make_card("guard", 1, ""))
+		_refresh_hand()
+		return
 	p.hand.clear()
 	p.hand.append(GameData.make_card("press", 1, ""))
 	p.hand.append(GameData.make_card("double", 1, ""))
@@ -371,6 +390,12 @@ func _tut_begin() -> void:
 func _tut_enter(step: int) -> void:
 	tut_step = step
 	if tut_bar == null or combat == null:
+		return
+	if tut_lesson == 2:
+		# 最后一幕是纯讲解，横幅上的按钮从「跳过教学」变成「明白了」
+		tut_bar.show_step(step, Tutorial.l2_line(step, _tut_ctx()), _tut_target(step),
+			Tutorial.l2_title(step), Tutorial.l2_count(),
+			"明白了" if step == Tutorial.l2_count() - 1 else "跳过教学")
 		return
 	tut_bar.show_step(step, Tutorial.line(step, _tut_ctx()), _tut_target(step))
 	if step == 4:
@@ -400,6 +425,11 @@ func _tut_ctx() -> Dictionary:
 		d["chance2"] = p.bet_bust[1]
 		d["chance3"] = p.bet_bust[2]
 	d["mult"] = p.multiplier
+	d["chips"] = p.chips
+	d["chips_max"] = p.chips_per_turn
+	d["ins"] = p.insurance
+	# 第一幕还没打牌，保险是 0，只能报这张牌「会给多少」
+	d["guard_ins"] = int(GameData.CARD_LV["guard"]["ins"][0])
 	# 押注这一次给多少倍率（押 1/2/3 = +1/+3/+6），加倍就是把它的 2 倍
 	var g: int = p.bet_gain(selected_bet)
 	d["gain"] = g
@@ -414,7 +444,8 @@ func _tut_ctx() -> Dictionary:
 func _tut_target(step: int) -> Control:
 	if combat == null:
 		return null
-	match Tutorial.target(step):
+	var tgt: String = Tutorial.l2_target(step) if tut_lesson == 2 else Tutorial.target(step)
+	match tgt:
 		"bet":
 			if bet_cards.size() > 0:
 				return bet_cards[0]["panel"]
@@ -433,6 +464,13 @@ func _tut_retarget() -> void:
 	tut_bar.set_target(_tut_target(tut_step))
 
 
+# 每课有自己的闸门表：第一课 6 幕讲押注/出牌/倍率/收手，第二课 3 幕只讲筹码与保险。
+func _tut_allows(action: String) -> bool:
+	if tut_lesson == 2:
+		return Tutorial.l2_allows(tut_step, action)
+	return Tutorial.allows(tut_step, action)
+
+
 func _tut_deny(msg: String) -> void:
 	Sfx.play("deny")
 	if juice != null:
@@ -440,6 +478,10 @@ func _tut_deny(msg: String) -> void:
 
 
 func _tut_skip() -> void:
+	# 第二课最后一幕的按钮是「明白了」—— 那是读完，不是跳过
+	if tutorial and tut_lesson == 2 and tut_step == Tutorial.l2_count() - 1:
+		_tutorial_finish(true)
+		return
 	_tutorial_finish(false)
 
 
@@ -451,7 +493,8 @@ func _tutorial_finish(won: bool) -> void:
 		tut_bar = null
 	# 第一次打完才给钱：这是「读完教程的奖励」，不是刷钱的口子
 	var gold := 0
-	if won and Profile.first_time("tutorial_done"):
+	var key := "tutorial_done" if tut_lesson == 1 else "tutorial2_done"
+	if won and Profile.first_time(key):
 		gold = 50
 		Profile.bank += gold
 		Profile.save_now()
@@ -471,6 +514,8 @@ func _start_run() -> void:
 	run_hp = GameData.RUN_HP
 	run_augments = []
 	used_augments = []
+	event_at = 0
+	event_pick = {}
 	starter_choices = []
 	_continues = 0
 
@@ -553,6 +598,9 @@ func _start_battle() -> void:
 	if new_stage:
 		# 血量只在新阶段回满：同一阶段里连打 6 场，血是攒着用的
 		run_hp = GameData.RUN_HP
+	# 插曲在进阶段（含开局）时掷一次「第几场之后」，不是每场都掷
+	if new_stage or event_at == 0:
+		event_at = GameData.roll_event_slot()
 
 	# 到这一步对手、阶段、场次、血量都定死了 —— 现在写存档点，
 	# 读回来直接就是这一场的开头，不会重新抽敌人（否则读档能刷对手）。
@@ -781,7 +829,65 @@ func _on_combat_won() -> void:
 		# 只有 Boss 掉卡：先挑战利品，再去撤离点
 		_show_loot_select(kind == "bigboss")
 	else:
+		# 插曲排在这一场之后、下一场之前。第 6 场赢了走不到这里（那是 Boss）
+		if event_at == fight_index and fight_index < stage_fights.size():
+			_show_event()
+			return
 		_start_battle()
+
+
+# ------------------------------------------------------------
+#  局内插曲
+# ------------------------------------------------------------
+func _show_event() -> void:
+	event_pick = GameData.pick_event(run_loot_cards)
+	if event_pick.is_empty():
+		_start_battle()
+		return
+	overlays.show_event(event_pick, run_loot_cards, _on_event_pick)
+
+
+func _on_event_pick(key: String, index: int) -> void:
+	var ev := event_pick
+	event_pick = {}
+	match key:
+		"sell":
+			if index >= 0 and index < run_loot_cards.size():
+				var card: Dictionary = run_loot_cards[index]
+				var gain := GameData.event_sell_price(card)
+				run_loot_cards.remove_at(index)
+				run_loot += gain
+				Sfx.play("cash")
+		"accept":
+			match str(ev.get("kind", "")):
+				"gold":
+					run_loot += GameData.EVENT_GOLD
+					Sfx.play("cash")
+				"heal":
+					if run_loot >= GameData.EVENT_HEAL_COST:
+						run_loot -= GameData.EVENT_HEAL_COST
+						run_hp = mini(GameData.RUN_HP, run_hp + GameData.EVENT_HEAL)
+						Sfx.play("cash")
+				"augment":
+					_grant_event_augment()
+		_:
+			pass
+	_start_battle()
+
+
+# 事件送的天赋不进 used_augments —— 那是难度档位给的名额，白送的不该占
+func _grant_event_augment() -> void:
+	var pool: Array = []
+	for id in GameData.AUGMENTS:
+		if not run_augments.has(str(id)):
+			pool.append(str(id))
+	if pool.is_empty():
+		run_loot += GameData.EVENT_GOLD   # 全拿过了就折成钱，不给一个空按钮
+		return
+	var pick := str(pool[randi() % pool.size()])
+	run_augments.append(pick)
+	run_deck = GameData.transform_deck(run_deck, pick)
+	Sfx.play("augment")
 
 
 func _on_combat_busted() -> void:
@@ -1683,7 +1789,7 @@ func select_bet(bet: int) -> void:
 		if bet != 1:
 			_tut_deny("这一局锁在押 1 —— 押得越大倍率涨得越快，但骰子越难过。先看完流程")
 			return
-		if not Tutorial.allows(tut_step, "bet1"):
+		if not _tut_allows("bet1"):
 			_tut_deny("押注已经定了，往下走：%s" % Tutorial.title(tut_step))
 			return
 	var b := clampi(bet, 1, GameData.MAX_BET)
@@ -1694,7 +1800,7 @@ func select_bet(bet: int) -> void:
 	# 记到最后一次的档位：卡店 / 卡组页的卡面按它算真数字
 	Settings.last_bet = b
 	_refresh_ui()
-	if tutorial and tut_step == 0:
+	if tutorial and tut_lesson == 1 and tut_step == 0:
 		_tut_enter(1)
 
 
@@ -1847,7 +1953,7 @@ func _update_preview_at(mouse: Vector2) -> void:
 func _play_card_at(index: int) -> void:
 	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
 		return
-	if tutorial and not Tutorial.allows(tut_step, "card"):
+	if tutorial and not _tut_allows("card"):
 		_tut_deny("先做这一步：%s" % Tutorial.title(tut_step))
 		return
 	# 「点数」让下一张不花筹码 —— 这时候不该被筹码数卡住，想押多大就押多大
@@ -1893,7 +1999,12 @@ func _play_card_at(index: int) -> void:
 		_refresh_ui()
 	# 教学：骰子落定、倍率加上去了，才该讲「现在是 ×N」。
 	# 爆了就不推进 —— 不过教学局前两手强制成功，走不到这里。
-	if tutorial and (tut_step == 1 or tut_step == 2) and combat != null and not combat.last_bet_busted:
+	if tutorial and tut_lesson == 1 and (tut_step == 1 or tut_step == 2) \
+			and combat != null and not combat.last_bet_busted:
+		_tut_enter(tut_step + 1)
+	# 第二课：前两幕各打一张护盘
+	if tutorial and tut_lesson == 2 and tut_step < 2 \
+			and combat != null and not combat.last_bet_busted:
 		_tut_enter(tut_step + 1)
 
 
@@ -2040,7 +2151,7 @@ func _spawn_play_fx(index: int) -> void:
 func _on_end_turn_pressed() -> void:
 	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
 		return
-	if tutorial and not Tutorial.allows(tut_step, "cash"):
+	if tutorial and not _tut_allows("cash"):
 		_tut_deny("这一手还没打完：%s" % Tutorial.title(tut_step))
 		return
 	# 核心公式的演出：先让玩家看见「倍率 ×4.5」变成「42 伤害」，再真正结算。
