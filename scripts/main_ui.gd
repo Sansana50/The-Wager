@@ -88,6 +88,7 @@ static func build(m) -> void:
 	var dealer_panel := PanelContainer.new()
 	dealer_panel.add_theme_stylebox_override("panel", dealer_style)
 	root.add_child(dealer_panel)
+	m.dealer_area = dealer_panel   # 打赢演出要整块淡出
 
 	# 立绘在左、信息在右：给每个敌人一张脸，玩家记得住对手
 	var dealer_row := HBoxContainer.new()

@@ -236,7 +236,7 @@ func cash_out(mult: float, dmg: int, center_global: Vector2, target_global: Vect
 	label.size = Vector2(460, 110)
 	label.pivot_offset = label.size * 0.5
 	label.position = _local(center_global) - label.size * 0.5
-	label.text = "×%.1f" % mult
+	label.text = "×1.0"
 	label.add_theme_font_size_override("font_size", 60)
 	label.add_theme_color_override("font_color", C_GOLD)
 	label.modulate = Color(1, 1, 1, 0.0)
@@ -248,7 +248,12 @@ func cash_out(mult: float, dmg: int, center_global: Vector2, target_global: Vect
 	tw.tween_property(label, "modulate:a", 1.0, 0.10)
 	tw.parallel().tween_property(label, "scale", Vector2.ONE, 0.16) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.12)
+	# 倍率不是「跳」出来的，是滚上去的：×1.0 → ×4.5。
+	# 直接显示终值的话，中间那段「这一手攒了多少」的过程就没了。
+	tw.tween_method(func(v: float) -> void: label.text = "×%.1f" % v,
+		1.0, mult, _t(0.22)) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.10)
 	# 换算成伤害：这里只有一瞬间的停顿，然后是重量
 	tw.tween_callback(func() -> void:
 		label.text = "%d" % dmg

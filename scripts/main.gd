@@ -160,6 +160,7 @@ var dealer_name_label: Label
 var dealer_bar: ProgressBar
 var dealer_bar_text: Dictionary = {}   # {"num","ins","suffix"} 条中央的三段字
 var dealer_info_label: Label
+var dealer_area: Control   # 庄家整块（血条/牌背/名字），打赢时整块退场
 var dealer_hand_row: Control
 var dealer_portrait_box: Control  # 敌人立绘（占位符 PNG / fallback），换对手时重建
 var _shown_opp_id := ""
@@ -619,6 +620,9 @@ func _set_overlay_solid(solid: bool) -> void:
 
 
 func _start_battle() -> void:
+	if dealer_area != null:
+		dealer_area.modulate.a = 1.0
+		dealer_area.scale = Vector2.ONE
 	# 开打之前一定没有遮罩 —— 撤离点/天赋/破产那一层必须收掉。
 	# 之前漏了这一步：同一阶段里按「继续 → 下一场」时，战斗其实已经开始了，
 	# 但撤离点还盖在上面，看起来就像按钮点了没反应。
@@ -858,12 +862,75 @@ func _resume_run() -> void:
 		get_viewport_rect().size * Vector2(0.5, 0.42), juice.C_GOLD, 26)
 
 
+# 赢下这一场的那 0.9 秒。
+# 以前这条路径直接 _start_battle()：对手换成下一个人，界面「啪」一下，
+# 玩家甚至不确定自己刚才是赢了还是被跳过了。现在把「这场结束了」演出来：
+# 对手整块退场 → 桌上的牌向两侧收走 → 中央一个「胜」。
+func _win_fx() -> void:
+	if combat == null:
+		return
+	# 1) 对手整块：血条、牌背、名字一起淡出，并轻微下沉
+	if dealer_area != null:
+		dealer_area.pivot_offset = dealer_area.size * 0.5
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(dealer_area, "modulate:a", 0.0, 0.30).set_delay(0.10)
+		tw.tween_property(dealer_area, "scale", Vector2(0.97, 0.92), 0.34).set_delay(0.10)
+	# 2) 桌上的牌向两侧飞走：庄家的往左，自己的往右
+	for i in dealer_slots.size():
+		var d_slot := dealer_slots[i]["slot"] as Control
+		if d_slot == null:
+			continue
+		var tw_d := create_tween()
+		tw_d.set_parallel(true)
+		tw_d.tween_property(d_slot, "position:x", d_slot.position.x - 200.0, 0.30) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw_d.tween_property(d_slot, "modulate:a", 0.0, 0.30)
+	for i in hand_slots.size():
+		var h_slot := hand_slots[i]["slot"] as Control
+		if h_slot == null:
+			continue
+		var tw_h := create_tween()
+		tw_h.set_parallel(true)
+		tw_h.tween_property(h_slot, "position:x", h_slot.position.x + 200.0, 0.30) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw_h.tween_property(h_slot, "modulate:a", 0.0, 0.30)
+	# 3) 中央「胜」：先大后缩，停一拍再走
+	var win := Label.new()
+	win.text = "胜"
+	win.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	win.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	win.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	win.size = Vector2(240, 150)
+	win.pivot_offset = win.size * 0.5
+	win.position = (get_viewport_rect().size - win.size) * 0.5 - Vector2(0, 40)
+	win.add_theme_font_size_override("font_size", 92)
+	win.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	win.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+	win.add_theme_constant_override("shadow_offset_y", 5)
+	win.modulate = Color(1, 1, 1, 0.0)
+	win.scale = Vector2(1.45, 1.45)
+	win.z_index = 210
+	add_child(win)
+	var tw_w := create_tween()
+	tw_w.set_parallel(true)
+	tw_w.tween_property(win, "modulate:a", 1.0, 0.14)
+	tw_w.tween_property(win, "scale", Vector2.ONE, 0.26) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await get_tree().create_timer(Settings.t(0.70)).timeout
+	var tw_o := create_tween()
+	tw_o.tween_property(win, "modulate:a", 0.0, 0.16)
+	await tw_o.finished
+	win.queue_free()
+
+
 func _on_combat_won() -> void:
 	# 教学局赢了就结束：不进撤离点、不算战利品、不发彩蛋
 	if tutorial:
 		_tutorial_finish(true)
 		return
-	# 把这一场剩下的血带到下一场（没进新阶段就不回满）
+	# 先记账再演出：状态必须在 await 之前定下来，
+	# 否则任何同步调用方（比如测试）看到的是「演出还没开始」的旧值。
 	run_hp = maxi(1, combat.player.bankroll)
 	run_loot += _loot_of_slot(fight_index)
 	var was_boss := GameData.is_boss_slot(fight_index)
@@ -874,6 +941,8 @@ func _on_combat_won() -> void:
 	if GameData.ace_condition(GameData.opponent_id(current_opponent), busts_this_fight) \
 			and not ace_taken:
 		_grant_ace()
+	# 账记完了，才开始演「你赢了这一场」
+	await _win_fx()
 	if was_boss:
 		# 只有 Boss 掉卡：先挑战利品，再去撤离点
 		_show_loot_select(kind == "bigboss")

@@ -32,7 +32,7 @@ static func _capture(m) -> void:
 	# 动画类截图必须先让界面真的渲染出来，否则抓到的是空白帧
 	if ("shotplay" in args or "shotcash" in args or "shotdmg" in args
 			or "shotdesc" in args or "shotdesc3" in args
-			or "shotdealhover" in args or "shotbattle" in args):
+			or "shotdealhover" in args or "shotbattle" in args or "shotwin" in args):
 		await m.get_tree().create_timer(0.4).timeout
 	# 动态卡面文案：同一手牌分别在押 1 / 押 3 两个档位下截图对比
 	if "shotdesc" in args or "shotdesc3" in args:
@@ -238,6 +238,19 @@ static func _capture(m) -> void:
 			m._dealer_hover = 1
 			m._flip_dealer(1, true)
 		m._shot_delay = 0.55
+	elif "shotwin" in args:
+		# 打赢那一刻：把庄家血压到 1，押 3 打一张牌，抓「胜」字出现时的画面
+		if m.starter_choices.size() > 0:
+			m._on_deck_selected(0)
+		m._on_augment_clicked("iron_grip")
+		await m.get_tree().create_timer(0.35).timeout
+		m.combat.dealer.bankroll = 1
+		m.combat.dealer.max_bankroll = 1
+		m.select_bet(3)
+		await m._play_card_at(0)
+		# 倍率只是攒着，伤害要「收手」才真的打出去
+		m._on_end_turn_pressed()
+		m._shot_delay = 2.40
 	elif "shotplay" in args:
 		# 出牌飞行：抓到卡片飞在半路的画面
 		if m.starter_choices.size() > 0:

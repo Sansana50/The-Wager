@@ -367,7 +367,29 @@ func show_loot_select(choices: Array) -> void:
 	var row := _row(18)
 	for i in choices.size():
 		# 战利品用普通 2D 卡（镭射已经是 CardView 里的一层，三张会自动一致）
-		row.add_child(m.cards.make_card(choices[i], m._on_loot_picked.bind(i)))
+		# 卡背朝上摆出来，再一张张翻开 —— 直接摊三张卡面，等于把「抽到东西」这件事
+		# 跳过了，玩家看到的是「又一个选卡列表」。
+		var box := Control.new()
+		var front: Control = m.cards.make_card(choices[i], m._on_loot_picked.bind(i))
+		var back: Control = m.cards.make_card_back()
+		box.custom_minimum_size = Vector2(200, 279)
+		front.visible = false
+		front.scale = Vector2(0.04, 1.0)
+		back.pivot_offset = Vector2(100, 139)
+		front.pivot_offset = Vector2(100, 139)
+		box.add_child(back)
+		box.add_child(front)
+		row.add_child(box)
+
+		var tw: Tween = m.create_tween()
+		tw.tween_interval(0.16 + 0.13 * float(i))
+		tw.tween_property(back, "scale:x", 0.04, 0.08)
+		tw.tween_callback(func() -> void:
+			back.visible = false
+			front.visible = true
+		)
+		tw.tween_property(front, "scale:x", 1.0, 0.10) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 	var skip := Button.new()
 	skip.text = "都不要"
@@ -546,6 +568,20 @@ func extract_note() -> String:
 func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictionary = {}) -> void:
 	_begin()
 	_title("你收手了", 32, UiTheme.C_GOLD)
+	# 钱要「数」出来，不是一句话告诉你带出了多少。
+	# 这一局所有的小心翼翼都兑现在这个数字上，它值得多停 0.7 秒。
+	var gold := Label.new()
+	gold.text = "+0"
+	gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gold.add_theme_font_size_override("font_size", 58)
+	gold.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	gold.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	gold.add_theme_constant_override("shadow_offset_y", 3)
+	m.overlay_box.add_child(gold)
+	var tw_gold: Tween = m.create_tween()
+	tw_gold.tween_method(func(v: float) -> void: gold.text = "+%d" % int(round(v)),
+		0.0, float(carried), 0.70).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw_gold.tween_callback(func() -> void: m.juice.kick(gold, 1.10, 0.18))
 	var body := "带出 %d 金币，全部进了银行。" % carried
 	if cards_carried > 0:
 		body += "\n%d 张战利品卡已加入收藏。" % cards_carried
