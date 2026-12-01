@@ -65,7 +65,13 @@ func _init() -> void:
 	print("== 透支：可以超上限，但下回合会被拉回上限 ==")
 	var over := _combat_with(GameData.make_card("overdraft", 3, ""))
 	over.player.chips = over.player.chip_cap
-	over.play_card(0, 1)
+	# 打不出去的时候要能看见原因 —— 这条偶尔会在全量跑（前面 36 个测试先跑过）时挂，
+	# 单独跑几十次都不挂，说明有跨测试的静态状态泄漏，先把现场打出来。
+	var played := over.play_card(0, 1)
+	if not played:
+		problems.append("Lv3 透支：打不出去（chips %d / cap %d / active %s / finished %s / hand %d）"
+			% [over.player.chips, over.player.chip_cap, over.player_turn_active,
+				over.finished, over.player.hand.size()])
 	var expect := over.player.chip_cap - 1 + 10
 	check(over.player.chips == expect,
 		"Lv3 透支：上限 %d 时打完是 %d（期望 %d）" % [over.player.chip_cap, over.player.chips, expect])
