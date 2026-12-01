@@ -607,3 +607,51 @@ func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
 	var mb := event as InputEventMouseButton
 	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 		on_click.call_deferred()
+
+# 牌背：庄家手牌朝下时的样子。深色渐变 + 两层金边 + 中央纹章。
+# 尺寸和 make_card 用同一套（CARD_W / CARD_H / 734:1024），翻面时卡不会跳。
+func make_card_back(sc := 1.0) -> Control:
+	var w := int(round(CARD_W * sc))
+	var h := int(round(CARD_H * sc))
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(w, h)
+	root.size = Vector2(w, h)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var bg := TextureRect.new()
+	bg.texture = _art_texture(Color("#3A2820"), w, h, int(round(16.0 * sc)))
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bg)
+
+	var frame := Panel.new()
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 投影：牌背是纯深色，叠在一起时只看金边分不出前后，加一层影子才有「叠放」的层次
+	var frame_style := UiTheme.make_box(Color(0, 0, 0, 0), Color(0.87, 0.72, 0.45, 0.85),
+		int(round(16.0 * sc)), 2)
+	frame_style.shadow_size = int(round(9.0 * sc))
+	frame_style.shadow_color = Color(0, 0, 0, 0.5)
+	frame_style.shadow_offset = Vector2(0.0, round(3.0 * sc))
+	frame.add_theme_stylebox_override("panel", frame_style)
+	root.add_child(frame)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", int(round(4.0 * sc)))
+	center.add_child(vb)
+
+	var crest := _stack_label("\u25c6", int(round(54.0 * sc)), Color("#C9A25B"))
+	crest.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(crest)
+
+	var brand := _stack_label("下　注", int(round(18.0 * sc)), Color(0.80, 0.66, 0.42, 0.92))
+	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(brand)
+
+	return root

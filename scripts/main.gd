@@ -98,6 +98,8 @@ var tut_lesson := 1
 var tut_step := 0
 var tut_bar = null
 var _tut_dealer_dmg := 0   # 庄家刚才这一手实际打掉多少血（幕 5 的台词要用）
+var dealer_slots: Array = []   # [{slot, back, front}]
+var _dealer_hover := -1
 var ui_margin: MarginContainer
 var cards: CardView = null
 var juice = null
@@ -123,6 +125,14 @@ const HAND_TILT_DEG := 4.0     # 跟手倾斜的最大角度
 const HAND_TWEEN := 0.12       # 缓动时长（秒，会乘设置里的演出速度）
 const HAND_SHADOW_ON := 20.0   # 抬起时的阴影大小
 const HAND_SHADOW_OFF := 6.0   # 平时的阴影大小
+
+# ---------- 庄家的手牌（镜子里的扇形） ----------
+# 双方面对面，所以庄家的牌是「倒过来」的：弧线中间往下（朝他），叠放也是左压右
+# （玩家的手牌是右压左）。近大远小，尺寸比玩家的手牌小一圈。
+const DEALER_CARD_SC := 0.58   # 0.58 × 200 = 116 宽，比玩家手牌的 0.85 小一圈
+const DEALER_REVEAL := 0.70    # 叠放时露出多少（庄家牌少，可以多露一点）
+const DEALER_FAN_DEG := 6.0    # 最边上那张的旋转角（°）
+const DEALER_ARC := 8.0        # 弧线高度：中间比两边「低」多少
 var hand_slots: Array = []     # [{slot, card, style}]
 var table_felt: Control = null  # 牌桌装饰层（手牌区的第一层，_refresh_hand 不能删它）
 var _hand_hover := -1
@@ -149,16 +159,14 @@ var augment_label: Label
 var dealer_name_label: Label
 var dealer_bar: ProgressBar
 var dealer_bar_text: Dictionary = {}   # {"num","ins","suffix"} 条中央的三段字
-var dealer_bankroll_label: Label
 var dealer_info_label: Label
-var dealer_hand_row: HBoxContainer
+var dealer_hand_row: Control
 var dealer_portrait_box: Control  # 敌人立绘（占位符 PNG / fallback），换对手时重建
 var _shown_opp_id := ""
 var current_opponent: Dictionary = {}   # combat 不存对手字典，UI 自己留一份（立绘/彩蛋判定用）
 var log_box: RichTextLabel
 var log_line: Label
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
-var bankroll_label: Label
 var bankroll_bar: ProgressBar
 var bankroll_ins_bar: ProgressBar   # 本金条上的蓝色保险段
 var dealer_ins_bar: ProgressBar
@@ -1213,7 +1221,6 @@ func _refresh_bar() -> void:
 	dealer_name_label.text = combat.dealer.display_name
 	_update_dealer_portrait()
 	_refresh_dealer_hp()
-	dealer_bankroll_label.text = "本金 %d/%d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
 	_set_bar_text(dealer_bar_text, combat.dealer.bankroll, combat.dealer.insurance,
 		combat.dealer.max_bankroll, dealer_ins_bar)
 
@@ -1223,18 +1230,10 @@ func _refresh_bar() -> void:
 	var di := "筹码 %d · 下一手 %d" % [
 		combat.dealer.chips, combat.dealer_expected_cash(),
 	]
-	if combat.dealer.insurance > 0:
-		di += " · 保险 %d" % combat.dealer.insurance
 	dealer_info_label.text = di
 
-	for child in dealer_hand_row.get_children():
-		dealer_hand_row.remove_child(child)
-		child.queue_free()
-	cards.hide_tooltip()
-	for card in combat.dealer.hand:
-		dealer_hand_row.add_child(cards.make_mini(card))
+	_refresh_dealer_hand()
 
-	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
 	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
 		combat.player.max_bankroll, bankroll_ins_bar)
 	_refresh_player_hp()
@@ -1546,6 +1545,129 @@ func _layout_hand() -> void:
 
 
 # ------------------------------------------------------------
+#  庄家的手牌：牌背朝上，悬停才翻面
+# ------------------------------------------------------------
+func _refresh_dealer_hand() -> void:
+	for s in dealer_slots:
+		var old := s["slot"] as Control
+		if old != null and is_instance_valid(old):
+			old.queue_free()
+	dealer_slots.clear()
+	_dealer_hover = -1
+	if combat == null or dealer_hand_row == null or cards == null:
+		return
+	var sc := DEALER_CARD_SC
+	var cw: float = float(cards.CARD_W) * sc
+	var ch: float = float(cards.CARD_H) * sc
+	for card in combat.dealer.hand:
+		var slot := Control.new()
+		slot.custom_minimum_size = Vector2(cw, ch)
+		slot.size = Vector2(cw, ch)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dealer_hand_row.add_child(slot)
+
+		var back := cards.make_card_back(sc)
+		slot.add_child(back)
+
+		# 正面也建好，只是先藏起来 —— 翻面时只切 visible，不重建（重建会卡一帧）
+		var front := cards.make_card(card, Callable(), Callable(), sc, GameData.desc_at_bet(card, combat.dealer_bet))
+		front.visible = false
+		front.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(front)
+
+		dealer_slots.append({"slot": slot, "back": back, "front": front})
+	_layout_dealer_hand()
+
+
+func _layout_dealer_hand() -> void:
+	if dealer_hand_row == null or dealer_slots.is_empty():
+		return
+	var n := dealer_slots.size()
+	var first := dealer_slots[0]["slot"] as Control
+	if first == null:
+		return
+	var cw := first.custom_minimum_size.x
+	var ch := first.custom_minimum_size.y
+	var avail := maxf(dealer_hand_row.size.x, cw + 1.0)
+
+	var step := cw * DEALER_REVEAL
+	if n > 1:
+		var fit := (avail - cw - 16.0) / float(n - 1)
+		step = clampf(minf(step, fit), cw * 0.30, cw * DEALER_REVEAL)
+
+	var total := cw + step * float(n - 1)
+	var start_x := (avail - total) * 0.5
+
+	var per := 0.0
+	if n > 1:
+		per = DEALER_FAN_DEG / maxf(float(n - 1) * 0.5, 1.0)
+
+	for i in n:
+		var s: Dictionary = dealer_slots[i]
+		var slot := s["slot"] as Control
+		if slot == null:
+			continue
+		var t := 0.0 if n == 1 else float(i) / float(n - 1)
+		# 镜像弧线：中间往下（朝庄家那边翘），玩家眼里就是「中间最近」
+		var dy := DEALER_ARC * (1.0 - pow(2.0 * t - 1.0, 2.0))
+		slot.position = Vector2(start_x + step * float(i), dy)
+		slot.z_index = n - 1 - i        # 左压右（玩家手牌是右压左）
+		var rot := -deg_to_rad(per * (float(i) - float(n - 1) * 0.5))
+		for key in ["back", "front"]:
+			var c := s[key] as Control
+			if c == null:
+				continue
+			c.size = Vector2(cw, ch)
+			c.pivot_offset = Vector2(cw * 0.5, 0.0)   # 以顶边中点为轴：牌从庄家手里「垂下来」
+			c.rotation = rot
+
+
+# 翻一张庄家的牌。中间那一下 scale:x 收到 0.04 换面，
+# 看起来就像牌绕竖轴转了 90° —— 只动 x，不动 y，所以卡片不会跳出牌位。
+func _flip_dealer(index: int, show_front: bool) -> void:
+	if index < 0 or index >= dealer_slots.size():
+		return
+	var s: Dictionary = dealer_slots[index]
+	var back := s["back"] as Control
+	var front := s["front"] as Control
+	if back == null or front == null:
+		return
+	if show_front and front.visible:
+		return
+	if not show_front and not front.visible:
+		return
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var showing := back if not show_front else front
+	tw.tween_property(showing, "scale:x", 0.04, 0.09)
+	tw.tween_callback(func() -> void:
+		back.visible = not show_front
+		front.visible = show_front)
+	var target := front if show_front else back
+	tw.tween_property(target, "scale:x", 1.0, 0.11)
+
+
+# 和手牌抬起同一套做法：每帧轮询一次鼠标压着谁，不用 mouse_entered 信号
+# （信号在卡片被重建、被别的控件压住时都会漏，两套驱动一叠就打架）。
+func _update_dealer_hover(mouse: Vector2) -> void:
+	var hit := -1
+	for i in dealer_slots.size():
+		var slot := dealer_slots[i]["slot"] as Control
+		if slot == null or not is_instance_valid(slot):
+			continue
+		if slot.get_global_rect().has_point(mouse):
+			hit = i
+			break
+	if hit == _dealer_hover:
+		return
+	if _dealer_hover >= 0:
+		_flip_dealer(_dealer_hover, false)
+	_dealer_hover = hit
+	if hit >= 0:
+		_flip_dealer(hit, true)
+
+
+# ------------------------------------------------------------
 #  手牌抬起：鼠标压在哪张，哪张就抽出来放大、往前倾
 #
 #  驱动只有一个：_process 每帧算一次「鼠标现在压着谁」，
@@ -1666,9 +1788,6 @@ func _show_preview(index: int) -> void:
 		_set_bar_text(bankroll_bar_text, int(a["bankroll"]), int(a["insurance"]),
 			combat.player.max_bankroll, bankroll_ins_bar)
 
-	if int(a["bankroll"]) != int(b["bankroll"]):
-		bankroll_label.text = "本金 %d → %d" % [b["bankroll"], a["bankroll"]]
-		_pulse(bankroll_label)
 
 
 func _end_preview() -> void:
@@ -1693,7 +1812,7 @@ func _cancel_pulse() -> void:
 		if tw != null and tw.is_valid():
 			tw.kill()
 	_pulse_tweens.clear()
-	for l in [multiplier_label, chips_label, bankroll_label, bet_hint_label]:
+	for l in [multiplier_label, chips_label, bet_hint_label]:
 		if l != null:
 			l.modulate = Color.WHITE
 
@@ -1701,6 +1820,8 @@ func _cancel_pulse() -> void:
 # 悬停预览的唯一数据源：每帧看鼠标压在哪张手牌上。
 # 只有一个判断点，所以不存在「谁先把谁清掉」的问题。
 func _process(_delta: float) -> void:
+	var mouse := get_global_mouse_position()
+	_update_dealer_hover(mouse)   # 庄家的牌背面朝上，悬停才翻面
 	if _preview_forced or combat == null or hand_row == null:
 		return
 	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
@@ -1710,7 +1831,6 @@ func _process(_delta: float) -> void:
 		_set_hand_lift(-1, Vector2.ZERO)
 		return
 
-	var mouse := get_global_mouse_position()
 	# 设置里可以关掉悬停预览（有人不适应整排数字一直闪）——
 	# 但「把卡抽出来」这层手感不吃这个开关，它不闪数字，只是卡在动。
 	if not Settings.hover_preview:
@@ -1729,7 +1849,6 @@ func _reset_preview_labels() -> void:
 	if combat == null:
 		return
 	_cancel_pulse()
-	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
 	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
 		combat.player.max_bankroll, bankroll_ins_bar)
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
@@ -2230,7 +2349,6 @@ func _dealer_windup() -> void:
 	bet_hint_label.text = "庄家要出 %d" % incoming
 	bet_hint_label.add_theme_color_override("font_color", Color(0.92, 0.48, 0.42))
 	_pulse(bet_hint_label)
-	_pulse(bankroll_label)
 	await get_tree().create_timer(Settings.t(0.35)).timeout
 	_cancel_pulse()
 	bet_hint_label.text = ""

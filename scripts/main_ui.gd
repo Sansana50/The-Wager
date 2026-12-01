@@ -99,7 +99,7 @@ static func build(m) -> void:
 	dealer_row.add_child(m.dealer_portrait_box)
 
 	var dealer_vb := VBoxContainer.new()
-	dealer_vb.add_theme_constant_override("separation", 4)
+	dealer_vb.add_theme_constant_override("separation", 14)
 	dealer_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dealer_row.add_child(dealer_vb)
 
@@ -125,11 +125,11 @@ static func build(m) -> void:
 	m.dealer_info_label.add_theme_color_override("font_color", Color(0.92, 0.78, 0.70))
 	dealer_top.add_child(m.dealer_info_label)
 
-	m.dealer_bankroll_label = Label.new()
-	dealer_top.add_child(m.dealer_bankroll_label)
-
-	m.dealer_hand_row = HBoxContainer.new()
-	m.dealer_hand_row.add_theme_constant_override("separation", 8)
+	# 庄家手牌要摆成扇形（绝对定位），不能用 HBoxContainer —— 容器会覆写子节点的 position。
+	m.dealer_hand_row = Control.new()
+	m.dealer_hand_row.custom_minimum_size = Vector2(0, 176)
+	m.dealer_hand_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.dealer_hand_row.resized.connect(m._layout_dealer_hand)
 	dealer_vb.add_child(m.dealer_hand_row)
 
 	# ---- 日志：单行 ticker ----
@@ -190,9 +190,6 @@ static func build(m) -> void:
 	info_row.add_theme_constant_override("separation", 16)
 	bottom_vb.add_child(info_row)
 
-	m.bankroll_label = Label.new()
-	m.bankroll_label.add_theme_color_override("font_color", m.C_TEXT)
-	info_row.add_child(m.bankroll_label)
 
 	# 血条撑满中间；保险是它上面那条蓝段，不再是旁边的「保险 15」
 	var armor := _armor_bar(m, Vector2(260, 24))
@@ -437,8 +434,10 @@ static func _armor_bar(m, min_size: Vector2) -> Dictionary:
 	# 允许超出之后，超过上限的部分自然停在同一位置（满条），正是想要的封顶效果。
 	ins.allow_greater = true
 	ins.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 半透明（0.55）：蓝段压住金条左端时不是「换掉」那段颜色，而是和金叠成青色 ——
+	# 这样「金条有多长 = 本金有多少」这个直觉还在，不会被蓝段吃掉 18%。
 	ins.add_theme_stylebox_override("fill",
-		UiTheme.make_box(Color("#5F8FC4"), Color(0, 0, 0, 0), r, 0))
+		UiTheme.make_box(Color(0.37, 0.56, 0.77, 0.55), Color(0, 0, 0, 0), r, 0))
 	ins.add_theme_stylebox_override("background", StyleBoxEmpty.new())
 	wrap.add_child(ins)
 

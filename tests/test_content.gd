@@ -91,6 +91,10 @@ func _combat_with(card: Dictionary) -> Combat:
 	c.player.hand = [card]
 	c.player.draw_pile = [card]
 	c.player.chips = 9
+	# setup 内部会走一遍回合初始化，极小概率（随机发牌让庄家一手打光本金）结束时
+	# finished 已经是 true —— 这个测试只想验证「卡打完数值对不对」，把它复位。
+	c.finished = false
+	c.player_turn_active = true
 	return c
 
 
