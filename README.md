@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：42 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：44 个测试全部通过。
 > `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-02，**42 个测试全绿**（敌人 AI、每日挑战入口都已上）。
+> 最后更新：2026-12-02，**44 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组都已上）。
 
 ## 1. 基本盘
 
@@ -42,12 +42,12 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-360 个受版本控制的文件，其中 **36 个脚本**、**42 个测试**、**26 个工具**、**4 个 shader**。
+363 个受版本控制的文件，其中 **36 个脚本**、**44 个测试**、**26 个工具**、**4 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
 | `scripts/` | 全部游戏逻辑与界面（没有编辑器里搭的场景，见 3.2） |
-| `tests/` | 42 个 `SceneTree` 无头测试，一个文件一件事 |
+| `tests/` | 44 个 `SceneTree` 无头测试，一个文件一件事 |
 | `tools/` | 一次性 / 开发期脚本（Python 做图与文档、GDScript 导出内容） |
 | `docs/` | 设计文档 + `docs/img/` 里由游戏本体渲染出来的卡面图 |
 | `assets/enemies/` | 15 张敌人立绘（占位，`gen_enemy_art.py` 生成） |
@@ -74,9 +74,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 42 个测试
+### 44 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -533,7 +533,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 42 个测试（见「四十二个测试」一节的完整命令清单）
+├── tests/                  # 44 个测试（见「四十四个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -618,7 +618,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 四十二个测试
+## 四十四个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -636,6 +636,8 @@ godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数�
 godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里（数据来自 DEALER_AI 实测）
 godot --headless --path . --script res://tests/test_enemy_art.gd       # 敌人立绘：id/PNG/加载/回退/图鉴 3 列 5 行布局
 godot --headless --path . --script res://tests/test_enemy_ai.gd         # DEALER_AI 打法表 + 教学副本不进 AI
+godot --headless --path . --script res://tests/test_bench_decks.gd  # 三套基准牌组：张数/同名上限/强度梯度
+godot --headless --path . --script res://tests/test_bench_odds.gd   # 基准矩阵：3 套 × 3 档的通过率落点（慢）
 godot --headless --path . --script res://tests/test_modes.gd        # 三档：血量/回血/场数 + 入场费/收益/掉落递增，只有新手不丢牌组
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场景全部实例化一遍（防「灰屏启动」）

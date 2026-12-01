@@ -1199,6 +1199,52 @@ const PLAYER_STARTING_DECK := [
 	"skim", "skim", "skim",
 ]
 
+# ---------------- 难度测试基准牌组（2026-12-02） ----------------
+#
+#  三套基准，分别对应三档难度的「典型玩家水平」，既不太强也不太弱：
+#    低（新手场）：全 Lv1 基础牌，无重注。
+#    中（普通场）：关键牌升到 Lv2，带一张成功率牌。
+#    高（困难场）：压注 Lv3 + 重注混编，靠倍率滚雪球。
+#  用途：平衡探针与 test_stage_odds 用同一套基准跑三档难度，
+#  比较「套牌强度」与「难度」这两个变量对通过率的影响。
+#  三套都遵守「同名最多 3 张」与 9 张上限。
+const BENCH_DECKS := {
+	"low": [
+		"press", "press", "press",
+		"guard", "guard", "guard",
+		"point", "point",
+		"probe",
+	],
+	"mid": [
+		"press", "press", "press",
+		{"id": "skim", "lv": 2},
+		{"id": "skim", "lv": 2},
+		{"id": "guard", "lv": 2},
+		{"id": "guard", "lv": 2},
+		"hedge",
+		"insight",
+	],
+	"high": [
+		{"id": "press", "lv": 3},
+		{"id": "press", "lv": 2},
+		"double",
+		"allin",
+		{"id": "guard", "lv": 2},
+		{"id": "guard", "lv": 2},
+		"convert",
+		"hedge",
+		"probe",
+	],
+}
+
+
+static func bench_deck(key: String) -> Array:
+	return normalize_deck(BENCH_DECKS.get(key, []))
+
+
+static func bench_keys() -> Array:
+	return BENCH_DECKS.keys()
+
 # ---------------- 教学局 ----------------
 #
 #  教学局的牌组是单独一副：**只有加倍率的牌**（压注 + 加倍 + 护盘）。
