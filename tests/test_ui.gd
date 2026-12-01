@@ -75,6 +75,18 @@ func _test_battle_ui() -> void:
 	print("== 战斗界面的骨架 ==")
 	check(main.combat != null, "进入了战斗")
 	check(main.bet_cards.size() == 3, "三档押注各有一张卡片（%d）" % main.bet_cards.size())
+	# 保险不再是底部一行文字，而是本金条右边接出来的一截蓝段（临时护甲）
+	check(main.bankroll_ins_bar != null, "本金条上有一条蓝段")
+	check(main.dealer_ins_bar != null, "庄家条上也有一条")
+	if main.bankroll_ins_bar != null:
+		check(not main.bankroll_bar_text["ins"].visible, "保险 0 时不显示蓝色数字")
+		main.combat.player.insurance = 15
+		main._refresh_bar()
+		check(main.bankroll_bar_text["ins"].visible, "有保险时显示蓝色数字")
+		check(main.bankroll_ins_bar.value > float(main.combat.player.bankroll),
+			"蓝段接在本金右边：%d > %d" % [int(main.bankroll_ins_bar.value), main.combat.player.bankroll])
+		main.combat.player.insurance = 0
+		main._refresh_bar()
 	check(main.dice_tray != null and not main.dice_tray.visible, "骰子托盘存在且默认隐藏")
 	check(main.dealer_portrait_box != null, "庄家区有敌人立绘框")
 	if main.dealer_portrait_box != null:

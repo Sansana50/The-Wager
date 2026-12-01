@@ -58,6 +58,14 @@ static func _capture(m) -> void:
 		if m.starter_choices.size() > 0:
 			m._on_deck_selected(0)
 		m._on_augment_clicked("iron_grip")
+	elif "shotarmor" in args:
+		# 三色条：金=本金 62、蓝=保险 18、红=庄家下一手；庄家条上的红=你这手的 6 倍率伤害
+		m.combat.player.bankroll = 62
+		m.combat.player.insurance = 18
+		m.combat.dealer.insurance = 9
+		m.combat.player.multiplier = 6.0
+		m._refresh_ui()
+		m._shot_delay = 0.65
 	elif "shottutorial" in args:
 		# _ready 已经进了教学局第 0 幕，等呼吸动画起势再拍
 		m._shot_delay = 0.65

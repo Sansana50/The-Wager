@@ -112,12 +112,11 @@ static func build(m) -> void:
 	m.dealer_name_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.62))
 	dealer_top.add_child(m.dealer_name_label)
 
-	m.dealer_bar = ProgressBar.new()
-	m.dealer_bar.custom_minimum_size = Vector2(0, 22)
-	m.dealer_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	m.dealer_bar.show_percentage = false
+	var dealer_armor := _armor_bar(m, Vector2(0, 22))
+	m.dealer_bar = dealer_armor["bar"]
+	m.dealer_ins_bar = dealer_armor["ins"]
 	m.dealer_bar_text = m._style_bar(m.dealer_bar, m.C_DEALER)
-	dealer_top.add_child(m.dealer_bar)
+	dealer_top.add_child(dealer_armor["wrap"])
 
 	# 「筹码 / 下一手伤害」并进这一行：下一手能打多少是这张屏幕上第二重要的数字，
 	# 不该和「筹码」一起缩在下面一行灰字里。名字+条+数字+信息 全在一行。
@@ -195,13 +194,12 @@ static func build(m) -> void:
 	m.bankroll_label.add_theme_color_override("font_color", m.C_TEXT)
 	info_row.add_child(m.bankroll_label)
 
-	m.bankroll_bar = ProgressBar.new()
-	m.bankroll_bar.custom_minimum_size = Vector2(260, 24)
-	# 血条撑满中间，把 筹码 / 保险 推到右边 —— 底栏左半边不再是「一坨数字挤在左边」
-	m.bankroll_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	m.bankroll_bar.show_percentage = false
+	# 血条撑满中间；保险是它上面那条蓝段，不再是旁边的「保险 15」
+	var armor := _armor_bar(m, Vector2(260, 24))
+	m.bankroll_bar = armor["bar"]
+	m.bankroll_ins_bar = armor["ins"]
 	m.bankroll_bar_text = m._style_bar(m.bankroll_bar, m.C_GOLD)
-	info_row.add_child(m.bankroll_bar)
+	info_row.add_child(armor["wrap"])
 
 
 	# ---- 操作区 ----
@@ -231,11 +229,6 @@ static func build(m) -> void:
 	m.chips_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	action_row.add_child(m.chips_label)
 
-	m.insurance_label = Label.new()
-	m.insurance_label.add_theme_color_override("font_color", Color("#88B4E8"))
-	m.insurance_label.add_theme_font_size_override("font_size", 16)
-	m.insurance_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	action_row.add_child(m.insurance_label)
 
 	var action_spacer := Control.new()
 	action_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -403,3 +396,47 @@ static func build(m) -> void:
 #    3. 操作真的完成了才推进到下一幕
 #  战斗逻辑一行没改：押注、骰子、出牌、收手、庄家回手全是真跑。
 # ============================================================
+
+
+# 本金条 = 三层：黑胶囊底 → 蓝色（保险，铺到 本金+保险）→ 金色（本金）。
+#
+# 蓝条必须画在金条**下面**：金条用来盖住「本金那一截」，剩下的蓝色自然就是
+# 保险那一段，圆角也是现成的。所以金条的 background 必须留空（见 main.gd 的
+# _style_bar），否则那块黑底会把下面的蓝条整块遮掉。
+static func _armor_bar(m, min_size: Vector2) -> Dictionary:
+	var wrap := Control.new()
+	wrap.custom_minimum_size = min_size
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var r := int(round(maxf(min_size.y, 18.0) * 0.5))
+
+	var bg := Panel.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_theme_stylebox_override("panel",
+		UiTheme.make_box(Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.06), r, 1))
+	wrap.add_child(bg)
+
+	var ins := ProgressBar.new()
+	ins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ins.custom_minimum_size = min_size
+	ins.show_percentage = false
+	# 默认 value 会被夹在 max_value 以内，那样「本金 + 保险 > 上限」就画不满整条；
+	# 允许超出之后，超过上限的部分自然停在同一位置（满条），正是想要的封顶效果。
+	ins.allow_greater = true
+	ins.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ins.add_theme_stylebox_override("fill",
+		UiTheme.make_box(Color("#5F8FC4"), Color(0, 0, 0, 0), r, 0))
+	ins.add_theme_stylebox_override("background", StyleBoxEmpty.new())
+	wrap.add_child(ins)
+
+	var bar := ProgressBar.new()
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.custom_minimum_size = min_size
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(bar)
+	# 窗口缩放 / 布局变化之后红段要按新宽度重算，否则会停在旧位置上
+	bar.resized.connect(m._refresh_threat)
+
+	return {"wrap": wrap, "bar": bar, "ins": ins}

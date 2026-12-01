@@ -148,7 +148,7 @@ var loot_label: Label
 var augment_label: Label
 var dealer_name_label: Label
 var dealer_bar: ProgressBar
-var dealer_bar_text: Label
+var dealer_bar_text: Dictionary = {}   # {"num","ins","suffix"} 条中央的三段字
 var dealer_bankroll_label: Label
 var dealer_info_label: Label
 var dealer_hand_row: HBoxContainer
@@ -160,10 +160,11 @@ var log_line: Label
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
 var bankroll_label: Label
 var bankroll_bar: ProgressBar
-var bankroll_bar_text: Label
+var bankroll_ins_bar: ProgressBar   # 本金条上的蓝色保险段
+var dealer_ins_bar: ProgressBar
+var bankroll_bar_text: Dictionary = {}   # {"num","ins","suffix"} 条中央的三段字
 var chips_label: Label
 var multiplier_label: Label
-var insurance_label: Label
 var bet_hint_label: Label
 var bet_cards: Array = []       # 三档押注的小卡片 [{panel, style, gain, rate, cum, hovered}]
 var dice_box: VBoxContainer
@@ -259,7 +260,8 @@ func _is_shot(args: PackedStringArray) -> bool:
 ## 抽成一个函数是因为 _ready 的 shot-gate、模式选择、shot.gd 三处都要判。
 func _is_tutorial_shot(args: PackedStringArray) -> bool:
 	return ("shottutorial" in args or "shottutorial2" in args
-		or "shottutorial3" in args or "shottutorialend" in args)
+		or "shottutorial3" in args or "shottutorialend" in args
+		or "shotarmor" in args)
 
 
 func _apply_theme() -> void:
@@ -295,24 +297,39 @@ func _make_die(parent: Control) -> Label:
 # 血条：胶囊形状 + 条上叠一层数字。
 # 圆角取条高的一半才是胶囊；固定 8px 在 22-24px 高的条上看起来是「切角方块」。
 # 数字用「米白 + 黑描边」：条被填满时压在金色上、被打空时压在暗背景上，两种都要能读。
-func _style_bar(bar: ProgressBar, fill_color: Color) -> Label:
+func _style_bar(bar: ProgressBar, fill_color: Color) -> Dictionary:
 	var r := int(round(maxf(bar.custom_minimum_size.y, 18.0) * 0.5))
 	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill_color, Color(0, 0, 0, 0), r, 0))
-	bar.add_theme_stylebox_override("background",
-		UiTheme.make_box(Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.06), r, 1))
+	# 底色由 bar 外面的黑胶囊提供（main_ui._armor_bar）。这里必须透明 ——
+	# 否则这块黑底会把下面那条蓝色保险段整块盖掉。
+	bar.add_theme_stylebox_override("background", StyleBoxEmpty.new())
 
-	var l := Label.new()
-	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.add_theme_font_size_override("font_size", 14)
-	l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90))
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	l.add_theme_constant_override("outline_size", 4)
+	# 条中央三段：「60」「+15」「 / 100」。中间那段是保险，单独一个 Label
+	# 才能换颜色；CenterContainer + HBox 保证整串仍然居中。
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	center.add_child(row)
+	var num := _bar_label()
+	var ins := _bar_label()
+	ins.add_theme_color_override("font_color", Color("#9CC2EE"))
+	var suf := _bar_label()
+	row.add_child(num)
+	row.add_child(ins)
+	row.add_child(suf)
 
 	# 掉血时的「白色损失段」：盖在条上、数字下面，平时隐藏。
 	# 失去的那一截先亮白，再随条一起缩短 —— 一眼看清这次掉了多少。
+	# 「即将被打掉的那一截」：庄家条上 = 你这手能打多少，玩家条上 = 他下回合能打多少。
+	# 画成从血量末端往回收的一段暗红，比另起一行写「伤害 12」直观得多。
+	var hit := ColorRect.new()
+	hit.color = Color(0.78, 0.20, 0.16, 0.72)
+	hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hit.visible = false
+	bar.add_child(hit)
+
 	var ghost := ColorRect.new()
 	ghost.color = Color(1.0, 1.0, 1.0, 0.92)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -320,8 +337,73 @@ func _style_bar(bar: ProgressBar, fill_color: Color) -> Label:
 	bar.add_child(ghost)
 	bar.set_meta("ghost", ghost)
 
-	bar.add_child(l)   # 数字最后加 = 画在 ghost 之上
+	bar.add_child(center)   # 数字最后加 = 画在 ghost 之上
+	return {"num": num, "ins": ins, "suffix": suf, "hit": hit, "bar": bar}
+
+
+# 条中央的单段文字（描边保证压在任何填充色上都看得清）
+func _bar_label() -> Label:
+	var l := Label.new()
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("font_size", 14)
+	l.add_theme_color_override("font_color", Color(0.97, 0.95, 0.90))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 4)
 	return l
+
+
+# 把「本金 / 保险 / 上限」同时写进条中央的文字和那条蓝段。
+# 保险 0 时蓝段自然缩短到本金位置、蓝色数字也整段隐藏。
+func _set_bar_text(d: Dictionary, cur: int, armor: int, mx: int, ins_bar: ProgressBar) -> void:
+	if not d.is_empty():
+		(d["num"] as Label).text = "%d" % cur
+		var il: Label = d["ins"]
+		il.text = " +%d" % armor
+		il.visible = armor > 0
+		(d["suffix"] as Label).text = " / %d" % mx
+	if ins_bar != null:
+		ins_bar.max_value = maxf(1.0, float(mx))
+		ins_bar.value = float(cur + armor)
+
+
+# 红段：从「本金 + 保险」这个有效血量的末端往左收回 take 那么多。
+# 超过现有血量就整条铺满（这一手会打死），不画到条外面去。
+func _set_threat(d: Dictionary, valid: int, mx: int, dmg: int) -> void:
+	var hit: ColorRect = d.get("hit", null) as ColorRect
+	var bar: ProgressBar = d.get("bar", null) as ProgressBar
+	if hit == null or bar == null:
+		return
+	var w: float = bar.size.x
+	var h: float = bar.size.y
+	if w <= 1.0 or h <= 1.0 or dmg <= 0 or valid <= 0:
+		hit.visible = false
+		return
+	var cap: int = maxi(mx, 1)
+	# 保险会把有效血量顶到上限之上，血条本身画不了那么长 —— 先夹到上限再算，
+	# 否则红段会从条外开始画，溢出到右边去。
+	var eff: int = mini(valid, cap)
+	var take: int = mini(dmg, eff)
+	var x: float = round(float(eff - take) / float(cap) * w)
+	var seg: float = round(float(take) / float(cap) * w)
+	if seg < 2.0:
+		hit.visible = false
+		return
+	hit.position = Vector2(x, 0.0)
+	hit.size = Vector2(seg, h)
+	hit.visible = true
+
+
+# 两条血条的威胁段一起刷。玩家条上的红 = 庄家下一手，庄家条上的红 = 你这手。
+func _refresh_threat() -> void:
+	if combat == null:
+		return
+	_set_threat(dealer_bar_text,
+		combat.dealer.bankroll + combat.dealer.insurance,
+		combat.dealer.max_bankroll, combat.player_expected_cash())
+	_set_threat(bankroll_bar_text,
+		combat.player.bankroll + combat.player.insurance,
+		combat.player.max_bankroll, combat.dealer_expected_cash())
 
 
 # ------------------------------------------------------------
@@ -1174,8 +1256,8 @@ func _refresh_bar() -> void:
 	_update_dealer_portrait()
 	_refresh_dealer_hp()
 	dealer_bankroll_label.text = "本金 %d/%d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
-	if dealer_bar_text != null:
-		dealer_bar_text.text = "%d / %d" % [combat.dealer.bankroll, combat.dealer.max_bankroll]
+	_set_bar_text(dealer_bar_text, combat.dealer.bankroll, combat.dealer.insurance,
+		combat.dealer.max_bankroll, dealer_ins_bar)
 
 	# 庄家这一行只留「他手上有多少筹码」和「下一手能打多少」。
 	# 下一手能打多少是这张屏幕上第二重要的数字（决定这一回合敢不敢押），
@@ -1195,11 +1277,10 @@ func _refresh_bar() -> void:
 		dealer_hand_row.add_child(cards.make_mini(card))
 
 	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
-	if bankroll_bar_text != null:
-		bankroll_bar_text.text = "%d / %d" % [combat.player.bankroll, combat.player.max_bankroll]
+	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
+		combat.player.max_bankroll, bankroll_ins_bar)
 	_refresh_player_hp()
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
-	insurance_label.text = "保险 %d" % combat.player.insurance
 
 
 	_refresh_multiplier_display()
@@ -1207,6 +1288,7 @@ func _refresh_bar() -> void:
 
 	end_turn_button.disabled = combat.finished or not combat.player_turn_active or input_locked
 	_refresh_bet_cards()
+	_refresh_threat()
 
 
 # ------------------------------------------------------------
@@ -1623,8 +1705,9 @@ func _show_preview(index: int) -> void:
 		_pulse(chips_label)
 
 	if int(a["insurance"]) != int(b["insurance"]):
-		insurance_label.text = "保险 %d → %d" % [b["insurance"], a["insurance"]]
-		_pulse(insurance_label)
+		# 保险现在是条上的蓝段：预览时先按预估画出来，玩家直接看见「多出这一截」
+		_set_bar_text(bankroll_bar_text, int(a["bankroll"]), int(a["insurance"]),
+			combat.player.max_bankroll, bankroll_ins_bar)
 
 	if int(a["bankroll"]) != int(b["bankroll"]):
 		bankroll_label.text = "本金 %d → %d" % [b["bankroll"], a["bankroll"]]
@@ -1653,7 +1736,7 @@ func _cancel_pulse() -> void:
 		if tw != null and tw.is_valid():
 			tw.kill()
 	_pulse_tweens.clear()
-	for l in [multiplier_label, chips_label, insurance_label, bankroll_label, bet_hint_label]:
+	for l in [multiplier_label, chips_label, bankroll_label, bet_hint_label]:
 		if l != null:
 			l.modulate = Color.WHITE
 
@@ -1661,6 +1744,11 @@ func _cancel_pulse() -> void:
 # 悬停预览的唯一数据源：每帧看鼠标压在哪张手牌上。
 # 只有一个判断点，所以不存在「谁先把谁清掉」的问题。
 func _process(_delta: float) -> void:
+	# 红段依赖血条的实际宽度，而宽度要等布局跑完才有值；
+	# 每次刷新时算出来的是上一帧的宽度（首帧还是 0），所以每帧补一次。
+	# 代价是两个除法 + 给两个 ColorRect 赋位置，比监听 resized 可靠得多。
+	if combat != null:
+		_refresh_threat()
 	if _preview_forced or combat == null or hand_row == null:
 		return
 	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
@@ -1690,10 +1778,9 @@ func _reset_preview_labels() -> void:
 		return
 	_cancel_pulse()
 	bankroll_label.text = "本金 %d/%d" % [combat.player.bankroll, combat.player.max_bankroll]
-	if bankroll_bar_text != null:
-		bankroll_bar_text.text = "%d / %d" % [combat.player.bankroll, combat.player.max_bankroll]
+	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
+		combat.player.max_bankroll, bankroll_ins_bar)
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
-	insurance_label.text = "保险 %d" % combat.player.insurance
 	_refresh_multiplier_display()
 	bet_hint_label.text = ""
 	_refresh_bet_cards()
