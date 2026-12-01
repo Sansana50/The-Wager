@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-358 个受版本控制的文件，其中 **36 个脚本**、**41 个测试**、**26 个工具**、**4 个 shader**。
+359 个受版本控制的文件，其中 **36 个脚本**、**41 个测试**、**26 个工具**、**4 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -62,11 +62,12 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/game_data.gd` | ~1500 | **唯一数据源**：36 张卡 + 三级数值 + 三级文案 + 27 个天赋 + 15 个敌人 + 三档难度 + 价目表 + 高亮规则 |
 | `scripts/combat.gd` | ~700 | 一场战斗的全部规则：押注、结算、爆牌、庄家行动、腐蚀降级、seed |
 | `scripts/gambler.gd` | ~150 | 单侧的牌堆状态机：手牌 / 抽牌堆 / 弃牌堆 / **limbo** / 筹码 / 保险 |
-| `scripts/main.gd` | ~2530 | 战斗界面与整局流程（历史上最大，已瘦身三轮，仍有 2530 行） |
+| `scripts/main.gd` | ~2490 | 战斗界面与整局流程（历史上最大，已瘦身四轮，仍有 2490 行） |
 | `scripts/main_ui.gd` | ~600 | 从 main.gd 拆出来的**界面骨架**（血条、庄家区、桌面、押注行、日志） |
 | `scripts/card_view.gd` | ~700 | 卡面渲染：真值卡面 / 牌背 / 小卡 / 天赋竖卡 / 镭射层 |
 | `scripts/overlays.gd` | ~700 | 所有覆盖层：奖励三选一、卡店、当铺、事件、结算、撤离 |
 | `scripts/dice_overlay.gd` | ~140 | 骰子演出：两个十位骰缓出计数、点击落定；autoload 由 main 注入（无头测试里能跑） |
+| `scripts/log_view.gd` | ~90 | 战斗日志：完整记录 + 单行 ticker；演出期间 hold、骰子落定后 flush |
 | `scripts/profile.gd` | ~300 | 存档、难度、金币、图鉴进度、存档续跑 |
 | `scripts/juice.gd` | ~250 | 手感层：飘字、飞行、血条追赶、收手演出 |
 | `scripts/shot.gd` | ~400 | 截图模式的全部 `-- shot*` 分支（**往这里加新图**） |
@@ -187,7 +188,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | `-- shotbattle` 落点不稳定 | 有时落在「选择你的牌组」；`-- shottutorial` 最稳 |
 | 桌面中间空 | 倍率曾搬到正中（`21f5544`），被用户否掉，已 `Revert`（`5ce4d71`） |
 | MCP 的 `godot_*` 工具**全坏** | `bridge spawn failed: spawn node ENOENT`。**不要修**，直接用 `ops_bash` 拉 exe（见 1 的命令） |
-| `main.gd` 仍 2530 行 | 已瘦身三轮（`ab239f4` `2059b16` `c719d30` 之前的骰子抽离 `scripts/dice_overlay.gd`），还可继续拆押注行、日志、牌桌 |
+| `main.gd` 仍 2490 行 | 已瘦身四轮（`ab239f4` `2059b16`，`b1af20e` 骰子 → `scripts/dice_overlay.gd`，日志 → `scripts/log_view.gd`），还可继续拆押注行、牌桌 |
 | `_process` 里有调试 `print` | **已完成清理**，若再看到 `DBGHIT` 说明有人又加了没删 |
 
 ### 6.2 试过但无效（不要重复）

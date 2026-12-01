@@ -68,8 +68,6 @@ var used_augments: Array = []
 var event_at := 0
 var event_pick: Dictionary = {}
 var _continues := 0          # 本局按过几次「继续」（加码用）
-var _log_hold := false       # 演出期间先把日志攒起来
-var _log_buffer: Array[String] = []
 var starter_choices: Array = []
 var combat: Combat = null
 var _loot_shown := 0
@@ -166,6 +164,7 @@ var _shown_opp_id := ""
 var current_opponent: Dictionary = {}   # combat 不存对手字典，UI 自己留一份（立绘/彩蛋判定用）
 var log_box: RichTextLabel
 var log_line: Label
+var log_ui: Object               # 日志与 ticker（scripts/log_view.gd，运行时 load）
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
 var bankroll_bar: ProgressBar
 var bankroll_ins_bar: ProgressBar   # 本金条上的蓝色保险段
@@ -226,6 +225,8 @@ func _ready() -> void:
 	dice_ui.name = "DiceOverlay"
 	add_child(dice_ui)
 	dice_ui.setup(dice_tray, dice_tens, dice_units, dice_result, juice, _shake, Settings, GameData, Sfx)
+	log_ui = load("res://scripts/log_view.gd").new()
+	log_ui.setup(log_box, log_line, Settings)
 	# 三个入口：教学局 → 续跑 → 新局。优先级最高的放前面，
 	# 每个分支都要把另一个 request 标志清掉，免得上一次点的按钮串到这一次。
 	var cli_args := OS.get_cmdline_user_args()
@@ -742,7 +743,7 @@ func _start_battle() -> void:
 
 	combat = Combat.new()
 	combat.state_changed.connect(_refresh_ui)
-	combat.message.connect(_on_combat_message)
+	combat.message.connect(log_ui.message)
 	# 爆牌的演出和 continue_after_bust 现在由 _play_card_at 在骰子之后驱动，
 	# 不再接 busted 信号 —— 否则闪屏会盖在还没落定的骰子上。
 	combat.won.connect(_on_combat_won)
@@ -759,9 +760,7 @@ func _start_battle() -> void:
 	_shown_player_max = -1
 	_shown_hand_size = -1
 
-	log_box.clear()
-	_log_hold = false
-	_log_buffer.clear()
+	log_ui.clear()
 	# 第七个参数是战斗内牌序的 seed：从局内 RNG 派生，续跑时靠 rng_state 接上
 	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index,
 		GameData.RUN_HP, int(_rng.randi()))
@@ -1169,49 +1168,6 @@ func _on_combat_lost() -> void:
 			Profile.pawn_active_deck()
 	Profile.save_now()
 	overlays.show_game_over()
-
-
-# 日志可以和演出错开：骰子还在翻滚时先把话憋住，
-# 否则「你押 3 → 爆了」会先于骰子落定出现在日志里，等于剧透。
-func _on_combat_message(text: String) -> void:
-	if not Settings.log_allows(text):
-		return
-	if _log_hold:
-		_log_buffer.append(text)
-		return
-	if log_box != null:
-		log_box.append_text(text + "\n")
-	_show_log_line(text)
-
-
-func _flush_log() -> void:
-	if log_box == null:
-		_log_buffer.clear()
-		return
-	var last := ""
-	for line in _log_buffer:
-		log_box.append_text(str(line) + "\n")
-		last = str(line)
-	_log_buffer.clear()
-	if last != "":
-		_show_log_line(last)
-
-
-# 单行 ticker：只显示最新一条。关键事件（爆牌 / 收手 / 腐蚀 / 破产）换成醒目色，
-# 平铺直叙的小事保持暗灰 —— 不然每一行都在喊，等于没人喊。
-func _show_log_line(text: String) -> void:
-	if log_line == null:
-		return
-	# 「—— 第 N 回合 ——」这种分隔行只在完整日志里有意义，ticker 上留给事件
-	if text.begins_with("——"):
-		return
-	log_line.text = text
-	var col := C_TEXT_DIM
-	for key in ["爆", "收手", "腐蚀", "破产", "赢下", "撤离"]:
-		if text.contains(key):
-			col = Color(0.92, 0.80, 0.56) if key != "爆" else Color(0.92, 0.48, 0.42)
-			break
-	log_line.add_theme_color_override("font_color", col)
 
 
 # 腐蚀者降了某张牌的等级 —— 本局牌组跟着改，这场之后也不会恢复。
@@ -2305,20 +2261,20 @@ func _play_card_at(index: int) -> void:
 	else:
 		combat.forced_bet_roll = _rng.randf()
 	input_locked = true
-	_log_hold = true
+	log_ui.set_hold(true)
 	# 从这里到骰子落定，面板一律不刷（见 _ui_frozen 的注释）
 	_ui_frozen = true
 	combat.play_card(index, bet)
 	if combat == null:
 		_ui_frozen = false
 		input_locked = false
-		_log_hold = false
+		log_ui.set_hold(false)
 		return
 	await dice_ui.play(combat, bet)
 	_ui_frozen = false
 	# 骰子落定之后再放日志 —— 顺序反了就是剧透
-	_log_hold = false
-	_flush_log()
+	log_ui.set_hold(false)
+	log_ui.flush()
 	if combat != null and combat.last_bet_busted:
 		await _play_bust_fx()
 	input_locked = false

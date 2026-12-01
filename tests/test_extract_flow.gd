@@ -128,13 +128,12 @@ func _init() -> void:
 	main.run_augments = []
 	print("== 情形⑦：演出期间日志不能提前出现 ==")
 	main.log_box.clear()
-	main._log_buffer.clear()
-	main._log_hold = true
-	main._on_combat_message("秘密消息")
+	main.log_ui.set_hold(true)
+	main.log_ui.message("秘密消息")
 	# RichTextLabel 的 text 属性不会跟 append_text 同步，要用 get_parsed_text()
 	check(not ("秘密消息" in main.log_box.get_parsed_text()), "骰子还在转的时候日志被压住")
-	main._log_hold = false
-	main._flush_log()
+	main.log_ui.set_hold(false)
+	main.log_ui.flush()
 	check("秘密消息" in main.log_box.get_parsed_text(), "演出结束后才放出来")
 
 	print("== 情形⑧：放弃本局 = 撤离失败 ==")
