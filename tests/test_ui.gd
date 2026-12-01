@@ -226,13 +226,13 @@ func _test_dice_roll() -> void:
 	main.combat.last_bet_chance = 0.35   # 成功率 65% → 需要 ≤ 65
 	main.combat.last_bet_roll = 0.35     # dice_point(0.35) = 65，正好落在线上
 	main.combat.last_bet_busted = false
-	main._dice_check(3)
+	main.dice_ui.play(main.combat, 3)
 	var waited := 0.0
-	while not main._dice_rolling and waited < 3.0:
+	while not main.dice_ui.rolling and waited < 3.0:
 		await create_timer(0.02).timeout
 		waited += 0.02
-	check(main._dice_rolling, "骰子开始滚了（等了 %.2f 秒）" % waited)
-	if not main._dice_rolling:
+	check(main.dice_ui.rolling, "骰子开始滚了（等了 %.2f 秒）" % waited)
+	if not main.dice_ui.rolling:
 		main.queue_free()
 		await self.process_frame
 		return
@@ -242,7 +242,7 @@ func _test_dice_roll() -> void:
 	for i in 4:
 		await create_timer(0.25).timeout
 		samples.append(_dice_value())
-	while main._dice_rolling and Time.get_ticks_msec() - t0 < 6000:
+	while main.dice_ui.rolling and Time.get_ticks_msec() - t0 < 6000:
 		await create_timer(0.02).timeout
 	var roll_ms := Time.get_ticks_msec() - t0
 
@@ -265,9 +265,9 @@ func _test_dice_roll() -> void:
 	main.combat.last_bet_chance = 0.10   # 需要 ≤ 90，掷 65 必成功
 	main.combat.last_bet_roll = 0.35
 	main.combat.last_bet_busted = false
-	main._dice_check(3)
+	main.dice_ui.play(main.combat, 3)
 	var guard := 0.0
-	while not main._dice_rolling and guard < 3.0:
+	while not main.dice_ui.rolling and guard < 3.0:
 		await create_timer(0.02).timeout
 		guard += 0.02
 	var click := InputEventMouseButton.new()
@@ -275,11 +275,11 @@ func _test_dice_roll() -> void:
 	click.pressed = true
 	Input.parse_input_event(click)
 	await create_timer(0.05).timeout
-	check(main._dice_skip == false and main._dice_rolling, "0.3 秒内的点击不算数（还在滚）")
+	check(main.dice_ui.skip == false and main.dice_ui.rolling, "0.3 秒内的点击不算数（还在滚）")
 	await create_timer(0.35).timeout
 	Input.parse_input_event(click)
 	await create_timer(0.08).timeout
-	check(not main._dice_rolling, "0.3 秒后点击立刻落定")
+	check(not main.dice_ui.rolling, "0.3 秒后点击立刻落定")
 	check(_dice_value() == 65, "落定的还是那个数（%d）" % _dice_value())
 	await create_timer(0.8).timeout
 

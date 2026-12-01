@@ -42,11 +42,6 @@ const C_BAD := Color("#D2685A")    # 越过成功线
 
 # ---- 骰子：01 → 结果，缓出计数（彩票摇奖那种，越来越慢）----
 # 合计 1.8 秒。逐帧算「已经过了多久」而不是攒计时器，掉帧也不会把动画拖长。
-const DICE_FADE_IN := 0.10
-const DICE_ROLL := 1.20
-const DICE_HOLD := 0.35
-const DICE_FADE_OUT := 0.15
-const DICE_SKIP_AFTER := 0.30      # 滚动这么久之后，点一下就直接落定
 
 # ============================================================
 #  v5：牌桌对决 + 天赋
@@ -75,9 +70,6 @@ var event_pick: Dictionary = {}
 var _continues := 0          # 本局按过几次「继续」（加码用）
 var _log_hold := false       # 演出期间先把日志攒起来
 var _log_buffer: Array[String] = []
-var _dice_rolling := false   # 骰子正在滚动（这期间点击 = 直接落定）
-var _dice_skip := false
-var _dice_start_ms := 0
 var starter_choices: Array = []
 var combat: Combat = null
 var _loot_shown := 0
@@ -194,6 +186,7 @@ var dice_tray: PanelContainer
 var dice_tens: Label
 var dice_units: Label
 var dice_result: Label
+var dice_ui: Node                # 骰子演出（scripts/dice_overlay.gd，运行时 load：autoload 在那之后才可用）
 var end_turn_button: Button
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
@@ -229,6 +222,10 @@ func _ready() -> void:
 	add_child(juice)
 	_apply_theme()
 	MainUi.build(self)
+	dice_ui = load("res://scripts/dice_overlay.gd").new()
+	dice_ui.name = "DiceOverlay"
+	add_child(dice_ui)
+	dice_ui.setup(dice_tray, dice_tens, dice_units, dice_result, juice, _shake, Settings, GameData, Sfx)
 	# 三个入口：教学局 → 续跑 → 新局。优先级最高的放前面，
 	# 每个分支都要把另一个 request 标志清掉，免得上一次点的按钮串到这一次。
 	var cli_args := OS.get_cmdline_user_args()
@@ -2317,7 +2314,7 @@ func _play_card_at(index: int) -> void:
 		input_locked = false
 		_log_hold = false
 		return
-	await _dice_check(bet)
+	await dice_ui.play(combat, bet)
 	_ui_frozen = false
 	# 骰子落定之后再放日志 —— 顺序反了就是剧透
 	_log_hold = false
@@ -2340,101 +2337,6 @@ func _play_card_at(index: int) -> void:
 	if tutorial and tut_lesson == 2 and tut_step < 2 \
 			and combat != null and not combat.last_bet_busted:
 		_tut_enter(tut_step + 1)
-
-
-# 两个十位骰：十位 + 个位 = 0..99。掷出值 ≤ 成功率就是成功。
-#
-# 演出顺序：
-#   1. 托盘淡入，「需要 ≤ 65」先亮出来 —— 目标必须在数字之前，玩家才有得猜
-#   2. 数字从 00 一路数到结果，缓出（前快后慢），途中越过 65 的瞬间变红
-#   3. 落定：数字踢一下、补上结果文字、停 0.35 秒
-#   4. 淡出
-# 判定本身在 play_card 里早就结算完了，这里纯粹是「把已经发生的事演清楚」。
-func _dice_check(bet: int = 1) -> void:
-	if dice_tray == null or combat == null:
-		return
-	if not Settings.dice_enabled(bet):
-		return
-	var chance: float = combat.last_bet_chance
-	var roll: float = combat.last_bet_roll
-	var busted: bool = combat.last_bet_busted
-	var rate := clampf(1.0 - chance, 0.0, 1.0)
-	var target := int(round(rate * 100.0))
-	# roll ∈ [0,1) 是爆率，翻成「掷出值」：越小越成功，正好和成功率对齐
-	var value := GameData.dice_point(roll)
-
-	dice_tray.visible = true
-	dice_tray.modulate = Color(1, 1, 1, 0)
-	Sfx.play("dice")
-	var fade := create_tween()
-	fade.tween_property(dice_tray, "modulate:a", 1.0, Settings.t(DICE_FADE_IN))
-
-	# 目标先上屏
-	dice_result.text = "需要 ≤ %d" % target
-	dice_result.add_theme_color_override("font_color", C_GOLD)
-	_dice_paint(0, target)
-
-	# 逐帧缓出计数
-	_dice_rolling = true
-	_dice_skip = false
-	_dice_start_ms = Time.get_ticks_msec()
-	var dur := maxf(Settings.t(DICE_ROLL) * 1000.0, 1.0)
-	var shown := 0
-	while true:
-		var p := clampf(float(Time.get_ticks_msec() - _dice_start_ms) / dur, 0.0, 1.0)
-		# 三次缓出：开头就窜，尾巴一格一格挪
-		var eased := 1.0 - pow(1.0 - p, 2.6)
-		var now := int(round(float(value) * eased))
-		if now != shown:
-			shown = now
-			_dice_paint(now, target)
-		if p >= 1.0 or _dice_skip:
-			break
-		await get_tree().process_frame
-	_dice_rolling = false
-	_dice_skip = false
-
-	# 落定：摆正数字、踢一下、写结果
-	_dice_paint(value, target)
-	juice.kick(dice_tens, 1.18)
-	juice.kick(dice_units, 1.18)
-	# 「落桌」的那一下：只抖 2 像素。出牌是每局几十次的动作，
-	# 抖大了会晕；2px + 骰子踢一下，就够让手觉得「打出去了」。
-	if not busted:
-		_shake(2.0)
-	dice_result.text = "掷出 %d ／ 需要 ≤ %d　%s" % [value, target, "爆 了" if busted else "成 功"]
-	dice_result.add_theme_color_override("font_color", C_BAD if busted else C_OK)
-	await get_tree().create_timer(Settings.t(DICE_HOLD)).timeout
-	var out := create_tween()
-	out.tween_property(dice_tray, "modulate:a", 0.0, Settings.t(DICE_FADE_OUT))
-	await out.finished
-	dice_tray.visible = false
-
-
-# 把当前数画到两个骰面上，并按「有没有越过成功线」上色
-func _dice_paint(now: int, target: int) -> void:
-	dice_tens.text = str(now / 10)
-	dice_units.text = str(now % 10)
-	var c := C_BAD if now > target else C_OK
-	dice_tens.add_theme_color_override("font_color", c)
-	dice_units.add_theme_color_override("font_color", c)
-
-
-# 滚动中途点击 / 空格 = 直接落定（不点就看完整 1.8 秒）
-func _input(event: InputEvent) -> void:
-	if not _dice_rolling:
-		return
-	var clicked: bool = event is InputEventMouseButton and event.pressed \
-		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
-	var keyed: bool = event is InputEventKey and event.pressed \
-		and not (event as InputEventKey).echo \
-		and ((event as InputEventKey).keycode == KEY_SPACE or (event as InputEventKey).keycode == KEY_ENTER)
-	if not (clicked or keyed):
-		return
-	# 吞掉这一下，别让同一个点击再去打牌
-	get_viewport().set_input_as_handled()
-	if Time.get_ticks_msec() - _dice_start_ms >= int(Settings.t(DICE_SKIP_AFTER) * 1000.0):
-		_dice_skip = true
 
 
 # 爆牌反馈：让玩家看见发生了什么
