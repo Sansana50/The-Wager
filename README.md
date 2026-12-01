@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：41 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：42 个测试全部通过。
 > `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-01，**41 个测试全绿**（每日挑战入口已上）。
+> 最后更新：2026-12-02，**42 个测试全绿**（敌人 AI、每日挑战入口都已上）。
 
 ## 1. 基本盘
 
@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-359 个受版本控制的文件，其中 **36 个脚本**、**41 个测试**、**26 个工具**、**4 个 shader**。
+360 个受版本控制的文件，其中 **36 个脚本**、**42 个测试**、**26 个工具**、**4 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -74,9 +74,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 41 个测试
+### 42 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -143,7 +143,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 |---|---|---|
 | 战斗核心（同规则对赌） | `combat.gd` `gambler.gd` | 伤害 =（兑现系数 + 加成）× 倍率²，倍率**无上限** |
 | 36 张卡 × 三级 × 词条 | `game_data.gd` `CARD_LV` `CARD_DESC` | 等级管数值、词条管机制，融合产物无词条 |
-| 15 个敌人 | `game_data.gd` `OPPONENTS` | 无 AI：行为只来自 `bankroll/bet/extra_chips/cash/can_bust/deck/rule` |
+| 15 个敌人 | `game_data.gd` `OPPONENTS` + `combat.gd` `DEALER_AI` | 打法表按 id 给每个敌人专属节奏（`cards/bets/guard_first/double_at`），教学副本走 `tutorial` 旧行为 |
 | 三档难度 | `game_data.gd` `MODES` `profile.gd` | 新手（免费入场 / `lose_deck:false` / 金币 ×0.2）、普通（100 金 / ×1.0）、困难（233 金 / ×4.0） |
 | 搜打撤无尽流程 | `main.gd` `overlays.gd` | 6 场一个阶段，打完选「收手 / 继续下一阶段」 |
 | 27 个天赋 | `game_data.gd` `AUGMENTS` | 五类 kind，天赋竖卡渲染 |
@@ -163,10 +163,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 
 ## 5. 未完成 / 进行中
 
-1. **平衡待定（最要紧）**：`32036bf` 把手牌节奏改成「每回合抽 1」后，庄家每回合只出 1 张牌，`押 1` 档的敌人伤害从 13 掉到 **3.3**，胜率普遍升到 100%（押 3 策略下 tier1/tier2 除了霉运 56% 全是 90-100%）。已给用户三个方案，**尚未拍板**：
-   - **A. 提高押注档位**（押 1 的敌人改成押 2，3.3→12.8 正好回旧基线，一行改动）——我推荐这个
-   - B. 让庄家也攒牌（每回合最多出 N 张，攒够打一次大的，要写庄家节奏）
-   - C. 接受变简单，难度靠深层阶段和敌人拉
+1. ~~**平衡待定**~~：**2026-12-02 已用「B 档」敌人 AI 解决**。每个敌人按 `DEALER_AI` 专属打法挑牌、会收手 —— 押 1 的敌人改打 4 张（≈20/回合），押 2 的改打 2 张（≈39/回合，荷官 44），押 3 本尊仍 39。新手庄家与三个教学副本（`rule="tutorial"`）保持旧行为，教学台词里的「庄家回手 13」不受影响。实测胜率（玩家押 3）：tier1 ≈ 59-68%、账房 36%、荷官/本尊 ≈ 50-54%。`test_enemy_strength` 已按实测重填，另有 `test_enemy_ai` 锁打法表。
 2. **`build/` 需要重打**：现有 exe/apk 是 11-27 的，之后 30+ 提交没进包。
 3. **敌人立绘是占位**：`assets/enemies/*.png` 由 `tools/gen_enemy_art.py` 程序生成，等真美术。
 4. ~~**每日挑战没有入口**~~：**2026-12-01 已做完**。主页「开始游戏」下方是「每日挑战 12 月 1 日」按钮
@@ -318,21 +315,21 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
 
 | Tier | 敌人 | 本金 | 每一手 |
 |---|---|---|---|
-| 1 | 新手庄家 | 40 | 什么都不做，来让你赢第一把 |
-| 1 | 庄家·小鬼 | 50 | 标准牌组，稳定、保守、不出错 |
-| 1 | 老千 | 58 | 你的**保险效果减半** |
-| 1 | 铁算盘 | 46 | 全是压注，**身上没有保险护体** |
-| 2 | 收税人 | 52 | 每两回合**抽你 1 个筹码** |
-| 2 | 抽水机 | 50 | 每回合打 4 张牌（多你一张） |
-| 2 | 双薪 | 46 | 每回合多打一张，纯粹比你快 |
-| 2 | 霉运 | 44 | 每张**押 2**，而且真的**会爆** |
-| 2 | 账房 | 50 | 保险堆满，**没有爆发就打不穿** |
-| 3 | 疯子 | 52 | 押 2 + 会爆，输出最高 |
-| 3 | 荷官 | 44 | 本金薄，但**兑现系数 0.9**、每张押 2 |
-| 3 | 镜像·你 | 58 | **拿你这一局带的牌组打你**，连等级都一样 |
-| 3 | 双簧 | 46 | 每回合打 **6 张牌** —— 是你的一倍 |
+| 1 | 新手庄家 | 40 | 不接 AI，出标准牌 —— 来让你赢第一把 |
+| 1 | 庄家·小鬼 | 50 | 每回合打 4 张牌（≈20 点伤害） |
+| 1 | 老千 | 58 | 你的**保险效果减半**；每回合打 4 张 |
+| 1 | 铁算盘 | 46 | 全是压注，**身上没有保险护体**；每回合打 4 张 |
+| 2 | 收税人 | 52 | 每两回合**抽你 1 个筹码**；每回合打 4 张 |
+| 2 | 抽水机 | 50 | 每回合打 4 张（多你一张） |
+| 2 | 双薪 | 46 | 每回合打 4 张，纯粹比你快 |
+| 2 | 霉运 | 44 | 每回合**押 2 打 2 张（≈39）**，而且真的**会爆** |
+| 2 | 账房 | 50 | 先铺护甲再**押 2 打 2 张**，没有爆发就打不穿 |
+| 3 | 疯子 | 52 | 押 2 打 2 张，倍率够了还会**加倍**，输出最高 |
+| 3 | 荷官 | 44 | 本金薄，但**兑现系数 0.9**、押 2 打 2 张（≈44） |
+| 3 | 镜像·你 | 58 | **拿你这一局带的牌组打你**，连等级都一样；每回合 4 张 |
+| 3 | 双簧 | 46 | 每回合打 **6 张牌**（≈39） |
 | 3 | 庄家·本尊 | 40 | 每张押 3，一手就是 **39 点**伤害 |
-| 3 | 腐蚀者 | 75 | 每回合**把你等级最高的一张牌永久降一级**（这一局内） |
+| 3 | 腐蚀者 | 75 | 每回合**把你等级最高的一张牌永久降一级**（这一局内）；打 4 张 |
 
 ---
 
@@ -534,7 +531,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 41 个测试（见「四十一个测试」一节的完整命令清单）
+├── tests/                  # 42 个测试（见「四十二个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 下注-设计与系统说明书.docx/.pdf   # 32 页图文说明书（卡牌全表 / 天赋 / 敌人 / 平衡数据）
 │   ├── 下注-卡牌效果详解.docx/.pdf      # 22 页逐张卡牌解释（术语表 / 三档表 / FAQ）
@@ -619,7 +616,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 四十一个测试
+## 四十二个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -634,8 +631,9 @@ godot --headless --path . --script res://tests/test_extract_flow.gd # 撤离点�
 godot --headless --path . --script res://tests/test_card_layout.gd  # 卡面文案不超行、比例 734:1024
 godot --headless --path . --script res://tests/test_fusion.gd      # 合成：3 同名同级→1 高一级、无词条
 godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数值：代价不随等级变大
-godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里
+godot --headless --path . --script res://tests/test_enemy_strength.gd # 敌人每回合伤害锁在区间里（数据来自 DEALER_AI 实测）
 godot --headless --path . --script res://tests/test_enemy_art.gd       # 敌人立绘：id/PNG/加载/回退/图鉴 3 列 5 行布局
+godot --headless --path . --script res://tests/test_enemy_ai.gd         # DEALER_AI 打法表 + 教学副本不进 AI
 godot --headless --path . --script res://tests/test_modes.gd        # 三档：入场费/强度/收益递增，只有新手不丢牌组
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场景全部实例化一遍（防「灰屏启动」）
@@ -935,6 +933,18 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **limbo：出牌不再先丢进弃牌堆**（`combat.gd` 的 `play_card`）。原来顺序是「摘出手牌 → 进弃牌堆 → 结算」，「头彩」这类抽牌效果在牌堆见底时会把弃牌堆整个洗回来 —— 包括这张**正在打的牌**，于是同一张卡能打两次（探针实测 `same_card_back_in_hand=true`）。现在结算期间它待在 `Gambler.limbo`（不算任何 zone），结算完才落进弃牌堆。`_deck_count`（孤张判定）与 `_preview_play` 一并跟上。
 - **洗牌走自己的种子**（`gambler.gd` 的 `_shuffle` / `Combat.setup(..., seed_value)`）。`Array.shuffle()` 吃全局 RNG、`rng.randomize()` 每次换种子，同 seed 也复现不了。现在牌堆用 Fisher-Yates 配 `Combat.rng`，`setup` 传 `seed_value >= 0` 时固定。这是以后做每日挑战、复现「这局很怪」的地基。
 - 新测试：`test_zones.gd`（40 场 330 回合，每步检查 uid 守恒 + 不重复 + 手牌节奏 + limbo 回归）、`test_seed.gd`（同 seed 轨迹一致、换 seed 必变）。
+
+## 敌人 AI（2026-12-02）
+
+`combat.gd` 顶部新增 `DEALER_AI` 打法表，按敌人 `id` 给每个敌人专属节奏；`_dealer_act` 从「从左到右打空手牌」改成「按表挑牌 + 会收手」：
+
+- **押 1 的敌人打 4 张**（小鬼 / 老千 / 铁算盘 / 收税人 / 抽水机 / 双薪 / 镜像 / 腐蚀者）→ ≈20 点/回合，回到 12-01 之前的基线。
+- **押 2 的敌人打 2 张**（霉运 / 账房 / 疯子 / 荷官）→ ≈39 点/回合（荷官兑现 0.9 → 44）。
+- **押 3 本尊**一张 39；**双簧** 6 张 ≈39；**新手庄家**不接 AI（标准牌）。
+- 选牌规则：`guard_first` 的（账房）先铺护甲再押 2；`double_at` 的（疯子）倍率 ≥4 时把最后一张换成加倍；其余 press → double → guard 优先。
+- 三个教学副本 `rule="tutorial"` 不进 AI —— 第三课台词「庄家回手 13」按旧节奏写死，不能动。
+
+实测（40 回合 × 30 场）：押 1 档 19.8~20、押 2 档 28~44、押 3 39。真实对战胜率（玩家押 3）：tier1 59-68%、账房 36%、荷官 50%、本尊 54%。`test_enemy_strength` 按实测重填，新增 `test_enemy_ai.gd` 锁打法表与教学隔离。
 
 ## 图鉴搜索（2026-12-01）
 

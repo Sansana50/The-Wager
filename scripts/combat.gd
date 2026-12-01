@@ -40,6 +40,7 @@ var player_turn_active := true
 var round_index := 1
 var dealer_bet := 1
 var dealer_rule := ""
+var dealer_id := ""
 var dealer_bonus_damage := 0
 var bust_ends_turn := true
 var bust_saves_card := false
@@ -80,6 +81,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 
 	dealer_bet = int(opponent.get("bet", 1))
 	dealer_rule = str(opponent.get("rule", ""))
+	dealer_id = str(opponent.get("id", ""))
 
 	# 镜像：直接拿玩家这一局带的牌组打你（等级一起复制，词条不复制）
 	var dealer_deck = opponent.get("deck", GameData.STANDARD_DECK)
@@ -328,19 +330,115 @@ func _finish_player_turn(skip_cash: bool) -> void:
 
 # ---------- 庄家 ----------
 
+# 每个敌人怎么出牌。没列出的（新手庄家、教学局）走旧行为：
+# 从左到右打光手牌、每张押固定档、不挑牌 —— 教学台词里的数字才对得上。
+#
+#   cards        每回合最多打几张（手牌不够就打到没牌）
+#   bets         每张押几注（取第一个）
+#   guard_first  先铺护盘（守型）
+#   double_at    倍率到多少后优先打「加倍」
+const DEALER_AI := {
+	"imp": {"cards": 4, "bets": [1]},
+	"cheater": {"cards": 4, "bets": [1]},
+	"abacus": {"cards": 4, "bets": [1]},
+	"taxman": {"cards": 4, "bets": [1]},
+	"rake": {"cards": 4, "bets": [1]},
+	"doubleshift": {"cards": 4, "bets": [1]},
+	"jinx": {"cards": 2, "bets": [2]},
+	"bookkeeper": {"cards": 2, "bets": [2], "guard_first": true},
+	"madman": {"cards": 2, "bets": [2], "double_at": 4},
+	"croupier": {"cards": 2, "bets": [2]},
+	"mirror": {"cards": 4, "bets": [1]},
+	"duo": {"cards": 6, "bets": [1]},
+	"corroder": {"cards": 4, "bets": [1]},
+	"boss": {"cards": 1, "bets": [3]},
+}
+
+
+func _dealer_plan() -> Dictionary:
+	if dealer_rule == "tutorial" or not DEALER_AI.has(dealer_id):
+		return {}
+	return DEALER_AI[dealer_id]
+
+
+# 按 AI 表预备这一回合的筹码、抽牌数与手牌位。
+# 押 2 的敌人要能一次打两张，筹码得按 cards * 押注档 补够。
+func _apply_dealer_plan(plan: Dictionary) -> void:
+	if plan.is_empty():
+		return
+	var cards := int(plan.get("cards", 0))
+	if cards <= 0:
+		return
+	var bets: Array = plan.get("bets", [])
+	var bet := int(bets[0]) if not bets.is_empty() else dealer_bet
+	var need := maxi(cards * bet, cards)
+	dealer.chips_per_turn = maxi(dealer.chips_per_turn, need)
+	dealer.chip_cap = maxi(dealer.chip_cap, need)
+	dealer.draw_per_turn = maxi(dealer.draw_per_turn, cards)
+	dealer.hand_size = maxi(dealer.hand_size, cards)
+	dealer.chips = maxi(dealer.chips, need)
+
+
+func _dealer_pick_bet(plan: Dictionary) -> int:
+	if plan.is_empty():
+		return dealer_bet
+	var bets: Array = plan.get("bets", [])
+	if bets.is_empty():
+		return dealer_bet
+	return int(bets[0])
+
+
+# 挑一张最符合打法的牌：守型先铺护盘，爆发型倍率够了先加倍，否则压注优先。
+func _dealer_pick_card(plan: Dictionary) -> int:
+	if plan.is_empty():
+		return 0
+	var guard_i := -1
+	var double_i := -1
+	var press_i := -1
+	for i in dealer.hand.size():
+		var cid := GameData.card_id(dealer.hand[i])
+		if cid == "press" and press_i < 0:
+			press_i = i
+		elif (cid == "guard" or cid == "moat" or cid == "bulwark") and guard_i < 0:
+			guard_i = i
+		elif cid == "double" and double_i < 0:
+			double_i = i
+	if bool(plan.get("guard_first", false)) and guard_i >= 0 and dealer.insurance < 4:
+		return guard_i
+	var double_at := int(plan.get("double_at", 0))
+	if double_at > 0 and dealer.multiplier >= float(double_at) and double_i >= 0:
+		return double_i
+	if press_i >= 0:
+		return press_i
+	if double_i >= 0:
+		return double_i
+	if guard_i >= 0:
+		return guard_i
+	return 0
+
+
 func _dealer_act() -> void:
 	message.emit("—— %s 行动 ——" % dealer.display_name)
+	var plan := _dealer_plan()
+	_apply_dealer_plan(plan)
+	var max_cards := int(plan.get("cards", 0))
+	if max_cards <= 0:
+		max_cards = 99
+	var played := 0
 	var dealer_busted := false
 
-	while dealer.hand.size() > 0 and dealer.chips >= 1 and not finished:
-		var card: Dictionary = dealer.hand[0]
-		var bet := mini(dealer_bet, dealer.chips)
+	while not finished and played < max_cards and dealer.chips >= 1 and not dealer.hand.is_empty():
+		var idx := _dealer_pick_card(plan)
+		var card: Dictionary = dealer.hand[idx]
+		var bet := _dealer_pick_bet(plan)
+		bet = mini(bet, dealer.chips)
 		dealer.chips -= bet
-		dealer.hand.remove_at(0)
+		dealer.hand.remove_at(idx)
 		dealer.limbo.append(card)
 		var dealer_busted_now := _resolve_bet(dealer, card, bet)
 		dealer.limbo.clear()
 		dealer.discard_pile.append(card)
+		played += 1
 		if dealer_busted_now:
 			dealer_busted = true
 			state_changed.emit()
