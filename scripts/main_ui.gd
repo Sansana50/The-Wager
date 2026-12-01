@@ -425,8 +425,6 @@ static func _armor_bar(m, min_size: Vector2) -> Dictionary:
 	bar.show_percentage = false
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wrap.add_child(bar)
-	# 窗口缩放 / 布局变化之后红段要按新宽度重算，否则会停在旧位置上
-	bar.resized.connect(m._refresh_threat)
 
 	# 蓝段必须画在金条**上面**：它只画保险那一点量，从最左端起，盖住金条的头。
 	# 反过来（蓝在下、金在上）的话，金条那 0..本金 的填充会把蓝段整段压掉，

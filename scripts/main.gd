@@ -322,17 +322,9 @@ func _style_bar(bar: ProgressBar, fill_color: Color) -> Dictionary:
 
 	# 掉血时的「白色损失段」：盖在条上、数字下面，平时隐藏。
 	# 失去的那一截先亮白，再随条一起缩短 —— 一眼看清这次掉了多少。
-	# 「即将被打掉的那一截」：庄家条上 = 你这手能打多少，玩家条上 = 他下回合能打多少。
-	# 画成从血量末端往回收的一段暗红，比另起一行写「伤害 12」直观得多。
-	# 这三层（红段 / 白损失段 / 数字）都挂到 bar 的父节点上：蓝段是 bar 的兄弟
-	# 且排在 bar 之后，所以只挂在 bar 里的东西会被蓝段压住。
+	# 白损失段与数字都挂到 bar 的父节点上：蓝段是 bar 的兄弟且排在 bar 之后，
+	# 只挂在 bar 里的东西会被蓝段压住。
 	var host: Control = bar.get_parent()
-	var hit := ColorRect.new()
-	hit.color = Color(0.78, 0.20, 0.16, 0.72)
-	hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hit.visible = false
-	host.add_child(hit)
-
 	var ghost := ColorRect.new()
 	ghost.color = Color(1.0, 1.0, 1.0, 0.92)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -341,7 +333,7 @@ func _style_bar(bar: ProgressBar, fill_color: Color) -> Dictionary:
 	bar.set_meta("ghost", ghost)
 
 	host.add_child(center)   # 数字最后加 = 画在 ghost / 蓝段 / 红段之上
-	return {"num": num, "ins": ins, "suffix": suf, "hit": hit, "bar": bar}
+	return {"num": num, "ins": ins, "suffix": suf, "bar": bar}
 
 
 # 条中央的单段文字（描边保证压在任何填充色上都看得清）
@@ -370,45 +362,6 @@ func _set_bar_text(d: Dictionary, cur: int, armor: int, mx: int, ins_bar: Progre
 		# 不是接在本金后面。回合结束时清零，左端蓝段整段消失。
 		ins_bar.max_value = maxf(1.0, float(mx))
 		ins_bar.value = float(armor)
-
-
-# 红段：从「本金 + 保险」这个有效血量的末端往左收回 take 那么多。
-# 超过现有血量就整条铺满（这一手会打死），不画到条外面去。
-func _set_threat(d: Dictionary, valid: int, mx: int, dmg: int) -> void:
-	var hit: ColorRect = d.get("hit", null) as ColorRect
-	var bar: ProgressBar = d.get("bar", null) as ProgressBar
-	if hit == null or bar == null:
-		return
-	var w: float = bar.size.x
-	var h: float = bar.size.y
-	if w <= 1.0 or h <= 1.0 or dmg <= 0 or valid <= 0:
-		hit.visible = false
-		return
-	var cap: int = maxi(mx, 1)
-	# 保险会把有效血量顶到上限之上，血条本身画不了那么长 —— 先夹到上限再算，
-	# 否则红段会从条外开始画，溢出到右边去。
-	var eff: int = mini(valid, cap)
-	var take: int = mini(dmg, eff)
-	var seg: float = round(float(take) / float(cap) * w)
-	if seg < 2.0:
-		hit.visible = false
-		return
-	# 从左端起：这一手先把左端那截保险吃掉，吃穿了才轮到本金
-	hit.position = Vector2(0.0, 0.0)
-	hit.size = Vector2(seg, h)
-	hit.visible = true
-
-
-# 两条血条的威胁段一起刷。玩家条上的红 = 庄家下一手，庄家条上的红 = 你这手。
-func _refresh_threat() -> void:
-	if combat == null:
-		return
-	_set_threat(dealer_bar_text,
-		combat.dealer.bankroll + combat.dealer.insurance,
-		combat.dealer.max_bankroll, combat.player_expected_cash())
-	_set_threat(bankroll_bar_text,
-		combat.player.bankroll + combat.player.insurance,
-		combat.player.max_bankroll, combat.dealer_expected_cash())
 
 
 # ------------------------------------------------------------
@@ -1293,7 +1246,6 @@ func _refresh_bar() -> void:
 
 	end_turn_button.disabled = combat.finished or not combat.player_turn_active or input_locked
 	_refresh_bet_cards()
-	_refresh_threat()
 
 
 # ------------------------------------------------------------
@@ -1749,11 +1701,6 @@ func _cancel_pulse() -> void:
 # 悬停预览的唯一数据源：每帧看鼠标压在哪张手牌上。
 # 只有一个判断点，所以不存在「谁先把谁清掉」的问题。
 func _process(_delta: float) -> void:
-	# 红段依赖血条的实际宽度，而宽度要等布局跑完才有值；
-	# 每次刷新时算出来的是上一帧的宽度（首帧还是 0），所以每帧补一次。
-	# 代价是两个除法 + 给两个 ColorRect 赋位置，比监听 resized 可靠得多。
-	if combat != null:
-		_refresh_threat()
 	if _preview_forced or combat == null or hand_row == null:
 		return
 	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
