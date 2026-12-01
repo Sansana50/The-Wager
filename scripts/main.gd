@@ -636,7 +636,7 @@ func _start_run(daily_arg := false) -> void:
 		return
 	_rng.randomize()
 
-	# 先选难度档位 —— 入场费、敌人强度和 6 场的组成都由它决定，
+	# 先选难度档位 —— 入场费、敌人强度、阶段场数和组成都由它决定，
 	# 所以扣钱和抽敌人要放到「选完之后」。
 	_set_overlay_solid(true)   # 这时后面还没有战场，别透出那套空 UI
 	overlays.show_mode_select()

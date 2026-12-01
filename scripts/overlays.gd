@@ -128,7 +128,7 @@ func _tip(text: String) -> void:
 func show_mode_select() -> void:
 	_begin()
 	_title("今 天 坐 哪 一 桌", 30, UiTheme.C_GOLD)
-	_sub("三张桌子的规则一样，赌注不一样。入场费是成本，本金永远是 %d。" % GameData.RUN_HP,
+	_sub("三张桌子的规则一样，赌注不一样。血量 140 / 120 / 100，每场回 40% / 20% / 0。",
 		15, Color(0.75, 0.75, 0.8))
 
 	var row := _row(18)
@@ -189,8 +189,9 @@ func _make_mode_widget(id: String) -> Control:
 	var tiers: Array = GameData.mode_tiers(id)
 	var facts: Array[String] = [
 		"输了：%s" % ("只丢战利品，牌组还在" if not GameData.mode_loses_deck(id) else "牌组一起没"),
-		"6 场：%d 小 / %d 中 / %d 大" % [
-			tiers.count(1), tiers.count(2), tiers.count(3)],
+		"%d 场：%d 小 / %d 中 / %d 大 · 血量 %d" % [
+			tiers.size(), tiers.count(1), tiers.count(2), tiers.count(3),
+			GameData.mode_hp(id)],
 		"金币：×%.1f" % float(prof["gold_mult"]),
 		"天赋：%d 个" % int(prof["augments"]),
 	]
@@ -596,7 +597,11 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 	if m.daily:
 		body += "\n每日挑战免入场费　｜　银行现有 %d" % Profile.bank
 	else:
-		body += "\n本次入场费 -%d　｜　银行现有 %d" % [GameData.mode_fee(Profile.mode), Profile.bank]
+		var fee := GameData.mode_fee(Profile.mode)
+		if fee > 0:
+			body += "\n本次入场费 -%d　｜　银行现有 %d" % [fee, Profile.bank]
+		else:
+			body += "\n免入场费　｜　银行现有 %d" % Profile.bank
 	_sub(body, 16, Color(0.78, 0.78, 0.82))
 
 	if Profile.first_time("extract_done"):
