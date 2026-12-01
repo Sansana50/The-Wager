@@ -47,7 +47,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | 目录 | 负责什么 |
 |---|---|
 | `scripts/` | 全部游戏逻辑与界面（没有编辑器里搭的场景，见 3.2） |
-| `tests/` | 41 个 `SceneTree` 无头测试，一个文件一件事 |
+| `tests/` | 42 个 `SceneTree` 无头测试，一个文件一件事 |
 | `tools/` | 一次性 / 开发期脚本（Python 做图与文档、GDScript 导出内容） |
 | `docs/` | 设计文档 + `docs/img/` 里由游戏本体渲染出来的卡面图 |
 | `assets/enemies/` | 15 张敌人立绘（占位，`gen_enemy_art.py` 生成） |
