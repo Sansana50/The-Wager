@@ -204,33 +204,35 @@ func _test_run_rules() -> void:
 	main._pay_entry_fee()
 	check(Profile.bank == 400, "普通场入场费 100 真扣了（500 → %d）" % Profile.bank)
 
-	# 血量跨场保留：赢一场不回满，只有进新阶段才回满
+	# 血量跨场保留：赢一场按档位回血，只有进新阶段才回满
 	main.run_deck = GameData.normalize_deck(GameData.STARTER_DECKS[0]["cards"])
 	main.stage_index = 0
 	main.fight_index = 0
 	main.stage_fights = GameData.pick_stage(0, Profile.mode)
-	main.run_hp = GameData.RUN_HP
+	main.run_hp_max = GameData.mode_hp(Profile.mode)
+	main.run_hp = main.run_hp_max
 	main._start_battle()
-	check(main.run_hp == GameData.RUN_HP, "新的一局第一场满血（%d）" % main.run_hp)
-	check(main.combat.player.bankroll == GameData.RUN_HP, "第一场开局本金 = 100")
+	check(main.run_hp == GameData.mode_hp(Profile.mode),
+		"新的一局第一场满血（%d）" % main.run_hp)
+	check(main.combat.player.bankroll == GameData.mode_hp(Profile.mode), "第一场开局本金 = 120")
 
 	main.combat.player.bankroll = 63
 	main._on_combat_won()
-	check(main.run_hp == 63, "赢下一场后血量留在 63（不自动回满）")
-	check(main.combat.player.bankroll == 63, "下一场开局本金 = 63")
+	check(main.run_hp == 87, "赢下一场后回血 20%%（63 → %d）" % main.run_hp)
+	check(main.combat.player.bankroll == 63, "下一场开局本金 = 63（await 之前看到的是旧值）")
 
-	# 同阶段再开一场：当前血量带着走，但**血量上限必须还是 100**（曾经把上限也跟着设成 63）
+	# 同阶段再开一场：当前血量带着走，但**血量上限必须还是 120**（曾经把上限也跟着设成当前血量）
 	main.fight_index = 1
-	main.run_hp = 63
+	main.run_hp = 87
 	main._start_battle()
-	check(main.combat.player.bankroll == 63, "同阶段下一场：当前本金仍是 63")
-	check(main.combat.player.max_bankroll == GameData.RUN_HP,
-			"同阶段下一场：血量上限还是 %d（不是 %d）" % [GameData.RUN_HP, main.combat.player.max_bankroll])
+	check(main.combat.player.bankroll == 87, "同阶段下一场：当前本金仍是 87")
+	check(main.combat.player.max_bankroll == GameData.mode_hp(Profile.mode),
+			"同阶段下一场：血量上限还是 %d（不是 %d）" % [GameData.mode_hp(Profile.mode), main.combat.player.max_bankroll])
 
 	main.fight_index = main.stage_fights.size()   # 这一段打完了 → 下一场就是新阶段
 	main.run_hp = 41
 	main._start_battle()
-	check(main.run_hp == GameData.RUN_HP, "进新阶段才回满（41 → %d）" % main.run_hp)
+	check(main.run_hp == GameData.mode_hp(Profile.mode), "进新阶段才回满（41 → %d）" % main.run_hp)
 
 	# 战利品：选进 run_loot_cards，但不进战斗中的牌组（撤离成功才带出）
 	main.run_deck = GameData.normalize_deck(GameData.STARTER_DECKS[0]["cards"])

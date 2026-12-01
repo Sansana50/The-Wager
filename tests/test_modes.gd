@@ -84,11 +84,20 @@ func _init() -> void:
 	var a_h := GameData.mode_augments(HARD)
 	check(a_r <= a_n and a_n < a_h, "海克斯：%d / %d / %d" % [a_r, a_n, a_h])
 
-	print("== 6 场的敌人组成 ==")
+	print("== 三档的耐久与收益 ==")
+	check(GameData.mode_hp(ROOKIE) == 140 and GameData.mode_hp(NORMAL) == 120
+		and GameData.mode_hp(HARD) == 100, "血量 140 / 120 / 100")
+	check(is_equal_approx(GameData.mode_heal(ROOKIE), 0.40)
+		and is_equal_approx(GameData.mode_heal(NORMAL), 0.20)
+		and is_equal_approx(GameData.mode_heal(HARD), 0.0), "战后回血 40% / 20% / 0")
+	check(GameData.mode_stages(ROOKIE) == 4 and GameData.mode_stages(NORMAL) == 6
+		and GameData.mode_stages(HARD) == 6, "阶段场数 4 / 6 / 6")
+
+	print("== 一个阶段的敌人组成 ==")
 	for id in GameData.MODE_ORDER:
 		var tiers: Array = GameData.mode_tiers(str(id))
 		var name := GameData.mode_name(str(id))
-		check(tiers.size() == GameData.STAGE_LENGTH,
+		check(tiers.size() == GameData.mode_stages(str(id)),
 			"%s 的组成是 %d 场" % [name, tiers.size()])
 		# 池子必须够：一阶段里不能重复出场同一批敌人
 		for t in [1, 2, 3]:

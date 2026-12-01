@@ -858,13 +858,22 @@ static func loot_profile(mode_id: String = MODE_NORMAL, stage_index: int = 0) ->
 	# 新手场是素材农场：深层也只给裸 Lv1
 	if lv2 <= 0.0:
 		return {"lv2": 0.0, "affix": 0.0, "lv3": 0.0}
+	# 深潜保底：阶段 2 起 Lv2 必出、词条概率抬升；阶段 4 起词条必出
 	if stage_index >= DEEP_LV2_STAGE:
 		lv2 = 1.0
 		affix = minf(1.0, affix + 0.15)
 	if stage_index >= DEEP_AFFIX_STAGE:
 		affix = 1.0
-		lv3 = clampf(DEEP_LV3_START + DEEP_LV3_STEP * float(stage_index - DEEP_AFFIX_STAGE),
-			DEEP_LV3_START, DEEP_LV3_MAX)
+	# Lv3 的起点/步进/封顶由难度档位给：
+	# 普通场从第 4 阶段（stage 3）起 10%，每阶段 +5%，封顶 45%
+	# 困难场从第 2 阶段（stage 1）起 15%，每阶段 +8%，封顶 60%
+	var lv3_start := float(prof.get("loot_lv3", 0.0))
+	if lv3_start > 0.0:
+		var lv3_stage := int(prof.get("loot_lv3_stage", DEEP_AFFIX_STAGE))
+		if stage_index >= lv3_stage:
+			lv3 = clampf(lv3_start + float(prof.get("loot_lv3_step", 0.0))
+				* float(stage_index - lv3_stage),
+				lv3_start, float(prof.get("loot_lv3_max", lv3_start)))
 	return {"lv2": lv2, "affix": affix, "lv3": lv3}
 
 
@@ -980,11 +989,12 @@ const EVENTS := [
 ## 这一阶段在第几场之后出插曲：1 .. STAGE_LENGTH-1（第 N 场赢了之后），-1 = 没有。
 ## 进阶段时一次掷定，而不是每场都掷 —— 每场都掷会让插曲变成流程的一部分，
 ## 而一次掷定能让玩家感觉到「这阶段还没出事」。
-static func roll_event_slot(rng: RandomNumberGenerator = null) -> int:
+static func roll_event_slot(rng: RandomNumberGenerator = null,
+		slots: int = STAGE_LENGTH) -> int:
 	var r := _rand(rng)
 	if r.randf() < EVENT_NONE_CHANCE:
 		return -1
-	return r.randi_range(1, STAGE_LENGTH - 1)
+	return r.randi_range(1, maxi(1, slots - 1))
 
 
 ## 抽一个当前条件下能出的事件。战利品为空时「陌生人」不会出现。
@@ -1515,9 +1525,16 @@ const MODES := {
 		"gold_mult": 0.2,
 		"loot_lv2": 0.0,
 		"loot_affix": 0.0,
+		"loot_lv3": 0.0,
+		"loot_lv3_stage": 99,
+		"loot_lv3_step": 0.0,
+		"loot_lv3_max": 0.0,
 		"augments": 2,
+		"hp": 140,
+		"heal": 0.40,
+		"stages": 4,
 		"tiers": [1, 1, 2, 1, 2, 2],
-		"desc": "输了只是这一局白打，牌组还在。\n敌人最软，钱和卡都很少 —— 用来这里试牌组。",
+		"desc": "输了只是这一局白打，牌组还在。\n敌人最软，4 场一个阶段，140 血每场战后回 40%。\n钱和卡都很少 —— 用来这里试牌组。",
 	},
 	"normal": {
 		"name": "普通场",
@@ -1527,9 +1544,16 @@ const MODES := {
 		"gold_mult": 1.0,
 		"loot_lv2": LOOT_LV2_CHANCE,
 		"loot_affix": LOOT_AFFIX_CHANCE,
+		"loot_lv3": 0.10,
+		"loot_lv3_stage": 3,
+		"loot_lv3_step": 0.05,
+		"loot_lv3_max": 0.45,
 		"augments": MAX_AUGMENTS_PER_RUN,
+		"hp": 120,
+		"heal": 0.20,
+		"stages": 6,
 		"tiers": [1, 1, 2, 2, 2, 3],
-		"desc": "主战场。输了，带进来的这副牌组就留在庄家手里。\n打满一个阶段约 140 金。",
+		"desc": "主战场。输了，带进来的这副牌组就留在庄家手里。\n6 场一个阶段，120 血每场回 20%，打满约 140 金。",
 	},
 	"hard": {
 		"name": "困难场",
@@ -1537,11 +1561,18 @@ const MODES := {
 		"lose_deck": true,
 		"bankroll_mult": 1.15,
 		"gold_mult": 4.0,
-		"loot_lv2": 0.60,
-		"loot_affix": 0.60,
+		"loot_lv2": 0.80,
+		"loot_affix": 0.75,
+		"loot_lv3": 0.15,
+		"loot_lv3_stage": 1,
+		"loot_lv3_step": 0.08,
+		"loot_lv3_max": 0.60,
 		"augments": 4,
+		"hp": 100,
+		"heal": 0.0,
+		"stages": 6,
 		"tiers": [1, 2, 2, 3, 2, 3],
-		"desc": "两个大 Boss，打满了按 4 倍拿走。\n牌组不够硬，这 4 倍你一次也吃不到。",
+		"desc": "两个大 Boss，100 血、战后不回血，打满了按 4 倍拿走。\n牌组不够硬，这 4 倍你一次也吃不到。",
 	},
 }
 
@@ -1568,9 +1599,23 @@ static func mode_loses_deck(id: String = MODE_NORMAL) -> bool:
 	return bool(mode(id)["lose_deck"])
 
 
-# 这一档 6 场分别是什么 tier
+# 这一档的血量上限 / 战后回血比例 / 一个阶段的场数
+static func mode_hp(id: String = MODE_NORMAL) -> int:
+	return int(mode(id)["hp"])
+
+
+static func mode_heal(id: String = MODE_NORMAL) -> float:
+	return float(mode(id)["heal"])
+
+
+static func mode_stages(id: String = MODE_NORMAL) -> int:
+	return int(mode(id)["stages"])
+
+
+# 这一档一个阶段几场、分别是什么 tier（新手场只打 4 场）
 static func mode_tiers(id: String = MODE_NORMAL) -> Array:
-	return mode(id)["tiers"]
+	var tiers: Array = mode(id)["tiers"]
+	return tiers.slice(0, mode_stages(id))
 
 
 # 骰子：把 0..1 的掷出值翻成 1..99 的「掷出点数」。

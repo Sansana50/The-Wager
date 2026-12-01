@@ -180,7 +180,13 @@ func _test_deep_ladder() -> void:
 
 	print("== 困难场更深 ==")
 	var ph := GameData.loot_profile(HARD, 0)
-	check(is_equal_approx(float(ph["lv2"]), 0.60), "困难场阶段 1 就是 Lv2 60%")
+	check(is_equal_approx(float(ph["lv2"]), 0.80), "困难场阶段 1 就是 Lv2 80%")
+	check(is_equal_approx(float(GameData.loot_profile(HARD, 1)["lv3"]), 0.15),
+		"困难场阶段 2 起 Lv3 15%")
+	check(float(GameData.loot_profile(HARD, 3)["lv3"]) >= 0.31 - 0.001,
+		"困难场阶段 4 Lv3 已到 31%")
+	check(is_equal_approx(float(GameData.loot_profile(HARD, 3)["affix"]), 1.0),
+		"困难场阶段 4 起词条必出")
 
 
 # ------------------------------------------------------------

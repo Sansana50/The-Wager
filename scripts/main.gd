@@ -52,6 +52,7 @@ const C_BAD := Color("#D2685A")    # 越过成功线
 
 var run_deck: Array = []
 var run_hp := GameData.RUN_HP   # 本局当前血量（= 本金）。跨场保留，只有进新阶段才回满
+var run_hp_max := GameData.RUN_HP   # 本局血量上限，由难度档位决定（新手 140 / 普通 120 / 困难 100）
 var run_loot := 0            # 本局赢到的钱：离场才入袋，破产就没了
 var run_loot_cards: Array = []  # 本局拿到的战利品卡：撤离才进收藏
 var loot_choices: Array = []
@@ -407,6 +408,7 @@ func _start_tutorial() -> void:
 	starter_choices = []
 	_continues = 0
 	run_hp = GameData.RUN_HP
+	run_hp_max = GameData.RUN_HP   # 教学局固定 100，不跟难度档位
 	var tut_deck: Array = GameData.TUTORIAL_DECK
 	var tut_opp: Dictionary = GameData.TUTORIAL_OPPONENT
 	if tut_lesson == 2:
@@ -615,7 +617,8 @@ func _start_run(daily_arg := false) -> void:
 	stage_index = 0
 	fight_index = 0
 	stage_fights = []
-	run_hp = GameData.RUN_HP
+	run_hp_max = GameData.mode_hp(Profile.mode)
+	run_hp = run_hp_max
 	run_augments = []
 	used_augments = []
 	event_at = 0
@@ -670,7 +673,8 @@ func _on_mode_picked(id: String) -> void:
 		Settings.save_to_disk()
 	if not daily:
 		_pay_entry_fee()
-	run_hp = GameData.RUN_HP
+	run_hp_max = GameData.mode_hp(Profile.mode)
+	run_hp = run_hp_max
 	stage_fights = GameData.pick_stage(0, Profile.mode, _rng)
 
 	# 还没配过卡组 → 让新手先三选一；配过就直接用
@@ -731,11 +735,11 @@ func _start_battle() -> void:
 		fight_index = 0
 		new_stage = true
 	if new_stage:
-		# 血量只在新阶段回满：同一阶段里连打 6 场，血是攒着用的
-		run_hp = GameData.RUN_HP
+		# 血量只在新阶段回满：同一阶段里连打几场，血是攒着用的
+		run_hp = run_hp_max
 	# 插曲在进阶段（含开局）时掷一次「第几场之后」，不是每场都掷
 	if new_stage or event_at == 0:
-		event_at = GameData.roll_event_slot(_rng)
+		event_at = GameData.roll_event_slot(_rng, stage_fights.size())
 
 	# 到这一步对手、阶段、场次、血量都定死了 —— 现在写存档点，
 	# 读回来直接就是这一场的开头，不会重新抽敌人（否则读档能刷对手）。
@@ -763,7 +767,7 @@ func _start_battle() -> void:
 	log_ui.clear()
 	# 第七个参数是战斗内牌序的 seed：从局内 RNG 派生，续跑时靠 rng_state 接上
 	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index,
-		GameData.RUN_HP, int(_rng.randi()))
+		run_hp_max, int(_rng.randi()))
 	current_opponent = stage_fights[fight_index]   # combat 不存对手字典，UI 自己留一份
 
 
@@ -925,7 +929,8 @@ func _resume_run() -> void:
 	var aug_v: Variant = r.get("augments", [])
 	run_augments = aug_v.duplicate() if typeof(aug_v) == TYPE_ARRAY else []
 	used_augments = run_augments.duplicate()
-	run_hp = int(r.get("hp", GameData.RUN_HP))
+	run_hp_max = GameData.mode_hp(Profile.mode)
+	run_hp = clampi(int(r.get("hp", run_hp_max)), 1, run_hp_max)
 	run_loot = int(r.get("loot", 0))
 	stage_index = int(r.get("stage", 0))
 	var fights_v: Variant = r.get("fights", [])
@@ -1022,6 +1027,10 @@ func _on_combat_won() -> void:
 	# 先记账再演出：状态必须在 await 之前定下来，
 	# 否则任何同步调用方（比如测试）看到的是「演出还没开始」的旧值。
 	run_hp = maxi(1, combat.player.bankroll)
+	# 难度档位的战后回血：新手每场回 40%、普通 20%、困难 0
+	var heal := int(round(float(run_hp_max) * GameData.mode_heal(Profile.mode)))
+	if heal > 0:
+		run_hp = mini(run_hp_max, run_hp + heal)
 	run_loot += _loot_of_slot(fight_index)
 	var was_boss := GameData.is_boss_slot(fight_index)
 	var kind := GameData.slot_kind(fight_index)
@@ -1074,7 +1083,7 @@ func _on_event_pick(key: String, index: int) -> void:
 				"heal":
 					if run_loot >= GameData.EVENT_HEAL_COST:
 						run_loot -= GameData.EVENT_HEAL_COST
-						run_hp = mini(GameData.RUN_HP, run_hp + GameData.EVENT_HEAL)
+						run_hp = mini(run_hp_max, run_hp + GameData.EVENT_HEAL)
 						Sfx.play("cash")
 				"augment":
 					_grant_event_augment()
