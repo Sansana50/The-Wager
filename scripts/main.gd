@@ -218,6 +218,8 @@ func _ready() -> void:
 	if Profile.tutorial_request or _is_tutorial_shot(cli_args):
 		Profile.tutorial_request = false
 		Profile.resume_request = false
+		if "shottutorial2" in cli_args:
+			Profile.tutorial_lesson = 2
 		_start_tutorial()
 	elif Profile.resume_request and Profile.has_run():
 		Profile.resume_request = false
@@ -256,7 +258,8 @@ func _is_shot(args: PackedStringArray) -> bool:
 ## 教学局的三个截图参数：起始幕、推进到第 4 幕、结算页。
 ## 抽成一个函数是因为 _ready 的 shot-gate、模式选择、shot.gd 三处都要判。
 func _is_tutorial_shot(args: PackedStringArray) -> bool:
-	return "shottutorial" in args or "shottutorial3" in args or "shottutorialend" in args
+	return ("shottutorial" in args or "shottutorial2" in args
+		or "shottutorial3" in args or "shottutorialend" in args)
 
 
 func _apply_theme() -> void:

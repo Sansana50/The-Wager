@@ -72,6 +72,15 @@ static func _capture(m) -> void:
 		# 验证结算页：教学局打赢之后弹「教学完成」
 		m._tutorial_finish(true)
 		m._shot_delay = 0.6
+	elif "shotevent" in args:
+		# 局内插曲覆盖层：塞三张战利品卡，直接摆「牌桌边的陌生人」（换钱那个）
+		m.run_loot_cards = [
+			GameData.make_card("press", 2, "lone"),
+			GameData.make_card("guard", 1, ""),
+			GameData.make_card("burn", 1, "risky"),
+		]
+		m.overlays.show_event(GameData.EVENTS[0], m.run_loot_cards, m._on_event_pick)
+		m._shot_delay = 0.5
 	elif "shotinfo" in args:
 		# 排查画面清晰度：把真实的窗口 / 内容缩放参数打出来
 		var _w: Window = m.get_window()
