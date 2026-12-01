@@ -239,6 +239,8 @@ func _ready() -> void:
 		Profile.daily_request = false
 		if "shottutorial2" in cli_args:
 			Profile.tutorial_lesson = 2
+		elif "shottutorial3" in cli_args:
+			Profile.tutorial_lesson = 3
 		_start_tutorial()
 	elif Profile.daily_request:
 		Profile.daily_request = false

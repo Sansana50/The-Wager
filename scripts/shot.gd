@@ -19,11 +19,18 @@ static func _capture(m) -> void:
 	# 截图统一把鼠标挪到左上角，保证每次抓到的都是「静止状态」。
 	Input.warp_mouse(Vector2(2, 2))
 	var args := OS.get_cmdline_user_args()
+	# 教学局的截图不走「替玩家选档」这一步：_ready 已经在教学局里了，
+	# 再调 _on_mode_picked 会把教学局清掉、改成普通场（新手档甚至直接落到选牌组）。
+	var tut_shot := false
+	for a in args:
+		var s := str(a)
+		if s.begins_with("shottutorial") or s == "shotarmor":
+			tut_shot = true
 	# 开局第一屏现在是难度档位：纯 shot 就截这一屏，
 	# 其它截图场景都是「已经在打普通场」，所以先替玩家把档选掉。
 	# 只有「纯 -- shot」（不带具体场景名）才截难度选择那一屏；
 	# 其余场景都要先把档选掉，否则 starter_choices / run_deck 都是空的。
-	if not (args.size() > 0 and str(args[0]) == "shot"):
+	if not (args.size() > 0 and str(args[0]) == "shot") and not tut_shot:
 		m._on_mode_picked(Profile.mode)
 	# 老玩家已有牌组时 _on_mode_picked 会跳过牌组三选一，这里补一个兜底，
 	# 让所有「要进战斗」的截图都不至于拿着空牌组去开打。
@@ -78,11 +85,13 @@ static func _capture(m) -> void:
 		# _ready 已经进了教学局第 0 幕，等呼吸动画起势再拍
 		m._shot_delay = 0.65
 	elif "shottutorial3" in args:
-		# 验证幕与幕的推进：押 1 → 打「压注」→ 打「加倍」，应停在第 4 幕（收手）
-		m.select_bet(1)
+		# 第三课：押 2 → 压注 → 加倍 → 收手，应停在「庄家回手」那一幕
+		m.select_bet(2)
 		await m.get_tree().create_timer(0.15).timeout
 		await m._play_card_at(0)
 		await m._play_card_at(0)
+		await m.get_tree().create_timer(0.3).timeout
+		m._on_end_turn_pressed()
 		m._shot_delay = 0.6
 	elif "shottutorialend" in args:
 		# 验证结算页：教学局打赢之后弹「教学完成」
