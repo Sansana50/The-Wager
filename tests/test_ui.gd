@@ -83,8 +83,8 @@ func _test_battle_ui() -> void:
 		main.combat.player.insurance = 15
 		main._refresh_bar()
 		check(main.bankroll_bar_text["ins"].visible, "有保险时显示蓝色数字")
-		check(main.bankroll_ins_bar.value > float(main.combat.player.bankroll),
-			"蓝段接在本金右边：%d > %d" % [int(main.bankroll_ins_bar.value), main.combat.player.bankroll])
+		check(is_equal_approx(main.bankroll_ins_bar.value, 15.0),
+			"蓝段只画保险本身（%s）" % str(main.bankroll_ins_bar.value))
 		main.combat.player.insurance = 0
 		main._refresh_bar()
 	check(main.dice_tray != null and not main.dice_tray.visible, "骰子托盘存在且默认隐藏")

@@ -398,11 +398,13 @@ static func build(m) -> void:
 # ============================================================
 
 
-# 本金条 = 三层：黑胶囊底 → 蓝色（保险，铺到 本金+保险）→ 金色（本金）。
+# 本金条 = 三层：黑胶囊底 → 蓝色（保险）→ 金色（本金）。
 #
-# 蓝条必须画在金条**下面**：金条用来盖住「本金那一截」，剩下的蓝色自然就是
-# 保险那一段，圆角也是现成的。所以金条的 background 必须留空（见 main.gd 的
-# _style_bar），否则那块黑底会把下面的蓝条整块遮掉。
+# 条的宽度是固定的（EXPAND_FILL 撑满可用宽度），填充比例按 max_bankroll 算 ——
+# 所以以后加血量上限，条也不会变长，只是每一格变短。
+# 蓝段只画保险的量，并且从**最左端**起画、盖在本金那段头上：金条那条 fill 把
+# 0..本金 铺满，蓝段再压住它的左端 0..保险。所以金条的 background 必须留空
+# （见 main.gd 的 _style_bar），否则那块黑底会把下面的蓝段整块遮掉。
 static func _armor_bar(m, min_size: Vector2) -> Dictionary:
 	var wrap := Control.new()
 	wrap.custom_minimum_size = min_size
@@ -417,6 +419,18 @@ static func _armor_bar(m, min_size: Vector2) -> Dictionary:
 		UiTheme.make_box(Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.06), r, 1))
 	wrap.add_child(bg)
 
+	var bar := ProgressBar.new()
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.custom_minimum_size = min_size
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(bar)
+	# 窗口缩放 / 布局变化之后红段要按新宽度重算，否则会停在旧位置上
+	bar.resized.connect(m._refresh_threat)
+
+	# 蓝段必须画在金条**上面**：它只画保险那一点量，从最左端起，盖住金条的头。
+	# 反过来（蓝在下、金在上）的话，金条那 0..本金 的填充会把蓝段整段压掉，
+	# 屏幕上就只剩一条金条 —— 这是第一次做完「左叠」后看不见蓝色的原因。
 	var ins := ProgressBar.new()
 	ins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ins.custom_minimum_size = min_size
@@ -429,14 +443,5 @@ static func _armor_bar(m, min_size: Vector2) -> Dictionary:
 		UiTheme.make_box(Color("#5F8FC4"), Color(0, 0, 0, 0), r, 0))
 	ins.add_theme_stylebox_override("background", StyleBoxEmpty.new())
 	wrap.add_child(ins)
-
-	var bar := ProgressBar.new()
-	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bar.custom_minimum_size = min_size
-	bar.show_percentage = false
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wrap.add_child(bar)
-	# 窗口缩放 / 布局变化之后红段要按新宽度重算，否则会停在旧位置上
-	bar.resized.connect(m._refresh_threat)
 
 	return {"wrap": wrap, "bar": bar, "ins": ins}

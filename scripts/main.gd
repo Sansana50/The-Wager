@@ -324,20 +324,23 @@ func _style_bar(bar: ProgressBar, fill_color: Color) -> Dictionary:
 	# 失去的那一截先亮白，再随条一起缩短 —— 一眼看清这次掉了多少。
 	# 「即将被打掉的那一截」：庄家条上 = 你这手能打多少，玩家条上 = 他下回合能打多少。
 	# 画成从血量末端往回收的一段暗红，比另起一行写「伤害 12」直观得多。
+	# 这三层（红段 / 白损失段 / 数字）都挂到 bar 的父节点上：蓝段是 bar 的兄弟
+	# 且排在 bar 之后，所以只挂在 bar 里的东西会被蓝段压住。
+	var host: Control = bar.get_parent()
 	var hit := ColorRect.new()
 	hit.color = Color(0.78, 0.20, 0.16, 0.72)
 	hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hit.visible = false
-	bar.add_child(hit)
+	host.add_child(hit)
 
 	var ghost := ColorRect.new()
 	ghost.color = Color(1.0, 1.0, 1.0, 0.92)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ghost.visible = false
-	bar.add_child(ghost)
+	host.add_child(ghost)
 	bar.set_meta("ghost", ghost)
 
-	bar.add_child(center)   # 数字最后加 = 画在 ghost 之上
+	host.add_child(center)   # 数字最后加 = 画在 ghost / 蓝段 / 红段之上
 	return {"num": num, "ins": ins, "suffix": suf, "hit": hit, "bar": bar}
 
 
@@ -363,8 +366,10 @@ func _set_bar_text(d: Dictionary, cur: int, armor: int, mx: int, ins_bar: Progre
 		il.visible = armor > 0
 		(d["suffix"] as Label).text = " / %d" % mx
 	if ins_bar != null:
+		# 蓝段只画保险的量，并且从最左端起画 —— 它盖在本金那一段的头上，
+		# 不是接在本金后面。回合结束时清零，左端蓝段整段消失。
 		ins_bar.max_value = maxf(1.0, float(mx))
-		ins_bar.value = float(cur + armor)
+		ins_bar.value = float(armor)
 
 
 # 红段：从「本金 + 保险」这个有效血量的末端往左收回 take 那么多。
@@ -384,12 +389,12 @@ func _set_threat(d: Dictionary, valid: int, mx: int, dmg: int) -> void:
 	# 否则红段会从条外开始画，溢出到右边去。
 	var eff: int = mini(valid, cap)
 	var take: int = mini(dmg, eff)
-	var x: float = round(float(eff - take) / float(cap) * w)
 	var seg: float = round(float(take) / float(cap) * w)
 	if seg < 2.0:
 		hit.visible = false
 		return
-	hit.position = Vector2(x, 0.0)
+	# 从左端起：这一手先把左端那截保险吃掉，吃穿了才轮到本金
+	hit.position = Vector2(0.0, 0.0)
 	hit.size = Vector2(seg, h)
 	hit.visible = true
 

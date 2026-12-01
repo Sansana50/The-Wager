@@ -131,13 +131,15 @@ func _init() -> void:
 	await self.process_frame
 	var keep: float = float(main.combat.player.bankroll)
 	hover(card_center(0))
-	check(main.bankroll_ins_bar.value > keep,
-		"护盘把保险预览画成蓝条：%.0f > 本金 %d" % [main.bankroll_ins_bar.value, int(keep)])
+	# 蓝段现在只画「保险的量」，从最左端起盖在本金那段头上，所以它不再是
+	# 「本金 + 保险」，而是一个独立的 0..保险 的值。
+	check(main.bankroll_ins_bar.value > 0.0,
+		"护盘把保险预览画成蓝条：%.0f > 0" % main.bankroll_ins_bar.value)
 	hover(card_center(1))
-	check(is_equal_approx(main.bankroll_ins_bar.value, keep),
+	check(is_equal_approx(main.bankroll_ins_bar.value, 0.0),
 		"移到压注之后保险预览要消失（条上只剩 %.0f）" % main.bankroll_ins_bar.value)
 	hover(Vector2(640.0, 120.0))
-	check(is_equal_approx(main.bankroll_ins_bar.value, keep),
+	check(is_equal_approx(main.bankroll_ins_bar.value, 0.0),
 		"移出之后也保持干净（%.0f）" % main.bankroll_ins_bar.value)
 
 	print("")
