@@ -51,7 +51,6 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `tools/` | 一次性 / 开发期脚本（Python 做图与文档、GDScript 导出内容） |
 | `docs/` | 设计文档 + `docs/img/` 里由游戏本体渲染出来的卡面图 |
 | `assets/enemies/` | 15 张敌人立绘（占位，`gen_enemy_art.py` 生成） |
-| `assets/models/` | 3D 试验残留（不再被引用） |
 | `shaders/` | `card_foil_2d.gdshader`（卡面镭射）、`rounded_mask.gdshader` |
 | 根目录 | `menu.tscn` / `main.tscn` / `shop.tscn` / `codex.tscn` / `foil_studio.tscn` 等场景壳，都只挂一个脚本 |
 
@@ -145,7 +144,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 战斗核心（同规则对赌） | `combat.gd` `gambler.gd` | 伤害 =（兑现系数 + 加成）× 倍率²，倍率**无上限** |
 | 36 张卡 × 三级 × 词条 | `game_data.gd` `CARD_LV` `CARD_DESC` | 等级管数值、词条管机制，融合产物无词条 |
 | 15 个敌人 | `game_data.gd` `OPPONENTS` + `combat.gd` `DEALER_AI` | 打法表按 id 给每个敌人专属节奏（`cards/bets/guard_first/double_at`），教学副本走 `tutorial` 旧行为；`dealer.damage_mult = 1 + 6% × 阶段`（阶段 7 → +42%，教学不变） |
-| 三档难度 | `game_data.gd` `MODES` `profile.gd` | 新手（免费入场 / `lose_deck:false` / 金币 ×0.2）、普通（100 金 / ×1.0）、困难（233 金 / ×4.0） |
+| 三档难度 | `game_data.gd` `MODES` `profile.gd` | 新手（免费入场 / `lose_deck:false` / 金币 ×0.5）、普通（100 金 / ×1.0）、困难（233 金 / ×4.0）；血量 140/120/280、每阶段 4/6/7 场 |
 | 搜打撤无尽流程 | `main.gd` `overlays.gd` | 一局 3 个阶段，每阶段 3/5/7 场（按难度），打完选「收手 / 继续下一阶段」 |
 | 27 个天赋 | `game_data.gd` `AUGMENTS` | 五类 kind，天赋竖卡渲染 |
 | 合成系统 | `fuse_screen.gd` `profile.gd` | 3 同名同级 → +1 级；收集 ≥11 才解锁；带词条素材要二次确认 |
@@ -200,7 +199,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 
 | 试过的 | 为什么不行 |
 |---|---|
-| **全 3D 牌桌**（`table3d` `hand3d` `battle3d`） | 能做出来，但**楔形 bug 修不了**（8 段 fx 里 `sqrt(edge_dist)` 取负产生 NaN，`NaN*0=NaN` 污染整块，最后靠每段加 `if (fx_x > 0.0001)` 才修掉——那是 2D shader 的修法）；且比 2D 贵得多。**已全部移除**（`147e80c`），`assets/models/` 是残留 |
+| **全 3D 牌桌**（`table3d` `hand3d` `battle3d`） | 能做出来，但**楔形 bug 修不了**（8 段 fx 里 `sqrt(edge_dist)` 取负产生 NaN，`NaN*0=NaN` 污染整块，最后靠每段加 `if (fx_x > 0.0001)` 才修掉——那是 2D shader 的修法）；且比 2D 贵得多。**已全部移除**（`147e80c`）；`assets/models/` 也已在 2026-12-02 删除（`67bd75a`） |
 | **holo-cards 的 2D 箔面 v1**（照搬参考站思路） | 被判「太差」，整批回滚。真因：参考站靠 WebGL2 + HDR/glow，而项目是 `mobile` 渲染器没有那些 |
 | **`viewport/hdr_2d = true`** | 会把整个 2D 画面压暗（hpline 绿从 42 掉到 15），glow 改 LDR 阈值 0.93 |
 | **纯色镭射** | 像荧光笔涂抹，改成银白底掺 55% 彩虹 |
