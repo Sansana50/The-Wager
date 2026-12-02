@@ -138,13 +138,6 @@ var _hand_tweens: Array = []
 
 # ---------- 手感层用的「上一帧看得见的值」 ----------
 # 战斗层是同步算完的，界面靠对比这些值才知道"刚刚发生了什么"
-var _shown_mult := 1.0
-var _display_mult := 1.0
-var _mult_roll: Tween = null
-var _shown_dealer_bank := -1
-var _shown_dealer_max := -1
-var _shown_player_bank := -1
-var _shown_player_max := -1
 var _shown_hand_size := -1
 var _ui_base := Vector2.INF
 var _shake_tween: Tween = null
@@ -161,11 +154,11 @@ var dealer_info_label: Label
 var dealer_area: Control   # 庄家整块（血条/牌背/名字），打赢时整块退场
 var dealer_hand_row: Control
 var dealer_portrait_box: Control  # 敌人立绘（占位符 PNG / fallback），换对手时重建
-var _shown_opp_id := ""
 var current_opponent: Dictionary = {}   # combat 不存对手字典，UI 自己留一份（立绘/彩蛋判定用）
 var log_box: RichTextLabel
 var log_line: Label
-var log_ui: Object               # 日志与 ticker（scripts/log_view.gd，运行时 load）
+var log_ui: Object
+var hud: Object        # 牌桌 HUD，scripts/table_hud.gd，运行时 load               # 日志与 ticker（scripts/log_view.gd，运行时 load）
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
 var bankroll_bar: ProgressBar
 var bankroll_ins_bar: ProgressBar   # 本金条上的蓝色保险段
@@ -231,6 +224,8 @@ func _ready() -> void:
 	dice_ui.setup(dice_tray, dice_tens, dice_units, dice_result, juice, _shake, Settings, GameData, Sfx)
 	log_ui = load("res://scripts/log_view.gd").new()
 	log_ui.setup(log_box, log_line, Settings)
+	hud = load("res://scripts/table_hud.gd").new()
+	hud.setup(self)
 	# 三个入口：教学局 → 续跑 → 新局。优先级最高的放前面，
 	# 每个分支都要把另一个 request 标志清掉，免得上一次点的按钮串到这一次。
 	var cli_args := OS.get_cmdline_user_args()
@@ -760,13 +755,8 @@ func _start_battle() -> void:
 	combat.card_degraded.connect(_on_card_degraded)
 	combat.busted.connect(_on_combat_busted)
 
-	# 新的一场：手感层的「上一帧值」全部作废，否则会把满血当成本回合的加血
-	_shown_mult = 1.0
-	_display_mult = 1.0
-	_shown_dealer_bank = -1
-	_shown_dealer_max = -1
-	_shown_player_bank = -1
-	_shown_player_max = -1
+	# 新的一场：HUD 的「上一帧值」全部作废，否则会把满血当成本回合的加血
+	hud.reset()
 	_shown_hand_size = -1
 
 	log_ui.clear()
@@ -1345,8 +1335,8 @@ func _refresh_bar() -> void:
 	_refresh_loot_panel()
 
 	dealer_name_label.text = combat.dealer.display_name
-	_update_dealer_portrait()
-	_refresh_dealer_hp()
+	hud._update_dealer_portrait()
+	hud._refresh_dealer_hp()
 	_set_bar_text(dealer_bar_text, combat.dealer.bankroll, combat.dealer.insurance,
 		combat.dealer.max_bankroll, dealer_ins_bar)
 
@@ -1359,11 +1349,11 @@ func _refresh_bar() -> void:
 
 	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
 		combat.player.max_bankroll, bankroll_ins_bar)
-	_refresh_player_hp()
+	hud._refresh_player_hp()
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
 
 
-	_refresh_multiplier_display()
+	hud._refresh_multiplier_display()
 	bet_hint_label.text = ""
 
 	end_turn_button.disabled = combat.finished or not combat.player_turn_active or input_locked
@@ -1373,192 +1363,6 @@ func _refresh_bar() -> void:
 # ------------------------------------------------------------
 #  手感：战斗层是同步算完的，靠对比「上一帧看得见的值」才知道刚发生了什么
 # ------------------------------------------------------------
-func _bar_center(c: Control) -> Vector2:
-	if c == null or not is_instance_valid(c):
-		return Vector2.ZERO
-	return c.global_position + c.size * 0.5
-
-
-# 庄家掉血：先弹数字，血条延迟 0.14 秒再追上来 —— 有延迟才疼
-func _update_dealer_portrait() -> void:
-	# 敌人立绘：assets/enemies/<id>.png（占位符）；没有图就画简易占位。
-	# 只在「换了对手」时重建一次，回合刷新不会闪。
-	if combat == null or dealer_portrait_box == null:
-		return
-	var id := GameData.opponent_id(current_opponent)
-	if id == _shown_opp_id:
-		return
-	_shown_opp_id = id
-	for child in dealer_portrait_box.get_children():
-		dealer_portrait_box.remove_child(child)
-		child.queue_free()
-	# 立绘统一走 make_portrait：有图带圆角蒙版，没图回退到色框占位
-	var face: Control = EnemyPortrait.make_portrait(current_opponent, 86.0, 114.0, 10.0)
-	if face is TextureRect:
-		(face as TextureRect).size_flags_vertical = Control.SIZE_EXPAND_FILL
-	dealer_portrait_box.add_child(face)
-	# 鼠标停在脸上能读这个人是谁：名字 + 一句话 + 硬指标（会爆 / 押几 / 本金）
-	dealer_portrait_box.mouse_filter = Control.MOUSE_FILTER_STOP
-	if not dealer_portrait_box.mouse_entered.is_connected(_on_portrait_hover):
-		dealer_portrait_box.mouse_entered.connect(_on_portrait_hover.bind(true))
-		dealer_portrait_box.mouse_exited.connect(_on_portrait_hover.bind(false))
-
-
-func _on_portrait_hover(on: bool) -> void:
-	if cards == null:
-		return
-	if not on:
-		cards.hide_tooltip()
-		return
-	cards.show_tooltip(EnemyPortrait.describe(current_opponent))
-
-
-# 掉血演出：把「刚失去的那一截」铺成白色，再跟着条一起缩短到 0。
-# from / to 都是 0..1 的比例。白色段固定在 [to, from]，右边界随条退，
-# 看起来就是「金色的条把白色吃掉」。
-func _hp_ghost(bar: ProgressBar, from_ratio: float, to_ratio: float) -> void:
-	if bar == null or not is_instance_valid(bar):
-		return
-	var ghost := bar.get_meta("ghost", null) as ColorRect
-	if ghost == null or bar.size.x <= 1.0:
-		return
-	var lost := maxf(from_ratio - to_ratio, 0.0)
-	if lost <= 0.001:
-		return
-	var w := bar.size.x
-	ghost.visible = true
-	ghost.position = Vector2(w * to_ratio, 0.0)
-	ghost.size = Vector2(w * lost, bar.size.y)
-	var tw := create_tween()
-	tw.tween_property(ghost, "size:x", 0.0, Settings.t(0.30)) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func() -> void: ghost.visible = false)
-
-
-func _ghost_dealer() -> void:
-	var mx := maxf(float(dealer_bar.max_value), 1.0)
-	_hp_ghost(dealer_bar, float(_shown_dealer_bank) / mx, float(combat.dealer.bankroll) / mx)
-
-
-func _ghost_player() -> void:
-	var mx := maxf(float(bankroll_bar.max_value), 1.0)
-	_hp_ghost(bankroll_bar, float(_shown_player_bank) / mx, float(combat.player.bankroll) / mx)
-
-
-func _refresh_dealer_hp() -> void:
-	var hp: int = combat.dealer.bankroll
-	var maxhp: int = combat.dealer.max_bankroll
-	dealer_bar.max_value = maxhp
-	# 换了敌人 / 回满 / 第一帧：直接对齐，不做动画
-	if maxhp != _shown_dealer_max or _shown_dealer_bank < 0 or hp > _shown_dealer_bank:
-		juice.stop_bar_tween(dealer_bar)   # 杀掉上一场残留的「掉到 0」补间
-		dealer_bar.value = hp
-		_shown_dealer_bank = hp
-		_shown_dealer_max = maxhp
-		return
-	if hp < _shown_dealer_bank:
-		var lost: int = _shown_dealer_bank - hp
-		dealer_bar.value = _shown_dealer_bank
-		_ghost_dealer()
-		juice.pop_text("-%d" % lost, _bar_center(dealer_bar), juice.C_DMG, 30)
-		juice.catch_up_bar(dealer_bar, float(hp))
-		_shake(6.0)
-	_shown_dealer_bank = hp
-	_shown_dealer_max = maxhp
-
-
-func _refresh_player_hp() -> void:
-	var hp: int = combat.player.bankroll
-	var maxhp: int = combat.player.max_bankroll
-	bankroll_bar.max_value = maxhp
-	if maxhp != _shown_player_max or _shown_player_bank < 0 or hp > _shown_player_bank:
-		juice.stop_bar_tween(bankroll_bar)
-		bankroll_bar.value = hp
-		_shown_player_bank = hp
-		_shown_player_max = maxhp
-		return
-	if hp < _shown_player_bank:
-		var lost: int = _shown_player_bank - hp
-		bankroll_bar.value = _shown_player_bank
-		_ghost_player()
-		Sfx.play("hit")
-		juice.pop_text("-%d" % lost, _bar_center(bankroll_bar), juice.C_DMG, 30)
-		juice.catch_up_bar(bankroll_bar, float(hp))
-	_shown_player_bank = hp
-	_shown_player_max = maxhp
-
-
-# 焦点只有一个：这一回合攒起来的倍率。
-# 伤害不再写成「→ 收手 N 伤害」挤在倍率后面，而是挂到「收手」按钮上（括号里）。
-func _apply_mult_text(m: float) -> void:
-	if combat == null:
-		return
-	multiplier_label.text = "×%.1f" % m
-	multiplier_label.add_theme_color_override("font_color", juice.mult_color(m))
-	if end_turn_button != null:
-		# 倍率还是 1.0 的时候括号里是 0，反而像个错字 —— 没伤害就只写「收手」
-		var dmg := _damage_at(m)
-		end_turn_button.text = "收手（%d）" % dmg if dmg > 0 else "收手"
-
-
-# 这一下能打出多少伤害。传 -1 就用当前倍率。
-# 深口袋会额外乘一个伤害乘区，必须一起算，否则界面和真实伤害对不上。
-func _damage_at(m: float) -> int:
-	if combat == null:
-		return 0
-	var mm: float = combat.player.multiplier if m < 0.0 else m
-	return int(round(combat.player_cash_factor() * mm * mm * combat.player.damage_mult))
-
-
-func _kill_mult_roll() -> void:
-	if _mult_roll != null and _mult_roll.is_valid():
-		_mult_roll.kill()
-	_mult_roll = null
-
-
-func _refresh_multiplier_display() -> void:
-	var m: float = combat.player.multiplier
-
-	# 模型值没变：补写文本。但如果滚动还在跑就别打断它，否则会闪一下
-	if absf(m - _shown_mult) < 0.001:
-		if _mult_roll != null and _mult_roll.is_valid() and _mult_roll.is_running():
-			return
-		_display_mult = m
-		_apply_mult_text(m)
-		return
-
-	var gained := m > _shown_mult
-	_shown_mult = m
-	_kill_mult_roll()
-
-	# 倍率回落（爆牌归 1）：爆牌有自己的演出，这里直接对齐，别抢戏
-	if not gained:
-		_display_mult = m
-		_apply_mult_text(m)
-		return
-
-	# 倍率上涨：数字滚上去 + 飘一个 +X + 颜色变热，让玩家看见压力在涨
-	var from := _display_mult
-	# 从大号倍率左侧起飘：正上方是本金条，会糊在血条上
-	var anchor := _bar_center(multiplier_label) + Vector2(-64, -6)
-	juice.pop_text("+%.1f" % (m - from), anchor, juice.C_GAIN, 24, -30.0)
-	juice.kick(multiplier_label, 1.08)
-
-	var tw := create_tween()
-	_mult_roll = tw
-	tw.tween_method(func(v: float) -> void:
-		_display_mult = v
-		_apply_mult_text(v)
-	, from, m, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func() -> void:
-		_display_mult = m
-		_apply_mult_text(m)
-		_mult_roll = null
-		# 数字落到终点的那一下「顶」一下 —— 匀速滚动看不出「涨了」，回弹才看得出
-		juice.punch(multiplier_label, 1.16)
-	)
-
-
 func _refresh_hand() -> void:
 	_preview_index = -1
 	_preview_blocked = -1
@@ -1980,7 +1784,7 @@ func _reset_preview_labels() -> void:
 	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
 		combat.player.max_bankroll, bankroll_ins_bar)
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
-	_refresh_multiplier_display()
+	hud._refresh_multiplier_display()
 	bet_hint_label.text = ""
 	bet_ui.rebuild()
 
@@ -2261,7 +2065,7 @@ func _cash_out_fx() -> void:
 	var dmg: int = combat.player_expected_cash()
 	# 抬到牌桌位置：正中会压在手牌上
 	var center := get_viewport_rect().size * 0.5 - Vector2(0, 70)
-	var target := _bar_center(dealer_bar)
+	var target: Vector2 = hud._bar_center(dealer_bar)
 	await juice.cash_out(mult, dmg, center, target)
 	_shake(5.0)
 

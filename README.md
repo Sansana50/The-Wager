@@ -61,13 +61,14 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/game_data.gd` | ~1500 | **唯一数据源**：36 张卡 + 三级数值 + 三级文案 + 27 个天赋 + 15 个敌人 + 三档难度 + 价目表 + 高亮规则 |
 | `scripts/combat.gd` | ~700 | 一场战斗的全部规则：押注、结算、爆牌、庄家行动、腐蚀降级、seed |
 | `scripts/gambler.gd` | ~150 | 单侧的牌堆状态机：手牌 / 抽牌堆 / 弃牌堆 / **limbo** / 筹码 / 保险 |
-| `scripts/main.gd` | ~2360 | 战斗界面与整局流程（历史上最大，已瘦身五轮，仍有 2360 行） |
+| `scripts/main.gd` | ~2185 | 战斗界面与整局流程（历史上最大，已瘦身六轮，仍有 2185 行） |
 | `scripts/main_ui.gd` | ~600 | 从 main.gd 拆出来的**界面骨架**（血条、庄家区、桌面、押注行、日志） |
 | `scripts/card_view.gd` | ~700 | 卡面渲染：真值卡面 / 牌背 / 小卡 / 天赋竖卡 / 镭射层 |
 | `scripts/overlays.gd` | ~700 | 所有覆盖层：奖励三选一、卡店、当铺、事件、结算、撤离 |
 | `scripts/dice_overlay.gd` | ~140 | 骰子演出：两个十位骰缓出计数、点击落定；autoload 由 main 注入（无头测试里能跑） |
 | `scripts/log_view.gd` | ~90 | 战斗日志：完整记录 + 单行 ticker；演出期间 hold、骰子落定后 flush |
 | `scripts/bet_row.gd` | ~150 | 押注卡一排：三档的构建 / 刷新 / 悬停 / 点选转发；select_bet 仍留在 main（要过教学闸门） |
+| `scripts/table_hud.gd` | ~220 | 牌桌 HUD：血条、伤害/倍率显示、立绘与悬停说明；main 创建后 `setup(self)`，本文件不持有战斗状态 |
 | `scripts/profile.gd` | ~300 | 存档、难度、金币、图鉴进度、存档续跑 |
 | `scripts/juice.gd` | ~250 | 手感层：飘字、飞行、血条追赶、收手演出 |
 | `scripts/shot.gd` | ~400 | 截图模式的全部 `-- shot*` 分支（**往这里加新图**） |
@@ -192,7 +193,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | `-- shotbattle` 落点不稳定 | 有时落在「选择你的牌组」；`-- shottutorial` 最稳 |
 | 桌面中间空 | 倍率曾搬到正中（`21f5544`），被用户否掉，已 `Revert`（`5ce4d71`） |
 | MCP 的 `godot_*` 工具**全坏** | `bridge spawn failed: spawn node ENOENT`。**不要修**，直接用 `ops_bash` 拉 exe（见 1 的命令） |
-| `main.gd` 仍 2360 行 | 已瘦身五轮（`ab239f4` `2059b16`，`b1af20e` 骰子 → `scripts/dice_overlay.gd`，日志 → `scripts/log_view.gd`，押注行 → `scripts/bet_row.gd`），牌桌仍可拆 |
+| `main.gd` 仍 2185 行 | 已瘦身六轮（`ab239f4` `2059b16`，`b1af20e` 骰子 → `scripts/dice_overlay.gd`，日志 → `scripts/log_view.gd`，押注行 → `scripts/bet_row.gd`，牌桌 HUD → `scripts/table_hud.gd`），牌桌/手牌交互仍可拆 |
 | `_process` 里有调试 `print` | **已完成清理**，若再看到 `DBGHIT` 说明有人又加了没删 |
 
 ### 6.2 试过但无效（不要重复）
@@ -535,7 +536,8 @@ godot-m0/
 │   ├── settings_screen.gd  # 独立场景版（主页入口）
 │   ├── foil_studio.gd      # 镭射工坊本体
 │   ├── ace_shot.gd / enemy_shot.gd / card_sheet.gd  # 截图/预览场景
-│   ├── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
+│   ├── main.gd             # 游戏本体：状态 + 流程 + 主体骨架
+│   ├── table_hud.gd        # 牌桌 HUD（血条/倍率/立绘），从 main 拆出
 │   └── card_foil_driver.gd # 卡面镭射的着色器参数驱动（2D，不是 3D 遗留）
 ├── shaders/
 │   ├── card_foil_2d.gdshader   # ★ 卡面镭射（2D 加色层，正式方案，15 种样式）
@@ -857,9 +859,9 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **设置**：新增「音乐」开关 + 「音乐音量」滑块（默认 0.45，BGM 是底噪）；原「音量」改名为「音效音量」。键名 `audio/music` / `audio/music_volume`。
 - 测试：`tests/test_audio.gd`（13 个音效的时长与峰值、配方互不相同、总线幂等、音量 0 → -80dB）、`tests/test_music.gd`（素材在位、惰性加载、153.692 秒、循环开着、走 Music 总线、关音乐时 play 是 no-op）。
 
-## main.gd 瘦身（2026-12-01 起，五轮）
+## main.gd 瘦身（2026-12-01 起，六轮）
 
-`main.gd` 从 2814 行降到 2360 行，分几轮搬出去：
+`main.gd` 从 2814 行降到 2185 行，分六轮搬出去：
 
 | 搬走的 | 去哪 | 说明 |
 | --- | --- | --- |
@@ -868,6 +870,7 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 | 骰子演出（`_dice_check` / `_dice_paint` / `_input`） | `scripts/dice_overlay.gd` | `b1af20e` |
 | 战斗日志 + ticker（`_on_combat_message` / `_flush_log` / `_show_log_line`） | `scripts/log_view.gd` | `9313a36` |
 | 押注卡一排（`_make_bet_card` / `_refresh_bet_cards` / `_rate_*` / 悬停 / 点选转发） | `scripts/bet_row.gd` | 第三刀；`select_bet` 仍留 main（教学闸门 + Settings.last_bet） |
+| 牌桌 HUD（血条 / 伤害与倍率显示 / 立绘悬停） | `scripts/table_hud.gd` | 第四刀；状态「上一帧看得见的值」一起搬走 |
 
 两处都是「只被 `_ready` 调一次」的代码，却跟战斗状态机挤在一个文件里。约定统一：搬出去的函数收一个 `m` 参数，所有主控成员走 `m.xxx`（颜色常量也是 `m.C_GOLD`），本文件不持有状态。
 
