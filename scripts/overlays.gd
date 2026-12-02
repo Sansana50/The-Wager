@@ -608,7 +608,7 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 	if Profile.first_time("extract_done"):
 		_tip("这 %d 金币进了银行 —— 下次开局前能去「卡店」买卡。" % carried)
 
-	add_end_buttons("再进一次赌场")
+	add_end_buttons("再进一次赌场", m.run_augments.has("continue_run"))
 
 
 # ------------------------------------------------------------
@@ -709,7 +709,7 @@ func show_run_card(card: Dictionary) -> void:
 # ------------------------------------------------------------
 #  两个收尾按钮
 # ------------------------------------------------------------
-func add_end_buttons(retry_text: String) -> void:
+func add_end_buttons(retry_text: String, with_continue := false) -> void:
 	var row := _row(16)
 
 	var retry := Button.new()
@@ -723,3 +723,11 @@ func add_end_buttons(retry_text: String) -> void:
 	home.custom_minimum_size = Vector2(190, 52)
 	home.pressed.connect(m._go_home)
 	row.add_child(home)
+
+	# 续摊：撤离结算后不回家，在同一阶段立刻再开一局
+	if with_continue:
+		var again := Button.new()
+		again.text = "续 摊"
+		again.custom_minimum_size = Vector2(150, 52)
+		again.pressed.connect(m._reopen_stage)
+		row.add_child(again)

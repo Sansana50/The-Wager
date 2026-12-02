@@ -44,6 +44,11 @@ var dealer_id := ""
 var dealer_bonus_damage := 0
 var bust_ends_turn := true
 var bust_saves_card := false
+var aug_ids: Array = []           # 本局天赋（setup 时留档，供内部查询）
+var combo_streak := 0             # 连击：同一回合连续成功的押注次数
+var second_chance_used := false   # 绝处逢生：本场是否已经触发过
+var second_chance_triggered := false
+var pawn_used := 0                # 典当：本场已经当掉几张
 var first_round_double := false
 var stage_index := 0        # 这一场属于第几个阶段（0 基），深口袋按它算
 
@@ -109,6 +114,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 		dealer.draw_per_turn += extra
 		dealer.hand_size += extra
 
+	aug_ids = augments.duplicate()
 	_apply_augments(augments)
 
 	# 对手的名字和本金现在就在顶部面板上大字写着，日志不再重复一遍（见 _build_ui）。
@@ -147,6 +153,28 @@ func _setup_gambler(g: Gambler, deck_cards: Array, hp: int, max_hp: int = -1) ->
 
 
 # 只处理"打在战斗数值上"的天赋；改牌组的由 main 负责
+func _has_aug(id: String) -> bool:
+	return aug_ids.has(id)
+
+
+# 典当用：挑一张最不值钱的手牌（纯防御牌最先当）
+func _pawn_weakest_index() -> int:
+	var best := 0
+	var best_score := 999
+	for i in range(player.hand.size()):
+		var cid := GameData.card_id(player.hand[i])
+		var score := 8
+		if cid == "guard" or cid == "moat" or cid == "bulwark" or cid == "buffer":
+			score = 0
+		elif cid == "point" or cid == "greedy" or cid == "mint":
+			score = 5
+		score += GameData.card_lv(player.hand[i])
+		if score < best_score:
+			best_score = score
+			best = i
+	return best
+
+
 func _apply_augments(ids: Array) -> void:
 	for id in ids:
 		if not GameData.AUGMENTS.has(id):
@@ -206,13 +234,27 @@ func _apply_augments(ids: Array) -> void:
 
 
 func _begin_round() -> void:
+	combo_streak = 0  # 连击只算同一回合内的连续成功
 	# 护城河：上一回合剩下的保险会被 start_turn 保留，flag 在那一刻被消费掉。
 	# 所以要先把「保留了多少」记下来，回合开始后播报给玩家看。
 	var kept_ins := player.insurance if player.insurance_keep else 0
 	# 开场那一手抽 3，之后每回合只补 1 —— 手牌不清空，攒着等时机
 	var first := round_index == 1
+	# 生息：上一回合桌上留下的筹码越多，这一回合的利息越厚
+	if _has_aug("savings") and player.chips >= 6:
+		player.chips = mini(player.chips + 1, player.chip_cap)
+		message.emit("生息：桌上留着筹码，这回合多拿 1 个。")
 	player.start_turn(first)
 	dealer.start_turn(first)
+	# 典当：把手里最不值钱的一张换成筹码（每场最多 2 次）
+	if _has_aug("pawn") and pawn_used < 2 and player.hand.size() >= 4:
+		var idx := _pawn_weakest_index()
+		var sold: Dictionary = player.hand[idx]
+		player.hand.remove_at(idx)
+		player.discard_pile.append(sold)
+		player.chips = mini(player.chips + 3, player.chip_cap)
+		pawn_used += 1
+		message.emit("典当：把「%s」换成 3 个筹码。" % GameData.card_name(sold))
 
 	# 收税人：每两回合从你桌上拿走 1 个筹码
 	if dealer_rule == "tax" and round_index % 2 == 0 and player.chips > 0:
@@ -289,7 +331,11 @@ func play_card(index: int, bet: int = 1) -> bool:
 		_finish(false)
 		return true
 	if did_bust:
-		bust_ends_turn = not bust_saves_card
+		var keep_going := bust_saves_card
+		if second_chance_triggered:
+			second_chance_triggered = false
+			keep_going = true
+		bust_ends_turn = not keep_going
 		if bust_saves_card and player.hand.size() > 0:
 			var lost_idx := randi() % player.hand.size()
 			player.discard_pile.append(player.hand[lost_idx])
@@ -498,11 +544,25 @@ func _resolve_bet(side: Gambler, card: Dictionary, bet: int) -> bool:
 		side.bankroll -= bust_hp_cost
 		if side.bankroll < 0:
 			side.bankroll = 0
+		if side == player:
+			combo_streak = 0
 		message.emit("%s 押 %d → 爆了（%.0f%%）！倍率归 1，损失 %d 本金。"
 			% [side.display_name, bet, chance * 100.0, bust_hp_cost])
+		# 绝处逢生：25% 概率这次爆了但不结束回合（每场只有一次）
+		if side == player and _has_aug("second_chance") and not second_chance_used and rng.randf() < 0.25:
+			second_chance_used = true
+			second_chance_triggered = true
+			message.emit("绝处逢生：这次爆了，但赌局没结束。")
 		return true
 
 	_apply_card_effects(side, card, bet)
+
+	# 连击：同一回合连续成功 3 次，这张牌额外 +2 倍率
+	if side == player:
+		combo_streak += 1
+		if _has_aug("combo") and combo_streak % 3 == 0:
+			side.multiplier += 2.0
+			message.emit("连击：连续成功 %d 次，这张牌额外 +2 倍率。" % combo_streak)
 
 	side.played_this_turn.append(card_id)
 

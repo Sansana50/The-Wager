@@ -2337,6 +2337,24 @@ func _do_extract() -> void:
 
 
 
+func _reopen_stage() -> void:
+	# 续摊：撤离结算后，在同一阶段立刻再开一局（战利品从零开始）
+	if not run_augments.has("continue_run"):
+		return
+	overlays.clear()
+	_set_overlay_solid(true)
+	run_loot = 0
+	run_loot_cards = []
+	run_hp = run_hp_max
+	run_deck = GameData.normalize_deck(Profile.active_deck)
+	stage_fights = GameData.pick_stage(stage_index, Profile.mode, _rng)
+	fight_index = 0
+	busts_this_fight = 0
+	event_at = 0
+	_save_run_point()
+	_start_battle()
+
+
 func _go_home() -> void:
 	get_tree().change_scene_to_file("res://menu.tscn")
 

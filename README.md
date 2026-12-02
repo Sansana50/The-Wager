@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：44 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：45 个测试全部通过。
 > `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-02，**44 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组都已上）。
+> 最后更新：2026-12-02，**45 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋都已上）。
 
 ## 1. 基本盘
 
@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-363 个受版本控制的文件，其中 **36 个脚本**、**44 个测试**、**26 个工具**、**4 个 shader**。
+364 个受版本控制的文件，其中 **36 个脚本**、**45 个测试**、**26 个工具**、**4 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -74,9 +74,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 44 个测试
+### 45 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -391,12 +391,13 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
   - 出场位置由 `stage_tiers()` 决定：普通 5 场 = `[1,1,2,2,2]`（阶段 3 = `[2,2,2,2,3]`），困难 7 场 = `[1,2,2,2,2,2,3]`，新手 3 场 = `[1,1,1]`（阶段 3 = `[1,1,2]`）
   - **每个档位池子必须 ≥ 3**，否则一个阶段内会重复出场
   - 机制型：盗筹码 / 保险减半 / 多打一张 / 会爆 / 镜像（抄玩家牌组）/ 腐蚀（每回合降等级）
-- **25 个天赋**，每个阶段开头三选一，一局 2 / 3 / 4 个（按档位）
+- **30 个天赋**，每个阶段开头三选一，一局 2 / 3 / 4 个（按档位）
   - 四种类型：规则（改牌桌）/ 牌组（换牌）/ 数值（改数）/ **收益（只管撤离和破产，不碰战斗）**
   - 收益类是新的一层：**返水**（撤离金币 +50%）、**加码**（每继续一次金币 ×1.25 复利）、
 	**保单**（撤离失败不丢牌组）、**锻炉**（撤离时随机一张卡永久 +1 级）
   - **深口袋**：每进入一个新阶段，本场伤害 +10%（最多 +40%）—— 给「继续」一个理由
   - 天赋池按档位过滤：「保单」在新手场是空槽（那里本来就不丢牌组），不进池
+  - **2026-12-02 新增五个**：**连击**（同一回合连续成功 3 次，下一张牌 +2 倍率）、**生息**（回合开始剩 ≥6 筹码则本回合多 1 筹码）、**绝处逢生**（爆掉时 25% 概率不结束回合，每场一次）、**典当**（回合开始手牌 ≥4 时当掉最不值钱的一张换 3 筹码，每场两次）、**续摊**（撤离结算时可以同阶段再开一局，战利品清零）
   - 加强过的三个：**金库**（多给「前 2 次押注成功率 +10%」，否则在筹码流牌组上是负收益）、
 	**抽水机**（多给「第一张牌不花筹码」，因为瓶颈是筹码不是手牌）、
 	**转行类**（产物沿用牌组平均等级 —— 以前会把 Lv3 牌组静默打回 Lv1）
@@ -541,7 +542,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 44 个测试（见「四十四个测试」一节的完整命令清单）
+├── tests/                  # 45 个测试（见「四十五个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 转档_下注_v1.md / 下注-转档_v1.docx/.pdf    # 29 页 B5 转档（现行）
 │   ├── 介绍手册_v1.md / 下注-介绍手册_v1.docx/.pdf # 9 页新手手册（现行）
@@ -628,7 +629,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 四十四个测试
+## 四十五个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -837,7 +838,7 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 
 - **血条写数字**：`main.gd` 的 `_style_bar()` 改成返回一个叠在条上的 Label；条自身改成轮廓圆角 = 高/2 的胶囊，字带 4px 黑描边（在金条与暗底上都能认）。截图：庄家「50 / 50」、玩家「100 / 100」。
 - **手牌上限 6 张**：`gambler.gd` 的 `MAX_HAND := 6` + `draw()` 开头拦截。（当时只写了描述、没真落地；2026-12-01 才以 `hand_cap` 实现，见下面「手牌节奏」一节。）每回合仍抽 3 张（`combat.BASE_HAND_SIZE` 未动），抽牌卡可以堆到 6。顺手把手牌缩到 `HAND_CARD_SC = 0.85`（170×237），腾出中间的桌面空间。
-- **天赋竖卡 + 字徽记**：`card_view.make_augment` 宽 250→300（比例同卡面）；新增 `GameData.AUGMENT_MARK`（全 25 个天赋各一个汉字 + 族名，如 护/defend、码/resource、转/deck）与 `AUGMENT_TONES`（六族六色）。图标就是汉字：看一眼就知道这张卡干吗。要真图标得另做美术。
+- **天赋竖卡 + 字徽记**：`card_view.make_augment` 宽 250→300（比例同卡面）；新增 `GameData.AUGMENT_MARK`（全 30 个天赋各一个汉字 + 族名，如 护/defend、码/resource、转/deck）与 `AUGMENT_TONES`（六族六色）。图标就是汉字：看一眼就知道这张卡干吗。要真图标得另做美术。
 - **「本局战况」重做**：右下小按钮不再只列一串字，改成三堆真卡面（手牌 / 抽牌堆 / 弃牌堆，数量相加 = 牌组总数），每张小卡都点得开、弹出 1.0 倍大卡面 + 当前挡位的动态文案。位置在 `overlays.gd` 的 `show_run_deck()` / `show_run_card()`。
 - **字号归并**：全局散着 13 / 14 / 15 / 16 / 17 五档字号，差 1px 看不出层级只觉得乱。压成「注释 14 / 正文 16」两档（13→14、15→16、17→16，共 36 处）。18/19/20 是标题级，目视本就接近，不动。`card_view.gd` 刻意不改：卡面是定高排版，字一大就溢出。
 - **点击保护**：`make_card` 的展示用卡传空 Callable，原来一点就报 `call_deferred` on Nil。`_on_widget_gui_input` 开头加了 `if not on_click.is_valid(): return`。

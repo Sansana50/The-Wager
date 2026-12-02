@@ -1061,6 +1061,11 @@ const AUGMENTS := {
 	"raise": {"name": "加码", "kind": "meta", "desc": "每继续一次，本局金币额外 +25%（复利）。"},
 	"policy": {"name": "保单", "kind": "meta", "desc": "本局撤离失败，牌组不进当铺（战利品照样丢）。"},
 	"forge": {"name": "锻炉", "kind": "meta", "desc": "撤离成功时，牌组里随机一张卡永久 +1 级。"},
+	"combo": {"name": "连击", "kind": "rule", "desc": "同一回合每连续成功 3 次押注，下一张牌额外 +2 倍率。"},
+	"savings": {"name": "生息", "kind": "num", "desc": "回合开始时若还剩 6 个以上筹码，本回合多拿 1 个筹码。"},
+	"second_chance": {"name": "绝处逢生", "kind": "rule", "desc": "爆掉时有 25% 概率不结束回合（每场最多 1 次）。"},
+	"pawn": {"name": "典当", "kind": "rule", "desc": "回合开始时若手牌 ≥4 张，当掉最不值钱的一张换 3 个筹码（每场最多 2 次）。"},
+	"continue_run": {"name": "续摊", "kind": "meta", "desc": "撤离结算时可以「续摊」：在同一阶段立刻再开一局，战利品从零开始。"},
 }
 
 # 天赋的效果标记：一个字 + 一族颜色。
@@ -1092,6 +1097,11 @@ const AUGMENT_MARK := {
 	"raise": ["码", "profit"],
 	"policy": ["单", "profit"],
 	"forge": ["锻", "profit"],
+	"combo": ["连", "attack"],
+	"savings": ["息", "resource"],
+	"second_chance": ["绝", "defend"],
+	"pawn": ["当", "resource"],
+	"continue_run": ["续", "profit"],
 }
 
 const AUGMENT_TONES := {
