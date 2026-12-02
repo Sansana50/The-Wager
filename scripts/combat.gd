@@ -22,6 +22,7 @@ const BASE_DEALER_CASH := 0.4   # 常规敌人伤害基数（2026-12-02 减半�
 const BASE_BUST_HP_COST := 3
 const BASE_HAND_SIZE := 3
 const BASE_CHIPS_PER_TURN := 3
+const PLAYER_CHIPS_PER_TURN := 2   # 玩家每回合回 2 筹码（2026-12-02 拍板；庄家仍按各自节奏）
 const BASE_CHIP_CAP := 9
 const BASE_BET_BUST := [0.10, 0.20, 0.35]
 
@@ -84,6 +85,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 	player = Gambler.new()
 	player.display_name = "你"
 	_setup_gambler(player, player_deck, player_bankroll, player_max_hp)
+	player.chips_per_turn = PLAYER_CHIPS_PER_TURN
 
 	dealer_bet = int(opponent.get("bet", 1))
 	dealer_rule = str(opponent.get("rule", ""))

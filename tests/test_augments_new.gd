@@ -39,6 +39,10 @@ func _check(cond: bool, label: String) -> void:
 func _fight(augments: Array) -> Combat:
 	var c := Combat.new()
 	c.setup(DECK, 100, GameData.OPPONENTS[0].duplicate(true), augments, 0, 100)
+	# 本文件测的是天赋本身，不是筹码节奏：用旧基线（每回合回 3）隔离掉
+	# 2026-12-02「玩家每回合回 2 筹码」的影响，否则三连击/生息测不出来。
+	c.player.chips_per_turn = 3
+	c.player.chips = 3
 	c.forced_bet_roll = 0.99
 	return c
 
