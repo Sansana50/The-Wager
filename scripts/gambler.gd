@@ -11,7 +11,7 @@ const GameData = preload("res://scripts/game_data.gd")
 const BASE_BET_GAIN := [1, 3, 6]
 
 const BUST_PER_PLAY := 0.0
-const BUST_MAX := 0.85
+# 爆率不设人为上限（2026-12-02 用户要求）：只保留 0~1 的概率边界
 
 # 手牌无上限（玩家要求）。抽牌卡能一直抽，牌太多时 _layout_hand 会自动压紧
 # （最紧到只露出 HAND_REVEAL_MIN 的卡宽），不会溢出屏幕。
@@ -152,7 +152,7 @@ func next_bust_chance(bet: int) -> float:
 	if bets_this_turn < bust_easy_bets:
 		c -= bust_easy_discount
 	c -= next_bust_reduction
-	return clampf(c, 0.0, BUST_MAX)
+	return clampf(c, 0.0, 1.0)
 
 
 # 押 bet 个筹码能涨多少倍率

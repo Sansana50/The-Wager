@@ -169,7 +169,7 @@ func _apply_augments(ids: Array) -> void:
 			"double_down":
 				player.bet_gain_table = [2, 5, 9]
 				for i in 3:
-					player.bet_bust[i] = minf(float(player.bet_bust[i]) + 0.10, 0.95)
+					player.bet_bust[i] = minf(float(player.bet_bust[i]) + 0.10, 1.0)
 			"slow_play":
 				player.bet_gain_table = [1, 2, 3]
 				player.chips_per_turn += 2
@@ -517,12 +517,12 @@ func _bust_chance_for(side: Gambler, card: Dictionary, bet: int) -> float:
 	var affix := _affix_of(side, card)
 	var chance := side.next_bust_chance(bet)
 	if card_id == "double":
-		chance = minf(chance + 0.15, 0.95)
+		chance = minf(chance + 0.15, 1.0)
 	if card_id == "insight":
 		# 成功率加成随等级走：Lv1 +20% / Lv2 +30% / Lv3 +45%
 		chance = maxf(chance - GameData.lv_val(card, "cut", 0.20), 0.0)
 	if affix == "risky":
-		chance = minf(chance + 0.10, 0.95)
+		chance = minf(chance + 0.10, 1.0)
 	return chance
 
 
@@ -878,8 +878,3 @@ func player_cash_factor() -> float:
 	return player_cash + player.effective_cash_bonus()
 
 
-# 庄家预计能打出多少（他永远押 1，所以倍率 = 1 + 张数 × 押 1 的涨幅）
-func dealer_expected_cash() -> int:
-	var plays := mini(dealer.hand.size(), dealer.chips)
-	var m := 1.0 + float(plays) * float(dealer.bet_gain(1))
-	return int(round(dealer_cash * m * m * dealer.damage_mult))

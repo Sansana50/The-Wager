@@ -22,17 +22,6 @@ func check(cond: bool, msg: String) -> void:
 		fails += 1
 
 
-# 用和卡面一样的字体/字号/宽度排一遍，返回行数
-func count_lines(text: String, font_size: int, width: float) -> int:
-	var label := Label.new()
-	label.add_theme_font_override("font", UiTheme.make_font())
-	label.add_theme_font_size_override("font_size", font_size)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.text = text
-	label.size = Vector2(width, 400)
-	label.custom_minimum_size = Vector2(width, 0)
-	root.add_child(label)
-	return -1   # 真实行数要等排版，见 _measure()
 
 
 var _pending: Array = []

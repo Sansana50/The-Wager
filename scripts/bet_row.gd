@@ -133,6 +133,7 @@ func rebuild() -> void:
 
 # 成功率越高越绿，越低越红 —— 颜色跟风险走，不跟数值大小走
 func rate_color(rate: float) -> Color:
+	# 0.85 只是显示阈值（这个成功率基本等于赌命），不是爆率上限
 	if rate >= 0.85:
 		return Color("#7ED8A0")
 	if rate >= 0.75:
@@ -144,6 +145,7 @@ func rate_color(rate: float) -> Color:
 func rate_icon(rate: float) -> String:
 	if not m.Settings.rate_icons:
 		return ""
+	# 0.85 只是显示阈值（这个成功率基本等于赌命），不是爆率上限
 	if rate >= 0.85:
 		return "✓ "
 	if rate >= 0.75:

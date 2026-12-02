@@ -445,49 +445,6 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	return panel
 
 
-func make_mini(card, on_click := Callable()) -> Control:
-	# 小牌的边框也按等级上色，和卡面一致
-	var tint := GameData.lv_face_color(GameData.card_lv(card))
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(104, 50)
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#1B1512")
-	style.border_color = tint.darkened(0.35)
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(4)
-	panel.add_theme_stylebox_override("panel", style)
-
-	var label := Label.new()
-	# 小牌也带上罗马等级，否则卡组里看不出哪张是升级过的
-	var lv := GameData.card_lv(card)
-	label.text = "%s %s" % [GameData.roman_level(lv), GameData.card_name(card)] if lv > 1 \
-		else GameData.card_name(card)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 16)
-	label.add_theme_color_override("font_color", Color("#F0D9C8"))
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(label)
-
-	var tip := "%s\n%s" % [GameData.card_name(card), GameData.card_desc(card)]
-	var badge := GameData.card_badge(card)
-	if badge != "":
-		tip = "%s（%s）\n%s" % [GameData.card_name(card), badge, GameData.card_desc(card)]
-	panel.mouse_entered.connect(show_tooltip.bind(tip))
-	panel.mouse_exited.connect(hide_tooltip)
-	# 传了回调就是「能点开看详情」的牌：加手型光标 + 描边提亮
-	if on_click.is_valid():
-		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		style.border_color = tint
-		panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
-	return panel
-
-
-# ------------------------------------------------------------
-#  天赋卡
-# ------------------------------------------------------------
 func make_augment(aug_id: String, on_click: Callable) -> Control:
 	var aug: Dictionary = GameData.AUGMENTS[aug_id]
 	# 颜色按「效果族」而不是 kind：kind 只有规则/牌组/数值/收益四种，

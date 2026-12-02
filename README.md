@@ -188,7 +188,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 问题 | 现状 |
 |---|---|
 | `test_content` 的「Lv3 透支」偶发失败 | **2026-12-02 已修**：根因是测试没固定爆牌判定——透支 10% 爆率，爆牌后 `busted` 信号同步结束回合，新回合把筹码拉回上限，断言自然挂。测试改为 `forced_bet_roll = 0.99` 固定不爆 |
-| 爆率有两个上限 | `gambler.gd:14 BUST_MAX := 0.85`，但 `combat.gd:166/418/423` 用 `0.95`。用户说过「统一上限已取消」，**代码里仍是两个值** |
+| 爆率上限 | **2026-12-02 已按用户要求取消**：不再有 0.85 / 0.95 封顶，只保留 0~1 概率边界（`gambler.gd` 的 `clampf`）。`bet_row.gd` 里的 0.85 只是「赌命」显示阈值，不是限制 |
 | `-- shotbattle` 落点不稳定 | 有时落在「选择你的牌组」；`-- shottutorial` 最稳 |
 | 桌面中间空 | 倍率曾搬到正中（`21f5544`），被用户否掉，已 `Revert`（`5ce4d71`） |
 | MCP 的 `godot_*` 工具**全坏** | `bridge spawn failed: spawn node ENOENT`。**不要修**，直接用 `ops_bash` 拉 exe（见 1 的命令） |

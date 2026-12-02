@@ -74,8 +74,6 @@ func stop() -> void:
 	_tween.tween_callback(_on_faded_out)
 
 
-func is_playing() -> bool:
-	return _player != null and is_instance_valid(_player) and _player.playing
 
 
 # 下面两个只给测试和调试用：播放器是惰性建的，没 play 过就都没有。
