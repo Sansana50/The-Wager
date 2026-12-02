@@ -230,19 +230,29 @@ vec3 style_cyber(vec2 px, vec2 h, float phase) {
 }
 
 // 熔岩裂缝：暗底上橙红裂纹在缓慢脉动，像卡面裂开露出岩浆
+float vnoise_tile(vec2 p, vec2 period) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = hash21(mod(i, period));
+	float b = hash21(mod(i + vec2(1.0, 0.0), period));
+	float c = hash21(mod(i + vec2(0.0, 1.0), period));
+	float d = hash21(mod(i + vec2(1.0, 1.0), period));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 float ridged(float x) {
 	return 1.0 - abs(2.0 * x - 1.0);
 }
 
 vec3 style_lava(vec2 px, vec2 h, float phase) {
 	vec2 uv = px / card_size;
-	// 卡边镜像：纹路在四条边上折返，边缘处图案连续（不是直线切口）
-	vec2 muv = abs(2.0 * fract(uv) - 1.0);
-	// 叠加一层周期扰动打破镜像对称（2π 周期，在 uv=0/1 处取值相同，边缘仍连续）
-	vec2 warp = vec2(sin(uv.y * 6.28318 + phase * 1.7), sin(uv.x * 6.28318 - phase * 1.3)) * 0.32;
-	vec2 p = muv * (2.6 + band_freq * 0.3) + warp;
-	float n = ridged(vnoise(p + vec2(phase * 0.6, phase * 0.4)));
-	float n2 = ridged(vnoise(p * 2.1 + vec2(-phase * 0.5, phase * 0.3)));
+	// 可平铺周期噪声：整张卡是 4×5 个平铺单元，卡边与对边取值完全一致，
+	// 纹路在边界处自然接上（不是镜像对称、也不是直线切断）
+	vec2 period = vec2(4.0, 5.0);
+	vec2 p = uv * period + vec2(phase * 0.6, phase * 0.4);
+	float n = ridged(vnoise_tile(p, period));
+	float n2 = ridged(vnoise_tile(p * 2.0 + vec2(-phase * 0.5, phase * 0.3), period * 2.0));
 	// 细裂纹：只留噪声脊线本身（不做大块面），纹理一直画到卡边
 	float crack = smoothstep(0.88, 0.99, n) + smoothstep(0.92, 1.0, n2) * 0.55;
 	float glow = smoothstep(0.60, 0.95, n) * 0.22;
