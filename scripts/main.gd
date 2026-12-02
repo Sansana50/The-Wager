@@ -187,6 +187,7 @@ var dice_tens: Label
 var dice_units: Label
 var dice_result: Label
 var dice_ui: Node                # 骰子演出（scripts/dice_overlay.gd，运行时 load：autoload 在那之后才可用）
+var bet_ui: Object               # 押注卡一排（scripts/bet_row.gd，运行时 load）
 var end_turn_button: Button
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
@@ -221,6 +222,8 @@ func _ready() -> void:
 	juice.name = "Juice"
 	add_child(juice)
 	_apply_theme()
+	bet_ui = load("res://scripts/bet_row.gd").new()
+	bet_ui.setup(self)
 	MainUi.build(self)
 	dice_ui = load("res://scripts/dice_overlay.gd").new()
 	dice_ui.name = "DiceOverlay"
@@ -1362,7 +1365,7 @@ func _refresh_bar() -> void:
 	bet_hint_label.text = ""
 
 	end_turn_button.disabled = combat.finished or not combat.player_turn_active or input_locked
-	_refresh_bet_cards()
+	bet_ui.rebuild()
 
 
 # ------------------------------------------------------------
@@ -1977,93 +1980,12 @@ func _reset_preview_labels() -> void:
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
 	_refresh_multiplier_display()
 	bet_hint_label.text = ""
-	_refresh_bet_cards()
+	bet_ui.rebuild()
 
 
 # ------------------------------------------------------------
 #  押注卡片：一档一张，自己写清「倍率 +N / 成功率 / 连打风险」
 # ------------------------------------------------------------
-func _make_bet_card(bet: int) -> Control:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(124, 50)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	var style := _make_box(Color("#0C1712"), C_PANEL_EDGE, 10, 2)
-	style.set_content_margin_all(6)
-	panel.add_theme_stylebox_override("panel", style)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 0)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(vb)
-
-	# 两行两块字：上面「押 N」+ 右侧倍率角标，下面一个大号成功率。
-	# 「连打 N 张 xx%」原来挪进 hover 提示，后来用户要求连提示一起删（m07552）：
-	# 复合概率现在只存在于图鉴的「成功率」名词条里。
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 6)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(top)
-
-	var name_label := Label.new()
-	name_label.text = "押 %d" % bet
-	name_label.add_theme_font_size_override("font_size", 16)
-	name_label.add_theme_color_override("font_color", C_TEXT)
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(name_label)
-
-	var top_spacer := Control.new()
-	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(top_spacer)
-
-	var gain_label := Label.new()
-	gain_label.add_theme_font_size_override("font_size", 12)
-	# 用亮金：押 1 是选中态，底色是暖金，C_GOLD_DIM 在上面几乎看不清（「+1」的 1 会糊掉）
-	gain_label.add_theme_color_override("font_color", C_GOLD)
-	gain_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(gain_label)
-
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 6)
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(bottom)
-
-	var rate_label := Label.new()
-	rate_label.add_theme_font_size_override("font_size", 22)
-	rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_child(rate_label)
-
-	# cum 现在彻底不显示（复合风险数字已从界面移除），留着只为不打破 bet_cards 的结构
-	var cum_label := Label.new()
-	cum_label.visible = false
-	bottom.add_child(cum_label)
-
-	panel.gui_input.connect(_on_bet_card_input.bind(bet))
-	panel.mouse_entered.connect(func() -> void: _set_bet_hover(bet, true))
-	panel.mouse_exited.connect(func() -> void: _set_bet_hover(bet, false))
-
-	bet_cards.append({
-		"panel": panel, "style": style,
-		"gain": gain_label, "rate": rate_label, "cum": cum_label,
-		"hovered": false,
-	})
-	return panel
-
-
-func _set_bet_hover(bet: int, on: bool) -> void:
-	if bet < 1 or bet > bet_cards.size():
-		return
-	bet_cards[bet - 1]["hovered"] = on
-	_refresh_bet_cards()
-
-
-func _on_bet_card_input(event: InputEvent, bet: int) -> void:
-	var mb := event as InputEventMouseButton
-	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		select_bet(bet)
-
-
 func select_bet(bet: int) -> void:
 	if combat == null or combat.finished or input_locked or not combat.player_turn_active:
 		return
@@ -2092,67 +2014,6 @@ func select_bet(bet: int) -> void:
 	_refresh_ui()
 	if tutorial and tut_step == 0 and (tut_lesson == 1 or tut_lesson == 3):
 		_tut_enter(1)
-
-
-# 成功率越高越绿，越低越红 —— 颜色跟风险走，不跟数值大小走
-func _rate_color(rate: float) -> Color:
-	if rate >= 0.85:
-		return Color("#7ED8A0")
-	if rate >= 0.75:
-		return Color("#E0C060")
-	return Color("#D2685A")
-
-
-# 色弱辅助：在百分比前加一个形状符号（设置里可关）
-func _rate_icon(rate: float) -> String:
-	if not Settings.rate_icons:
-		return ""
-	if rate >= 0.85:
-		return "✓ "
-	if rate >= 0.75:
-		return "! "
-	return "✗ "
-
-
-func _refresh_bet_cards() -> void:
-	if combat == null:
-		return
-	var hand_n := combat.player.hand.size()
-	var can_act: bool = combat.player_turn_active and not combat.finished and not input_locked
-	for idx in bet_cards.size():
-		var info: Dictionary = bet_cards[idx]
-		var bet := idx + 1
-		var gain: int = combat.player.bet_gain(bet)
-		var rate := clampf(1.0 - combat.player.next_bust_chance(bet), 0.0, 1.0)
-
-		info["gain"].text = "+%d" % gain
-		info["rate"].text = "%s%d%%" % [_rate_icon(rate), int(round(rate * 100.0))]
-		info["rate"].add_theme_color_override("font_color", _rate_color(rate))
-		# 「连打」= 把这一回合剩下的手牌都按这个押注打出去，全部成功的概率。
-		# 界面上不再显示（连 hover 提示也删了，m07552），
-		# 只写进隐藏标签，留着给测试和以后的结算页用。
-		var cum_text := "只剩 1 张牌，没有复合风险"
-		if hand_n >= 2:
-			cum_text = "连打 %d 张，全中的概率 %d%%" % [
-				hand_n, int(round(pow(rate, float(hand_n)) * 100.0))]
-		info["cum"].text = cum_text
-
-		var afford: bool = combat.player.chips >= bet or combat.player.next_free
-		var selected := bet == selected_bet
-		var style: StyleBoxFlat = info["style"]
-		if not can_act or not afford:
-			style.bg_color = Color("#0A120E")
-			style.border_color = Color("#233029")
-			info["panel"].modulate = Color(1, 1, 1, 0.45)
-		elif selected:
-			style.bg_color = Color("#3A2F14")
-			style.border_color = C_GOLD
-			info["panel"].modulate = Color.WHITE
-		else:
-			style.bg_color = Color("#0C1712")
-			style.border_color = C_GOLD if bool(info["hovered"]) else C_PANEL_EDGE
-			info["panel"].modulate = Color.WHITE
-		style.set_border_width_all(3 if selected else 2)
 
 
 # 命中检测 + 状态切换。抽出来是为了能脱离鼠标事件直接测。

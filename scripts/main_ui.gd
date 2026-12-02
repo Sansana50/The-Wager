@@ -208,7 +208,7 @@ static func build(m) -> void:
 	# 「押注 / 成功率」两个说明标签已删：卡上就写着押几、成功率多少，
 	# 标签每回合都占一行宽，删掉后三张卡能往左挪、每张更宽
 	for i in range(1, GameData.MAX_BET + 1):
-		action_row.add_child(m._make_bet_card(i))
+		action_row.add_child(m.bet_ui.make_card(i))
 
 	m.bet_hint_label = Label.new()
 	m.bet_hint_label.add_theme_font_size_override("font_size", 16)
