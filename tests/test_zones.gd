@@ -141,14 +141,14 @@ func _test_hand_tempo() -> void:
 
 	c.end_player_turn()
 	_count += 1
-	# 一张没打，第二回合应该是 3 + 1 = 4
-	if c.player.hand.size() != 4:
+	# 一张没打，第二回合应该是 3 + 2 = 5（2026-12-02 起玩家每回合摸 2 张）
+	if c.player.hand.size() != 5:
 		_fails += 1
-		printerr("  FAIL 第二回合手牌 %d 张（应为 3+1=4）" % c.player.hand.size())
+		printerr("  FAIL 第二回合手牌 %d 张（应为 3+2=5）" % c.player.hand.size())
 	_count += 1
-	if c.player.draw_per_turn != 1:
+	if c.player.draw_per_turn != 2:
 		_fails += 1
-		printerr("  FAIL 每回合抽 %d 张（应为 1）" % c.player.draw_per_turn)
+		printerr("  FAIL 每回合抽 %d 张（应为 2）" % c.player.draw_per_turn)
 
 	# 一直不打，手牌涨到上限就不再涨
 	var guard := 0
