@@ -86,7 +86,7 @@ func _init() -> void:
 
 	print("== 三档的耐久与收益 ==")
 	check(GameData.mode_hp(ROOKIE) == 100 and GameData.mode_hp(NORMAL) == 200
-		and GameData.mode_hp(HARD) == 340, "血量 100 / 200 / 340")
+		and GameData.mode_hp(HARD) == 280, "血量 100 / 200 / 280")
 	check(is_equal_approx(GameData.mode_heal(ROOKIE), 0.0)
 		and is_equal_approx(GameData.mode_heal(NORMAL), 0.0)
 		and is_equal_approx(GameData.mode_heal(HARD), 0.0), "没有战后回血（阶段结束才回满）")

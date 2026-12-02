@@ -1610,7 +1610,7 @@ const MODES := {
 		"loot_lv3_step": 0.08,
 		"loot_lv3_max": 0.60,
 		"augments": 4,
-		"hp": 340,
+		"hp": 280,
 		"heal": 0.0,
 		"stages": 7,
 		"desc": "7 场一个阶段、一局 3 个阶段：每阶段第 4 场小 Boss、末尾大 Boss。\n打完一个阶段才回满血。",

@@ -82,7 +82,7 @@ func _init() -> void:
 	print("== 三档血量 ==")
 	check(GameData.mode_hp(GameData.MODE_ROOKIE) == 100, "新手场 100 血")
 	check(GameData.mode_hp(GameData.MODE_NORMAL) == 200, "普通场 200 血")
-	check(GameData.mode_hp(GameData.MODE_HARD) == 340, "困难场 340 血")
+	check(GameData.mode_hp(GameData.MODE_HARD) == 280, "困难场 280 血")
 
 	print("== 阶段越深，掉落越厚（自动跟随敌人本金）==")
 	var stage1_loot := _stage_loot(0)

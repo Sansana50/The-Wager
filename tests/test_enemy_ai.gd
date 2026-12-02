@@ -32,7 +32,7 @@ func _measure(opp: Dictionary, battles := 10, rounds := 20) -> float:
 	var n := 0
 	for _b in battles:
 		var c := Combat.new()
-		c.setup(DUMMY, 100000, opp.duplicate(true), [])
+		c.setup(DUMMY, 100000, opp.duplicate(true), [], 0, 100000, 424242)
 		c.player.max_bankroll = 100000
 		c.dealer.bankroll = 100000
 		c.dealer.max_bankroll = 100000

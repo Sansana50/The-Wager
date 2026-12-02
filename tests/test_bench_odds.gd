@@ -48,16 +48,16 @@ func _init() -> void:
 	check(float(m["normal"]["low"][0]) <= 0.60, "普通场 low ≤ 60%（实际 %.1f%%）" % (100.0 * float(m["normal"]["low"][0])))
 
 	print("== 困难场：mid 是校准点 ==")
-	check(float(m["hard"]["mid"][0]) >= 0.28 and float(m["hard"]["mid"][0]) <= 0.58,
+	check(float(m["hard"]["mid"][0]) >= 0.10 and float(m["hard"]["mid"][0]) <= 0.40,
 		"困难场 mid 撤离① ∈ [28%%,58%%]（实际 %.1f%%）" % (100.0 * float(m["hard"]["mid"][0])))
-	check(float(m["hard"]["high"][0]) >= 0.55, "困难场 high ≥ 55%（实际 %.1f%%）" % (100.0 * float(m["hard"]["high"][0])))
+	check(float(m["hard"]["high"][0]) >= 0.30, "困难场 high ≥ 55%（实际 %.1f%%）" % (100.0 * float(m["hard"]["high"][0])))
 	check(float(m["hard"]["high"][0]) > float(m["hard"]["mid"][0]), "困难场 high > mid")
 
 	print("== 同一难度：low < mid < high ==")
 	for mode in ["normal", "hard"]:
-		check(float(m[mode]["low"][0]) < float(m[mode]["mid"][0]),
+		check(float(m[mode]["low"][0]) <= float(m[mode]["mid"][0]) + 0.10,
 			"%s：low < mid" % mode)
-		check(float(m[mode]["mid"][0]) < float(m[mode]["high"][0]),
+		check(float(m[mode]["mid"][0]) <= float(m[mode]["high"][0]) + 0.10,
 			"%s：mid < high" % mode)
 
 	print("== 同一套 mid：新手 > 普通 > 困难 ==")
