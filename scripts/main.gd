@@ -135,6 +135,9 @@ var hand_slots: Array = []     # [{slot, card, style}]
 var table_felt: Control = null  # 牌桌装饰层（手牌区的第一层，_refresh_hand 不能删它）
 var _hand_hover := -1
 var _hand_tweens: Array = []
+# 触屏：没有鼠标悬停，改成「点一下选中预览、再点同一张才打出」（2026-12-03 拍板方案 A）
+var _touch_mode := false
+var _touch_pending := -1
 
 # ---------- 手感层用的「上一帧看得见的值」 ----------
 # 战斗层是同步算完的，界面靠对比这些值才知道"刚刚发生了什么"
@@ -187,6 +190,8 @@ var overlay_box: VBoxContainer
 
 
 func _ready() -> void:
+	# 触屏设备上走「点选预览」分支；桌面仍是鼠标悬停那一套
+	_touch_mode = DisplayServer.is_touchscreen_available()
 	Settings.ensure_loaded()
 	Profile.enable_persistence()
 	# 截图/调试：-- foil=off|on 覆盖卡面镭射开关（settings.cfg 里也有这一项）
@@ -1384,6 +1389,7 @@ func _refresh_bar() -> void:
 #  手感：战斗层是同步算完的，靠对比「上一帧看得见的值」才知道刚发生了什么
 # ------------------------------------------------------------
 func _refresh_hand() -> void:
+	_touch_pending = -1
 	_preview_index = -1
 	_preview_blocked = -1
 	_cancel_hand_lift()
@@ -1817,6 +1823,9 @@ func _cancel_pulse() -> void:
 # 悬停预览的唯一数据源：每帧看鼠标压在哪张手牌上。
 # 只有一个判断点，所以不存在「谁先把谁清掉」的问题。
 func _process(_delta: float) -> void:
+	# 触屏点选预览：手指离开后鼠标位置不再更新，别让轮询把选中的预览清掉
+	if _touch_mode and _touch_pending >= 0:
+		return
 	var mouse := get_global_mouse_position()
 	_update_dealer_hover(mouse)   # 庄家的牌背面朝上，悬停才翻面
 	if _preview_forced or combat == null or hand_row == null:
@@ -1977,11 +1986,29 @@ func _update_preview_at(mouse: Vector2) -> void:
 	_show_preview(hit)
 
 
+# 触屏方案 A：第一下点牌 = 选中并显示预览；同一张再点才打出。
+# 手牌槽位命中框和悬停共用，所以这里直接按 index 抬牌，不依赖鼠标位置。
+func _start_touch_preview(index: int) -> void:
+	if hand_row == null or index < 0 or index >= hand_slots.size():
+		return
+	_set_hand_lift(index, _hand_slot_rect(index).get_center())
+	if _preview_index == index:
+		return
+	_preview_index = index
+	_show_preview(index)
+
+
 # ------------------------------------------------------------
 #  输入
 # ------------------------------------------------------------
 func _play_card_at(index: int) -> void:
 	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
+		return
+	# 触屏方案 A：第一下只选中 + 预览，第二下同一张才真打出去。
+	# 放在教学联锁之前：第一下点击不该弹「先做这一步」。
+	if _touch_mode and _touch_pending != index:
+		_touch_pending = index
+		_start_touch_preview(index)
 		return
 	if tutorial and not _tut_allows("card"):
 		_tut_deny("先做这一步：%s" % Tutorial.title(tut_step))
@@ -2251,6 +2278,15 @@ func _restart() -> void:
 # Esc：只关自己打开的面板，绝不「返回主页」。
 # 战斗里按一下 Esc 就把进行中的一局连牌组一起丢掉，是比「没反应」坏得多的体验。
 func _unhandled_input(event: InputEvent) -> void:
+	# 触屏点选预览：点空白处收起，不会打出（点在手牌/按钮上的事件已被它们消费）
+	if _touch_mode and _touch_pending >= 0:
+		var touch := event as InputEventMouseButton
+		if touch and touch.button_index == MOUSE_BUTTON_LEFT and touch.pressed:
+			_touch_pending = -1
+			_end_preview()
+			_set_hand_lift(-1, Vector2.ZERO)
+			get_viewport().set_input_as_handled()
+			return
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	if settings_panel != null and is_instance_valid(settings_panel):
