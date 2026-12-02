@@ -1271,6 +1271,7 @@ const TUTORIAL_OPPONENT := {
 	"can_bust": false,
 	"bet": 1,
 	"rule": "tutorial",
+	"cash": 0.8,
 	"desc": "教学局。它一招都不藏，正好让你看清这套规则。",
 }
 
@@ -1285,6 +1286,7 @@ const TUTORIAL_OPPONENT2 := {
 	"can_bust": false,
 	"bet": 2,
 	"rule": "tutorial",
+	"cash": 0.8,
 	"desc": "教学局第二课。它每一手都比你看得准。",
 }
 
@@ -1300,6 +1302,7 @@ const TUTORIAL_OPPONENT3 := {
 	"can_bust": false,
 	"bet": 1,
 	"rule": "tutorial",
+	"cash": 0.8,
 	"desc": "教学局第三课。它只押 1，你押 2 —— 先看清倍数差在哪儿。血量给厚，"
 		+ "是为了让押 2 打两张之后庄家还能回手（不然幕 4 直接打赢，教不了回手那一拍）。",
 }
@@ -1460,7 +1463,7 @@ const OPPONENTS := [
 		"can_bust": false,
 		"bet": 2,
 		"rule": "",
-		"cash": 0.9,
+		"cash": 0.45,
 		"desc": "本金薄，但兑现系数比你高得多，每回合押 2 打 2 张。两回合就能把你打残。",
 	},
 	{
@@ -1519,7 +1522,6 @@ const AUGMENT_AFTER_WINS := []
 
 # ---------------- 搜打撤：一次赌局 ----------------
 const STAGE_LENGTH := 6     # 一个阶段几场
-const BOSS_SLOTS := [2, 5]  # 0 基：第 3 场小 Boss、第 6 场大 Boss
 # ---------------- 掉落 = 敌人本金的百分之几 ----------------
 # 打败谁，就拿走他本金的一部分。大 Boss 是 100% —— 你赢走了他的全部。
 # 因为敌人本金随阶段线性变厚，掉落也自动跟着变厚，不需要另外调。
@@ -1572,11 +1574,10 @@ const MODES := {
 		"loot_lv3_step": 0.0,
 		"loot_lv3_max": 0.0,
 		"augments": 2,
-		"hp": 140,
-		"heal": 0.40,
-		"stages": 4,
-		"tiers": [1, 1, 2, 1, 2, 2],
-		"desc": "输了只是这一局白打，牌组还在。\n敌人最软，4 场一个阶段，140 血每场战后回 40%。\n钱和卡都很少 —— 用来这里试牌组。",
+		"hp": 100,
+		"heal": 0.0,
+		"stages": 3,
+		"desc": "输了只是这一局白打，牌组还在。\n3 场一个阶段、一局 3 个阶段，前两阶段没有 Boss，最后才一个小 Boss。\n没有战后回血 —— 一个阶段打完才回满。",
 	},
 	"normal": {
 		"name": "普通场",
@@ -1591,11 +1592,10 @@ const MODES := {
 		"loot_lv3_step": 0.05,
 		"loot_lv3_max": 0.45,
 		"augments": MAX_AUGMENTS_PER_RUN,
-		"hp": 120,
-		"heal": 0.20,
-		"stages": 6,
-		"tiers": [1, 1, 2, 2, 2, 3],
-		"desc": "主战场。输了，带进来的这副牌组就留在庄家手里。\n6 场一个阶段，120 血每场回 20%，打满约 140 金。",
+		"hp": 200,
+		"heal": 0.0,
+		"stages": 5,
+		"desc": "主战场。输了，带进来的这副牌组就留在庄家手里。\n5 场一个阶段、一局 3 个阶段，第 3 阶段末尾才是大 Boss。\n没有战后回血 —— 一个阶段打完才回满。",
 	},
 	"hard": {
 		"name": "困难场",
@@ -1610,11 +1610,10 @@ const MODES := {
 		"loot_lv3_step": 0.08,
 		"loot_lv3_max": 0.60,
 		"augments": 4,
-		"hp": 100,
+		"hp": 340,
 		"heal": 0.0,
-		"stages": 6,
-		"tiers": [1, 2, 2, 3, 2, 3],
-		"desc": "两个大 Boss，100 血、战后不回血，打满了按 4 倍拿走。\n牌组不够硬，这 4 倍你一次也吃不到。",
+		"stages": 7,
+		"desc": "7 场一个阶段、一局 3 个阶段：每阶段第 4 场小 Boss、末尾大 Boss。\n打完一个阶段才回满血。",
 	},
 }
 
@@ -1654,10 +1653,22 @@ static func mode_stages(id: String = MODE_NORMAL) -> int:
 	return int(mode(id)["stages"])
 
 
-# 这一档一个阶段几场、分别是什么 tier（新手场只打 4 场）
+# 这一档第 stage_index 个阶段的 tier 表（末尾那场是 Boss）
+static func stage_tiers(mode_id: String = MODE_NORMAL, stage_index: int = 0) -> Array:
+	var out: Array = []
+	match mode_id:
+		MODE_ROOKIE:
+			out = [1, 1, 2] if stage_index >= 2 else [1, 1, 1]
+		MODE_NORMAL:
+			out = [2, 2, 2, 2, 3] if stage_index >= 2 else [1, 1, 2, 2, 2]
+		_:
+			out = [1, 2, 2, 2, 2, 2, 3]
+	return out.slice(0, mode_stages(mode_id))
+
+
+# 第一个阶段的表（UI 用）；开局请用 stage_tiers(mode, 0)
 static func mode_tiers(id: String = MODE_NORMAL) -> Array:
-	var tiers: Array = mode(id)["tiers"]
-	return tiers.slice(0, mode_stages(id))
+	return stage_tiers(id, 0)
 
 
 # 骰子：把 0..1 的掷出值翻成 1..99 的「掷出点数」。
@@ -1729,21 +1740,37 @@ const GLOSSARY := [
 
 
 # ---------------- 阶段结构 ----------------
-# 一个阶段 = 普通 · 普通 · 小Boss · 普通 · 普通 · 大Boss
-static func slot_kind(i: int) -> String:
-	if i == 5:
-		return "bigboss"
-	if i == 2:
-		return "miniboss"
-	return "normal"
+# 一局 3 个阶段，每个阶段末尾（打掉 Boss）是撤离点。
+# 每阶段几场由难度决定：新手 3 场、普通 5 场、困难 7 场。
+# Boss 分布：
+#   新手 —— 前两个阶段没有 Boss，第 3 阶段末尾才有一个小 Boss
+#   普通 —— 前两个阶段末尾各一个小 Boss，第 3 阶段末尾是大 Boss
+#   困难 —— 每个阶段第 4 场小 Boss、末尾大 Boss
+const RUN_STAGES := 3
 
 
-static func is_boss_slot(i: int) -> bool:
-	return BOSS_SLOTS.has(i)
+static func boss_kind(mode_id: String, stage_index: int, fight_index: int) -> String:
+	var n := mode_stages(mode_id)
+	if fight_index < 0 or fight_index >= n:
+		return ""
+	match mode_id:
+		MODE_ROOKIE:
+			# 新手场：前两个阶段没有 Boss，最后阶段第 3 场才是小 Boss
+			return "miniboss" if stage_index >= 2 and fight_index == 2 else ""
+		MODE_NORMAL:
+			# 普通场：每阶段第 3 场小 Boss；最后阶段第 5 场大 Boss
+			if fight_index == 2:
+				return "miniboss"
+			return "bigboss" if stage_index >= 2 and fight_index == n - 1 else ""
+		_:
+			# 困难场：每阶段第 3 场小 Boss，最后一个阶段末还有大 Boss
+			if fight_index == 2:
+				return "miniboss"
+			return "bigboss" if fight_index == n - 1 else ""
 
 
-static func loot_ratio(i: int) -> float:
-	match slot_kind(i):
+static func loot_ratio(kind: String) -> float:
+	match kind:
 		"bigboss":
 			return LOOT_RATIO_BIGBOSS
 		"miniboss":
@@ -1751,9 +1778,9 @@ static func loot_ratio(i: int) -> float:
 	return LOOT_RATIO_NORMAL
 
 
-# 打赢这个敌人能拿走多少金币（gold_mult 来自难度档位）
-static func loot_for_enemy(opp: Dictionary, slot: int, gold_mult: float = 1.0) -> int:
-	return maxi(1, int(round(float(opp["bankroll"]) * loot_ratio(slot) * gold_mult)))
+# 打赢这个敌人能拿走多少金币（kind 由 boss_kind 决定，gold_mult 来自难度档位）
+static func loot_for_enemy(opp: Dictionary, kind: String, gold_mult: float = 1.0) -> int:
+	return maxi(1, int(round(float(opp["bankroll"]) * loot_ratio(kind) * gold_mult)))
 
 
 # 无尽阶段：同一个敌人，阶段越深越强
@@ -1787,7 +1814,7 @@ static func pick_stage(stage_index: int = 0, mode_id: String = MODE_NORMAL,
 	var mult := float(mode(mode_id)["bankroll_mult"])
 	var cursor := {1: 0, 2: 0, 3: 0}
 	var out: Array = []
-	for raw_tier in mode_tiers(mode_id):
+	for raw_tier in stage_tiers(mode_id, stage_index):
 		var tier: int = int(raw_tier)
 		if not pools.has(tier) or pools[tier].is_empty():
 			continue

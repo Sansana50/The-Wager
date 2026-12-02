@@ -214,11 +214,11 @@ func _test_run_rules() -> void:
 	main._start_battle()
 	check(main.run_hp == GameData.mode_hp(Profile.mode),
 		"新的一局第一场满血（%d）" % main.run_hp)
-	check(main.combat.player.bankroll == GameData.mode_hp(Profile.mode), "第一场开局本金 = 120")
+	check(main.combat.player.bankroll == GameData.mode_hp(Profile.mode), "第一场开局本金 = 满血")
 
 	main.combat.player.bankroll = 63
 	main._on_combat_won()
-	check(main.run_hp == 87, "赢下一场后回血 20%%（63 → %d）" % main.run_hp)
+	check(main.run_hp == 63, "没有战后回血（63 → %d）" % main.run_hp)
 	check(main.combat.player.bankroll == 63, "下一场开局本金 = 63（await 之前看到的是旧值）")
 
 	# 同阶段再开一场：当前血量带着走，但**血量上限必须还是 120**（曾经把上限也跟着设成当前血量）

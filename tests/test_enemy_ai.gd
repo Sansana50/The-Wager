@@ -5,7 +5,7 @@ extends SceneTree
 # 锁三件事：
 #   1. combat.gd 的 DEALER_AI 表与 OPPONENTS 的 id 对齐（拼错 id 会悄悄退回旧行为）
 #   2. 教学局三个副本不接 AI（rule = tutorial）—— 台词里的「13 点」必须还对得上
-#   3. B 档强度的下限：押 1 的敌人 ≥15/回合，押 2 ≥25，押 3 ≥33
+#   3. B 档强度的下限（伤害已减半）：押 1 的敌人 ≥8/回合，押 2 ≥13，押 3 ≥18
 #      （精确区间在 test_enemy_strength.gd 里锁，这里只防「AI 根本没生效」）
 #
 #   godot --headless --path . --script res://tests/test_enemy_ai.gd
@@ -83,15 +83,15 @@ func _init() -> void:
 		var plan: Dictionary = Combat.DEALER_AI[id]
 		var bet := int(plan["bets"][0])
 		var avg := _measure(o)
-		var low := 15.0
+		var low := 8.0
 		if bet == 2:
-			low = 22.0
+			low = 13.0
 		elif bet == 3:
-			low = 33.0
+			low = 18.0
 		if id == "duo":
-			low = 30.0
+			low = 18.0
 		if id == "mirror":
-			low = 24.0
+			low = 12.0
 		check(avg >= low,
 			"%s（押 %d）实测 %.1f／回合（下限 %.0f）" % [str(o["name"]), bet, avg, low])
 

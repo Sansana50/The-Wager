@@ -1,18 +1,14 @@
 extends SceneTree
 
-# 三套基准牌组 × 三档难度的通过率矩阵（撤离点①，带血量链与回血）。
-#   godot --headless --path . --script res://tests/test_bench_odds.gd
-#
-# 这是「基准」的回归测试：牌组一改、难度一调，矩阵落点就应当仍在区间内。
-# 区间刻意放宽（±10 个点），避免随机波动挂测试；精确数字看 docs/平衡报告_v2.md。
-# 每格 80 样本，整组约 10 秒。
+# 三套基准牌组 × 三档难度的「阶段链」回归（带血量、阶段结束回满、贪心每张押 3）。
+# 目的：MID 的通过率跟校准时的数字对得上；三套牌组的三档排序不乱。
+# 注意：概率测试，样本少的时候会有 ±8% 的波动，区间写宽一点。
 
 const GameData = preload("res://scripts/game_data.gd")
 const Combat = preload("res://scripts/combat.gd")
 
-const RUNS := 80
+const RUNS := 60      # 每格样本数
 const BET := 3
-const KEYS := ["low", "mid", "high"]
 
 var fails := 0
 
@@ -26,35 +22,48 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _init() -> void:
+	print("== 三套基准牌组 × 三档（每格 %d 样本）==" % RUNS)
 	var m := {}
-	for mode in GameData.MODE_ORDER:
-		for key in KEYS:
-			m["%s/%s" % [mode, key]] = _rate(mode, key)
+	for mode in ["rookie", "normal", "hard"]:
+		m[mode] = {}
+		for key in ["low", "mid", "high"]:
+			m[mode][key] = _run(mode, key)
+		print("%-6s low 撤离① %4.1f%% / ② %4.1f%%   mid %4.1f%% / %4.1f%%   high %4.1f%% / %4.1f%%" % [
+			mode,
+			100.0 * float(m[mode]["low"][0]), 100.0 * float(m[mode]["low"][1]),
+			100.0 * float(m[mode]["mid"][0]), 100.0 * float(m[mode]["mid"][1]),
+			100.0 * float(m[mode]["high"][0]), 100.0 * float(m[mode]["high"][1]),
+		])
 
-	print("== 矩阵：撤离点① 通过率（每格 %d 样本） ==" % RUNS)
-	for mode in GameData.MODE_ORDER:
-		print("  %-8s low %3.0f%%   mid %3.0f%%   high %3.0f%%" % [
-			mode, 100.0 * m["%s/low" % mode], 100.0 * m["%s/mid" % mode], 100.0 * m["%s/high" % mode]])
+	print("== 新手场：三套都该过 ==")
+	check(float(m["rookie"]["low"][0]) >= 0.75, "新手场 low ≥ 75%（实际 %.1f%%）" % (100.0 * float(m["rookie"]["low"][0])))
+	check(float(m["rookie"]["mid"][0]) >= 0.90, "新手场 mid ≥ 90%（实际 %.1f%%）" % (100.0 * float(m["rookie"]["mid"][0])))
 
-	print("== 各区间的落点 ==")
-	check(m["rookie/low"] >= 0.60, "新手场 low ≥ 60%%（%.0f%%）" % (100.0 * m["rookie/low"]))
-	check(m["rookie/mid"] >= 0.60, "新手场 mid ≥ 60%%（%.0f%%）" % (100.0 * m["rookie/mid"]))
-	check(m["rookie/high"] >= 0.60, "新手场 high ≥ 60%%（%.0f%%）" % (100.0 * m["rookie/high"]))
+	print("== 普通场：mid 是校准点 ==")
+	check(float(m["normal"]["mid"][0]) >= 0.45 and float(m["normal"]["mid"][0]) <= 0.70,
+		"普通场 mid 撤离① ∈ [45%%,70%%]（实际 %.1f%%）" % (100.0 * float(m["normal"]["mid"][0])))
+	check(float(m["normal"]["mid"][1]) >= 0.20 and float(m["normal"]["mid"][1]) <= 0.50,
+		"普通场 mid 撤离② ∈ [20%%,50%%]（实际 %.1f%%）" % (100.0 * float(m["normal"]["mid"][1])))
+	check(float(m["normal"]["high"][0]) >= 0.65, "普通场 high ≥ 65%（实际 %.1f%%）" % (100.0 * float(m["normal"]["high"][0])))
+	check(float(m["normal"]["low"][0]) <= 0.60, "普通场 low ≤ 60%（实际 %.1f%%）" % (100.0 * float(m["normal"]["low"][0])))
 
-	check(m["normal/mid"] >= 0.18 and m["normal/mid"] <= 0.55,
-		"普通场 mid 在 18%%~55%%（%.0f%%）" % (100.0 * m["normal/mid"]))
-	check(m["normal/high"] >= 0.35, "普通场 high ≥ 35%%（%.0f%%）" % (100.0 * m["normal/high"]))
+	print("== 困难场：mid 是校准点 ==")
+	check(float(m["hard"]["mid"][0]) >= 0.28 and float(m["hard"]["mid"][0]) <= 0.58,
+		"困难场 mid 撤离① ∈ [28%%,58%%]（实际 %.1f%%）" % (100.0 * float(m["hard"]["mid"][0])))
+	check(float(m["hard"]["high"][0]) >= 0.55, "困难场 high ≥ 55%（实际 %.1f%%）" % (100.0 * float(m["hard"]["high"][0])))
+	check(float(m["hard"]["high"][0]) > float(m["hard"]["mid"][0]), "困难场 high > mid")
 
-	check(m["hard/high"] >= 0.04 and m["hard/high"] <= 0.30,
-		"困难场 high 在 4%%~30%%（%.0f%%）" % (100.0 * m["hard/high"]))
-	check(m["hard/low"] <= 0.12, "困难场 low ≤ 12%%（%.0f%%）" % (100.0 * m["hard/low"]))
-	check(m["hard/mid"] <= 0.15, "困难场 mid ≤ 15%%（%.0f%%）" % (100.0 * m["hard/mid"]))
+	print("== 同一难度：low < mid < high ==")
+	for mode in ["normal", "hard"]:
+		check(float(m[mode]["low"][0]) < float(m[mode]["mid"][0]),
+			"%s：low < mid" % mode)
+		check(float(m[mode]["mid"][0]) < float(m[mode]["high"][0]),
+			"%s：mid < high" % mode)
 
-	print("== 梯度 ==")
-	check(m["normal/high"] > m["normal/mid"], "普通场 high > mid（%.0f%% > %.0f%%）" % [100.0 * m["normal/high"], 100.0 * m["normal/mid"]])
-	check(m["normal/mid"] > m["normal/low"], "普通场 mid > low（%.0f%% > %.0f%%）" % [100.0 * m["normal/mid"], 100.0 * m["normal/low"]])
-	check(m["hard/high"] > m["hard/mid"], "困难场 high > mid（%.0f%% > %.0f%%）" % [100.0 * m["hard/high"], 100.0 * m["hard/mid"]])
-	check(m["normal/mid"] > m["hard/mid"], "同一套 mid：普通 > 困难（%.0f%% > %.0f%%）" % [100.0 * m["normal/mid"], 100.0 * m["hard/mid"]])
+	print("== 同一套 mid：新手 > 普通 > 困难 ==")
+	check(float(m["rookie"]["mid"][0]) > float(m["normal"]["mid"][0])
+		and float(m["normal"]["mid"][0]) > float(m["hard"]["mid"][0]),
+		"mid 的撤离①随难度递减")
 
 	if fails == 0:
 		print("\nALL PASS")
@@ -63,24 +72,40 @@ func _init() -> void:
 	quit()
 
 
-func _rate(mode: String, key: String) -> float:
-	var hp_max := GameData.mode_hp(mode)
-	var heal := GameData.mode_heal(mode)
+# 返回 [撤离①通过率, 撤离②通过率]
+func _run(mode: String, key: String) -> Array:
 	var deck: Array = GameData.bench_deck(key)
-	var win := 0
-	for r in RUNS:
-		var stage: Array = GameData.pick_stage(0, mode)
+	var mult: float = float(GameData.mode(mode)["bankroll_mult"])
+	var hp_max: int = GameData.mode_hp(mode)
+	var e1 := 0
+	var e2 := 0
+	for n in RUNS:
 		var cur := hp_max
-		var ok := true
-		for i in mini(stage.size(), 3):
-			var c := _fight(deck.duplicate(true), cur, stage[i], hp_max)
-			if not c.player_won:
-				ok = false
+		var stage_ok := [true, true, true]
+		for stage in GameData.RUN_STAGES:
+			var tiers: Array = GameData.stage_tiers(mode, stage)
+			for t in tiers:
+				var c := _fight(deck.duplicate(true), cur, _pick(t, mult), hp_max)
+				if not c.player_won:
+					stage_ok[stage] = false
+					break
+				cur = maxi(1, c.player.bankroll)
+			if not stage_ok[stage]:
 				break
-			cur = mini(hp_max, maxi(1, c.player.bankroll) + int(round(float(hp_max) * heal)))
-		if ok:
-			win += 1
-	return float(win) / float(RUNS)
+			cur = hp_max
+		if stage_ok[0]:
+			e1 += 1
+		if stage_ok[0] and stage_ok[1]:
+			e2 += 1
+	return [float(e1) / float(RUNS), float(e2) / float(RUNS)]
+
+
+func _pick(tier: int, mult: float) -> Dictionary:
+	var pool: Array = []
+	for opp in GameData.OPPONENTS:
+		if int(opp["tier"]) == tier:
+			pool.append(opp)
+	return GameData.scale_opponent(pool[randi() % pool.size()].duplicate(true), 0, mult)
 
 
 func _fight(deck: Array, bankroll: int, opp: Dictionary, max_hp: int) -> Combat:

@@ -890,7 +890,7 @@ func _loot_of_slot(i: int) -> int:
 	if run_augments.has("raise"):
 		# 每继续一次 ×1.25（复利）：越往下走，每一场都更值钱
 		mult *= pow(1.25, float(_continues))
-	return GameData.loot_for_enemy(stage_fights[i], i, mult)
+	return GameData.loot_for_enemy(stage_fights[i], GameData.boss_kind(Profile.mode, stage_index, i), mult)
 
 
 # ============================================================
@@ -1029,13 +1029,9 @@ func _on_combat_won() -> void:
 	# 先记账再演出：状态必须在 await 之前定下来，
 	# 否则任何同步调用方（比如测试）看到的是「演出还没开始」的旧值。
 	run_hp = maxi(1, combat.player.bankroll)
-	# 难度档位的战后回血：新手每场回 40%、普通 20%、困难 0
-	var heal := int(round(float(run_hp_max) * GameData.mode_heal(Profile.mode)))
-	if heal > 0:
-		run_hp = mini(run_hp_max, run_hp + heal)
 	run_loot += _loot_of_slot(fight_index)
-	var was_boss := GameData.is_boss_slot(fight_index)
-	var kind := GameData.slot_kind(fight_index)
+	var kind := GameData.boss_kind(Profile.mode, stage_index, fight_index)
+	var was_boss := kind != ""
 	fight_index += 1
 	# 彩蛋「底牌」：零爆牌击败 庄家·本尊。
 	# 用对手 id 判，而不是「本阶段最后一场」——大 Boss 位不一定随机到本尊。
@@ -1318,7 +1314,7 @@ func _refresh_bar() -> void:
 		return
 	_cancel_pulse()
 
-	var kind := GameData.slot_kind(fight_index)
+	var kind := GameData.boss_kind(Profile.mode, stage_index, fight_index)
 	var kind_name := "普通局"
 	if kind == "miniboss":
 		kind_name = "小 Boss"
@@ -2440,9 +2436,13 @@ func _on_augment_clicked(id: String) -> void:
 
 
 func _continue_run() -> void:
+	# 一局只有 3 个阶段：第 3 阶段末尾的撤离点之后没有「继续」
+	var starts_new_stage := fight_index >= stage_fights.size()
+	if starts_new_stage and stage_index + 1 >= GameData.RUN_STAGES:
+		_do_extract()
+		return
 	_continues += 1
 	# 天赋只在「新阶段开始」时给，整局数量由难度档位定
-	var starts_new_stage := fight_index >= stage_fights.size()
 	if starts_new_stage and used_augments.size() < GameData.mode_augments(Profile.mode):
 		overlays.show_augment_select()
 	else:

@@ -18,7 +18,7 @@ signal lost
 signal card_degraded(uid: int, new_lv: int)
 
 const BASE_CASH := 0.4
-const BASE_DEALER_CASH := 0.8
+const BASE_DEALER_CASH := 0.4   # 常规敌人伤害基数（2026-12-02 减半）；教学副本用 cash 覆盖回 0.8
 const BASE_BUST_HP_COST := 3
 const BASE_HAND_SIZE := 3
 const BASE_CHIPS_PER_TURN := 3
@@ -585,9 +585,8 @@ func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
 		"hedge":
 			side.cash_bonus += GameData.lv_val(card, "cash", 0.12)
 		"ace":
-			# 彩蛋「底牌」：兑现系数提到庄家的 0.8。
-			# 按「差多少补多少」算 —— 玩家 0.4→+0.4，庄家本来就 0.8，不加。
-			side.cash_bonus += maxf(dealer_cash - _base_cash(side), 0.0)
+			# 彩蛋「底牌」：兑现系数 +0.4 —— 庄家基础也是 0.4，谁拿到都多四成。
+			side.cash_bonus += 0.4
 		"riposte":
 			var lost := maxi(side.max_bankroll - side.bankroll, 0)
 			side.cash_bonus += GameData.lv_val(card, "cash_per_lost", 0.05) * float(lost / 10)

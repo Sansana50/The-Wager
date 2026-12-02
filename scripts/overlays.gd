@@ -186,12 +186,10 @@ func _make_mode_widget(id: String) -> Control:
 		panel.modulate = Color(1, 1, 1, 0.55)
 
 	# 四条硬指标 —— 三档的差别全在这里，玩家不用猜
-	var tiers: Array = GameData.mode_tiers(id)
 	var facts: Array[String] = [
 		"输了：%s" % ("只丢战利品，牌组还在" if not GameData.mode_loses_deck(id) else "牌组一起没"),
-		"%d 场：%d 小 / %d 中 / %d 大 · 血量 %d" % [
-			tiers.size(), tiers.count(1), tiers.count(2), tiers.count(3),
-			GameData.mode_hp(id)],
+		"每阶段 %d 场 · 一局 %d 阶段 · 血量 %d" % [
+			GameData.mode_stages(id), GameData.RUN_STAGES, GameData.mode_hp(id)],
 		"金币：×%.1f" % float(prof["gold_mult"]),
 		"天赋：%d 个" % int(prof["augments"]),
 	]
@@ -521,11 +519,13 @@ func show_extract() -> void:
 	_begin()
 
 	var starts_new_stage: bool = m.fight_index >= m.stage_fights.size()
+	var last_stage: bool = starts_new_stage and m.stage_index + 1 >= GameData.RUN_STAGES
 	var next_hint := "继续 → 阶段 %d" % (m.stage_index + 2) if starts_new_stage else "继续 → 下一场"
+	var kind: String = GameData.boss_kind(Profile.mode, m.stage_index, m.fight_index - 1)
 
 	_title("撤 离 点", 32, UiTheme.C_GOLD)
 	_sub("你打过了%s。\n现在桌上有 %d 金币（银行已有 %d）—— 带着它走，还是继续押下去？" % [
-		"小 Boss" if GameData.slot_kind(m.fight_index - 1) == "miniboss" else "大 Boss",
+		"小 Boss" if kind == "miniboss" else "大 Boss",
 		m.run_loot,
 		Profile.bank,
 	], 17, Color(0.78, 0.78, 0.82))
@@ -547,11 +547,12 @@ func show_extract() -> void:
 	leave.pressed.connect(m._do_extract)
 	row.add_child(leave)
 
-	var push := Button.new()
-	push.text = next_hint
-	push.custom_minimum_size = Vector2(190, 54)
-	push.pressed.connect(m._continue_run)
-	row.add_child(push)
+	if not last_stage:
+		var push := Button.new()
+		push.text = next_hint
+		push.custom_minimum_size = Vector2(190, 54)
+		push.pressed.connect(m._continue_run)
+		row.add_child(push)
 
 
 func extract_note() -> String:

@@ -58,7 +58,7 @@ func _check_combat() -> void:
 	_check(absf(c.player.cash_bonus - 0.4) < 0.0001, "玩家打底牌：兑现 0.4 → 0.8（+0.4）")
 	_check(c.player.multiplier == 7.0, "玩家打底牌：倍率 1.0 + 6 = 7.0（押 1 也是 +6）")
 	c._apply_card_effects(c.dealer, ace, 1)
-	_check(absf(c.dealer.cash_bonus) < 0.0001, "庄家打底牌：兑现不加（本来就是 0.8）")
+	_check(absf(c.dealer.cash_bonus - 0.4) < 0.0001, "庄家打底牌：兑现 0.4 → 0.8（+0.4）")
 	_check(c.dealer.multiplier == 7.0, "庄家打底牌：倍率 1.0 + 6 = 7.0")
 
 

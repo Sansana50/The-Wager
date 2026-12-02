@@ -32,7 +32,7 @@ func _init() -> void:
 		var p: Dictionary = GameData.mode(str(id))
 		var missing: Array[String] = []
 		for key in ["name", "fee", "lose_deck", "bankroll_mult", "gold_mult",
-				"loot_lv2", "loot_affix", "augments", "tiers", "desc"]:
+				"loot_lv2", "loot_affix", "augments", "hp", "heal", "stages", "desc"]:
 			if not p.has(key):
 				missing.append(str(key))
 		check(missing.is_empty(), "%s 字段齐全（缺 %s）" % [str(p.get("name", id)), str(missing)])
@@ -72,9 +72,9 @@ func _init() -> void:
 	var g_n := float(GameData.mode(NORMAL)["gold_mult"])
 	var g_h := float(GameData.mode(HARD)["gold_mult"])
 	check(g_r < g_n and g_n < g_h, "金币倍率：%.2f < %.2f < %.2f" % [g_r, g_n, g_h])
-	var l_r := GameData.loot_for_enemy(dummy, 5, g_r)
-	var l_n := GameData.loot_for_enemy(dummy, 5, g_n)
-	var l_h := GameData.loot_for_enemy(dummy, 5, g_h)
+	var l_r := GameData.loot_for_enemy(dummy, "bigboss", g_r)
+	var l_n := GameData.loot_for_enemy(dummy, "bigboss", g_n)
+	var l_h := GameData.loot_for_enemy(dummy, "bigboss", g_h)
 	check(l_r < l_n and l_n < l_h, "大 Boss 掉落：%d / %d / %d" % [l_r, l_n, l_h])
 	# 困难场的掉落必须显著高，否则「通过率掉 2.8 倍」会让它变成纯惩罚
 	check(g_h >= 3.0, "困难场金币倍率 ≥ ×3（实际 ×%.1f）" % g_h)
@@ -85,13 +85,13 @@ func _init() -> void:
 	check(a_r <= a_n and a_n < a_h, "海克斯：%d / %d / %d" % [a_r, a_n, a_h])
 
 	print("== 三档的耐久与收益 ==")
-	check(GameData.mode_hp(ROOKIE) == 140 and GameData.mode_hp(NORMAL) == 120
-		and GameData.mode_hp(HARD) == 100, "血量 140 / 120 / 100")
-	check(is_equal_approx(GameData.mode_heal(ROOKIE), 0.40)
-		and is_equal_approx(GameData.mode_heal(NORMAL), 0.20)
-		and is_equal_approx(GameData.mode_heal(HARD), 0.0), "战后回血 40% / 20% / 0")
-	check(GameData.mode_stages(ROOKIE) == 4 and GameData.mode_stages(NORMAL) == 6
-		and GameData.mode_stages(HARD) == 6, "阶段场数 4 / 6 / 6")
+	check(GameData.mode_hp(ROOKIE) == 100 and GameData.mode_hp(NORMAL) == 200
+		and GameData.mode_hp(HARD) == 340, "血量 100 / 200 / 340")
+	check(is_equal_approx(GameData.mode_heal(ROOKIE), 0.0)
+		and is_equal_approx(GameData.mode_heal(NORMAL), 0.0)
+		and is_equal_approx(GameData.mode_heal(HARD), 0.0), "没有战后回血（阶段结束才回满）")
+	check(GameData.mode_stages(ROOKIE) == 3 and GameData.mode_stages(NORMAL) == 5
+		and GameData.mode_stages(HARD) == 7, "每阶段 3 / 5 / 7 场")
 
 	print("== 一个阶段的敌人组成 ==")
 	for id in GameData.MODE_ORDER:
@@ -122,11 +122,10 @@ func _init() -> void:
 		check(int(counts[1]) != -999 and int(counts[2]) != -999 and int(counts[3]) != -999,
 			"%s 抽 20 次，组成都和表一致" % name)
 
-	var rookie_tiers: Array = GameData.mode_tiers(ROOKIE)
-	check(rookie_tiers.count(3) == 0, "新手场没有大 Boss（没有 t3）")
-	var hard_tiers: Array = GameData.mode_tiers(HARD)
-	check(hard_tiers.count(3) == 2, "困难场有两个大 Boss")
-	check(int(GameData.mode_tiers(NORMAL).count(3)) == 1, "普通场一个大 Boss")
+	check(GameData.boss_kind(ROOKIE, 2, 2) == "miniboss", "新手场只有最后一个阶段末是小 Boss")
+	check(GameData.boss_kind(NORMAL, 2, 4) == "bigboss", "普通场第 3 阶段末是大 Boss")
+	check(GameData.boss_kind(HARD, 0, 2) == "miniboss", "困难场每阶段第 3 场是小 Boss")
+	check(GameData.boss_kind(HARD, 2, 6) == "bigboss", "困难场第 3 阶段末是大 Boss")
 
 	print("== 战利品质量按档位走 ==")
 	for id in GameData.MODE_ORDER:

@@ -17,60 +17,58 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _init() -> void:
-	print("== 阶段结构 ==")
-	var prev_bankroll := 0
-	var base_bankroll := 0
-	for s in 6:
-		var stage: Array = GameData.pick_stage(s)
-		check(stage.size() == GameData.STAGE_LENGTH, "阶段 %d 有 %d 场" % [s + 1, stage.size()])
-		check(int(stage[2]["tier"]) == 2, "阶段 %d 第 3 场是小 Boss" % (s + 1))
-		check(int(stage[5]["tier"]) == 3, "阶段 %d 第 6 场是大 Boss（tier 3）" % (s + 1))
-		var sum := 0
-		for i in stage.size():
-			sum += int(stage[i]["bankroll"])
-		if s == 0:
-			prev_bankroll = sum
-			base_bankroll = sum
-			print("    阶段 1 总本金 %d（基准）" % sum)
-		else:
-			# 每阶段抽到的敌人是随机的，血量还差得很开（Boss 从 40 到 75），
-			# 所以「相邻两阶段的总本金」本来就可能倒挂。
-			# 下面用「同一个敌人跨阶段」验真正的不变式：阶段越深，同一个敌人越强。
-			prev_bankroll = sum
+	print("== 阶段结构（一局 3 阶段，每阶段 3/5/7 场）==")
+	check(GameData.RUN_STAGES == 3, "一局 3 个阶段")
+	for entry in [["rookie", 3], ["normal", 5], ["hard", 7]]:
+		var mid := str(entry[0])
+		check(GameData.mode_stages(mid) == int(entry[1]),
+			"%s 每阶段 %d 场" % [mid, GameData.mode_stages(mid)])
+		for s in GameData.RUN_STAGES:
+			var stage: Array = GameData.pick_stage(s, mid)
+			var tiers: Array = GameData.stage_tiers(mid, s)
+			check(stage.size() == tiers.size(), "%s 阶段 %d 有 %d 场" % [mid, s + 1, stage.size()])
+			var ok := true
+			for i in stage.size():
+				if int(stage[i]["tier"]) != int(tiers[i]):
+					ok = false
+			check(ok, "%s 阶段 %d 的敌人档位与 tier 表一致" % [mid, s + 1])
 
-	print("== 同一个敌人，阶段越深越强（这才是真正的不变式）==")
+	print("== 同一个敌人，阶段越深越强 ==")
 	for opp in GameData.OPPONENTS:
 		var a := int(GameData.scale_opponent(opp, 0)["bankroll"])
-		var b := int(GameData.scale_opponent(opp, 5)["bankroll"])
-		var c := int(GameData.scale_opponent(opp, 20)["bankroll"])
+		var b := int(GameData.scale_opponent(opp, 1)["bankroll"])
+		var c := int(GameData.scale_opponent(opp, 2)["bankroll"])
 		if not (a < b and b < c):
 			check(false, "%s 的跨阶段成长不单调：%d → %d → %d" % [str(opp["name"]), a, b, c])
-	check(true, "15 个敌人在阶段 0/5/20 上都严格递增")
+	check(true, "15 个敌人在阶段 0/1/2 上都严格递增")
 
-	print("== 阶段 30 比阶段 1 厚得多 ==")
-	var deep: Array = GameData.pick_stage(29)
+	print("== 阶段 3 比阶段 1 厚 ==")
+	var first_sum := 0
 	var deep_sum := 0
-	for i in deep.size():
-		deep_sum += int(deep[i]["bankroll"])
-	print("    阶段 30 总本金 %d（是阶段 1 的 %.1f 倍）" % [deep_sum, float(deep_sum) / float(base_bankroll)])
-	check(deep_sum > base_bankroll * 2, "阶段 30 明显更强")
+	for i in GameData.pick_stage(0, "normal").size():
+		first_sum += int(GameData.pick_stage(0, "normal")[i]["bankroll"])
+	for i in GameData.pick_stage(2, "normal").size():
+		deep_sum += int(GameData.pick_stage(2, "normal")[i]["bankroll"])
+	print("    阶段 1 总本金 %d / 阶段 3 总本金 %d" % [first_sum, deep_sum])
+	check(deep_sum > first_sum, "阶段 3 比阶段 1 强")
 
 	print("== 海克斯上限 ==")
 	check(GameData.MAX_AUGMENTS_PER_RUN == 3, "一局最多 3 个海克斯")
 
-	print("== 掉落 = 敌人本金的百分比 ==")
-	check(is_equal_approx(GameData.loot_ratio(0), 0.30), "普通局 30%")
-	check(is_equal_approx(GameData.loot_ratio(2), 0.60), "小 Boss 60%")
-	check(is_equal_approx(GameData.loot_ratio(5), 1.00), "大 Boss 100%（赢走他全部本金）")
+	print("== 掉落 = 敌人本金的百分比（按 Boss 类型）==")
+	check(is_equal_approx(GameData.loot_ratio(""), 0.30), "普通局 30%")
+	check(is_equal_approx(GameData.loot_ratio("miniboss"), 0.60), "小 Boss 60%")
+	check(is_equal_approx(GameData.loot_ratio("bigboss"), 1.00), "大 Boss 100%（赢走他全部本金）")
 	var dummy := {"bankroll": 100, "tier": 1, "name": "沙包"}
-	check(GameData.loot_for_enemy(dummy, 0) == 30, "本金 100 的普通局掉 30")
-	check(GameData.loot_for_enemy(dummy, 2) == 60, "本金 100 的小 Boss 掉 60")
-	check(GameData.loot_for_enemy(dummy, 5) == 100, "本金 100 的大 Boss 掉 100")
+	check(GameData.loot_for_enemy(dummy, "") == 30, "本金 100 的普通局掉 30")
+	check(GameData.loot_for_enemy(dummy, "miniboss") == 60, "本金 100 的小 Boss 掉 60")
+	check(GameData.loot_for_enemy(dummy, "bigboss") == 100, "本金 100 的大 Boss 掉 100")
 
 	print("== 撤离点 ==")
-	check(GameData.is_boss_slot(2), "第 3 场后有撤离点")
-	check(GameData.is_boss_slot(5), "第 6 场后有撤离点")
-	check(not GameData.is_boss_slot(0) and not GameData.is_boss_slot(3), "普通局后没有撤离点")
+	check(GameData.boss_kind("normal", 0, 2) == "miniboss", "普通场第 1 阶段第 3 场是小 Boss（撤离点）")
+	check(GameData.boss_kind("normal", 2, 4) == "bigboss", "普通场第 3 阶段第 5 场是大 Boss（撤离点）")
+	check(GameData.boss_kind("normal", 0, 0) == "", "普通场第 1 阶段第 1 场不是 Boss")
+	check(GameData.boss_kind("hard", 0, 2) == "miniboss", "困难场每阶段第 3 场都是小 Boss")
 
 	print("== 入场费 ==")
 	check(GameData.mode_fee(GameData.MODE_NORMAL) == 100, "普通场入场费 100")
@@ -80,17 +78,21 @@ func _init() -> void:
 	check(enough == 400, "银行 500 进普通场，剩 400")
 	var broke := maxi(0, 60 - GameData.mode_fee(GameData.MODE_HARD))
 	check(broke == 0, "银行 60 进困难场，剩 0（欠的不追，照样能玩）")
-	check(GameData.RUN_HP == 100, "本金 100 —— 入场费是成本，不是血量")
+
+	print("== 三档血量 ==")
+	check(GameData.mode_hp(GameData.MODE_ROOKIE) == 100, "新手场 100 血")
+	check(GameData.mode_hp(GameData.MODE_NORMAL) == 200, "普通场 200 血")
+	check(GameData.mode_hp(GameData.MODE_HARD) == 340, "困难场 340 血")
 
 	print("== 阶段越深，掉落越厚（自动跟随敌人本金）==")
 	var stage1_loot := _stage_loot(0)
-	var stage5_loot := _stage_loot(4)
-	var stage20_loot := _stage_loot(19)
+	var stage2_loot := _stage_loot(1)
+	var stage3_loot := _stage_loot(2)
 	print("    阶段 1 打满 = %d 金币" % stage1_loot)
-	print("    阶段 5 打满 = %d 金币（%.1f 倍）" % [stage5_loot, float(stage5_loot) / float(stage1_loot)])
-	print("    阶段 20 打满 = %d 金币（%.1f 倍）" % [stage20_loot, float(stage20_loot) / float(stage1_loot)])
-	check(stage5_loot > stage1_loot, "阶段 5 比阶段 1 赚得多")
-	check(stage20_loot > stage5_loot, "阶段 20 比阶段 5 赚得多")
+	print("    阶段 2 打满 = %d 金币（%.1f 倍）" % [stage2_loot, float(stage2_loot) / float(stage1_loot)])
+	print("    阶段 3 打满 = %d 金币（%.1f 倍）" % [stage3_loot, float(stage3_loot) / float(stage1_loot)])
+	check(stage2_loot > stage1_loot, "阶段 2 比阶段 1 赚得多")
+	check(stage3_loot > stage2_loot, "阶段 3 比阶段 2 赚得多")
 
 	if fails == 0:
 		print("\nALL PASS")
@@ -100,8 +102,8 @@ func _init() -> void:
 
 
 func _stage_loot(stage_index: int) -> int:
-	var stage: Array = GameData.pick_stage(stage_index)
+	var stage: Array = GameData.pick_stage(stage_index, "normal")
 	var total := 0
 	for i in stage.size():
-		total += GameData.loot_for_enemy(stage[i], i)
+		total += GameData.loot_for_enemy(stage[i], GameData.boss_kind("normal", stage_index, i))
 	return total
