@@ -155,6 +155,8 @@ static func build(m) -> void:
 	# 容器只提供一块可用区域，每张牌的位置/旋转由 m._layout_hand() 算。
 	m.hand_row = Control.new()
 	m.hand_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# 桌面占大头：手牌区撑满剩余空间，押注区压在屏幕最底下（「桌面往下压」）
+	m.hand_row.size_flags_stretch_ratio = 2.6
 	m.hand_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.hand_row.resized.connect(m._layout_hand)
 	root.add_child(m.hand_row)
@@ -254,9 +256,15 @@ static func build(m) -> void:
 	m.multiplier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mult_box.add_child(m.multiplier_label)
 
+	# 收手单独一行、靠右：窄屏时押注行（三张卡 + 筹码 + 倍率）不会把它挤出屏幕
+	var end_row := HBoxContainer.new()
+	end_row.add_theme_constant_override("separation", 10)
+	end_row.alignment = BoxContainer.ALIGNMENT_END
+	bottom_vb.add_child(end_row)
+
 	m.end_turn_button = Button.new()
 	m.end_turn_button.text = "收手"
-	m.end_turn_button.custom_minimum_size = Vector2(190, 56)
+	m.end_turn_button.custom_minimum_size = Vector2(190, 52)
 	m.end_turn_button.tooltip_text = "结束你的回合并把倍率结算成伤害。括号里是这一下会打出多少。"
 	m.end_turn_button.add_theme_font_size_override("font_size", 20)
 	m.end_turn_button.add_theme_stylebox_override("normal", m._make_box(Color("#3A2F14"), m.C_GOLD_DIM, 10, 2))
@@ -265,7 +273,7 @@ static func build(m) -> void:
 	m.end_turn_button.add_theme_color_override("font_color", Color("#FFE9AE"))
 	m.end_turn_button.add_theme_color_override("font_hover_color", Color("#FFF6D8"))
 	m.end_turn_button.pressed.connect(m._on_end_turn_pressed)
-	action_row.add_child(m.end_turn_button)
+	end_row.add_child(m.end_turn_button)
 
 	# ---- 本局收益（左侧浮条）----
 	# 战斗中「这局挣了多少」只有在撤离时才结算，但那正是玩家最想知道的数字之一。

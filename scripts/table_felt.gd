@@ -28,7 +28,7 @@ func _draw() -> void:
 
 	# ---- 1) 台面柔光 ----
 	# 用 12 圈很淡的同心圆叠出渐变：圈数少了会看到一圈圈硬边
-	draw_set_transform(Vector2(w * 0.5, h * 0.64), 0.0, Vector2(1.0, 0.38))
+	draw_set_transform(Vector2(w * 0.5, h * 0.86), 0.0, Vector2(1.0, 0.30))
 	var rr := w * 0.54
 	for i in 12:
 		var t := float(i) / 11.0

@@ -111,13 +111,13 @@ var overlays = null
 # HBoxContainer 会覆写子节点的 position，所以每张卡外面套一层固定尺寸的 slot：
 # 容器管 slot，卡片在 slot 里自由位移/缩放/倾斜，互不干扰。
 const HAND_LIFT := 24.0        # 抬起多少像素
-const HAND_CARD_SC := 0.85     # 手牌卡面缩放（1.0 = 200×279；0.85 ≈ 170×237）
+const HAND_CARD_SC := 0.82     # 手牌卡面缩放（1.0 = 200×279；0.82 ≈ 164×229，给竖屏留余量）
 const HAND_LIFT_SC := 1.25     # 放大到多少
-const HAND_REVEAL := 0.62      # 叠放时每张牌露出多少（占卡宽）
+const HAND_REVEAL := 0.52      # 叠放时每张牌露出多少（占卡宽）
 const HAND_REVEAL_MIN := 0.30  # 牌多到放不下时，最多压到只露这么多
-const HAND_FAN_DEG := 9.0      # 最边上那张的旋转角（°）
-const HAND_ARC := 14.0         # 弧线高度：中间比两边高多少
-const HAND_GAP := 6.0          # 牌堆底边离手牌区底部留多少
+const HAND_FAN_DEG := 7.0      # 最边上那张的旋转角（°）
+const HAND_ARC := 10.0         # 弧线高度：中间比两边高多少
+const HAND_GAP := 2.0          # 牌堆底边离手牌区底部留多少（贴底，别悬空）
 const HAND_SPREAD := 24.0      # 悬停时左右两边的牌各让开多少
 const HAND_TILT_DEG := 4.0     # 跟手倾斜的最大角度
 const HAND_TWEEN := 0.12       # 缓动时长（秒，会乘设置里的演出速度）
@@ -1829,7 +1829,9 @@ func _preview_hit(mouse: Vector2) -> int:
 	# 已经抬起的那张优先：它放大后盖住了右边的邻居，如果不优先，
 	# 判定会跳到邻居身上，两张牌来回抢（表现为一上一下地抖）。
 	if _hand_hover >= 0 and _hand_hover < hand_slots.size():
-		if _hand_hit_at(_hand_hover, mouse):
+		# 只用静止落位框：抬起的那张放大后形状盖住邻居中心，
+		# 用多边形判定会把邻居的点击/悬停抢走（手牌压紧后尤其明显）
+		if _hand_hit_at(_hand_hover, mouse, true):
 			return _hand_hover
 	# 倒序 = 从画在最上面的那张开始找，和视觉层叠顺序一致
 	for i in range(hand_slots.size() - 1, -1, -1):
@@ -1847,15 +1849,18 @@ func _preview_hit(mouse: Vector2) -> int:
 # 大出 10~15%，相邻两张的 AABB 在底部交界处互相覆盖。鼠标停在那条缝里，
 # 两张牌就来回抢 hover —— 玩家报的「从牌上移到这个位置卡牌会抖动」就是它。
 # 改成四角多边形判定之后，AABB 的虚胖部分不再参与，交界处不抢了。
-func _hand_hit_at(i: int, mouse: Vector2) -> bool:
+func _hand_hit_at(i: int, mouse: Vector2, box_only := false) -> bool:
 	if hand_row == null or i < 0 or i >= hand_slots.size():
 		return false
 	var c := hand_slots[i]["slot"] as Control
 	if c == null:
 		return false
-	# 左右各放 8px：盖住卡与卡之间的缝，横着划过去时预览不会一闪一灭
-	if c.get_global_rect().grow_individual(8.0, 0.0, 8.0, 0.0).has_point(mouse):
+	# 左右只各放 2px：放 8px 时，叠放间距压到 80px 后相邻牌判定区互相覆盖，
+	# 鼠标停在右边那张的左上角会先命中邻居（倒序扫描）。2px 只补亚像素缝。
+	if c.get_global_rect().grow_individual(2.0, 0.0, 2.0, 0.0).has_point(mouse):
 		return true
+	if box_only:
+		return false
 	if c.get_child_count() > 0:
 		var card := c.get_child(0) as Control
 		if card != null:
