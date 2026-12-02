@@ -10,6 +10,7 @@ var _title: Label
 
 
 var _tut_layer: Control = null   # 教学局的二级菜单，同一时刻只允许一个
+var _vault_layer: Control = null # 牌库的二级菜单
 
 
 func _ready() -> void:
@@ -31,7 +32,7 @@ func _ready() -> void:
 		}
 	_build()
 	var _args := OS.get_cmdline_user_args()
-	if "shot" in _args or "shotresume" in _args or "shottutmenu" in _args:
+	if "shot" in _args or "shotresume" in _args or "shottutmenu" in _args or "shotvault" in _args:
 		_capture()
 	else:
 		_polish_title()
@@ -44,6 +45,10 @@ func _capture() -> void:
 	if "shottutmenu" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(0.2).timeout
 		_open_tutorial_menu()
+	# `-- shotvault`：摆开「牌库」二级面板，核对四个入口的排布
+	if "shotvault" in OS.get_cmdline_user_args():
+		await get_tree().process_frame
+		_open_vault_menu()
 	await get_tree().create_timer(0.6).timeout
 	get_viewport().get_texture().get_image().save_png("user://shot.png")
 	print("SHOT_SAVED")
@@ -142,34 +147,26 @@ func _build() -> void:
 	tut_btn.pressed.connect(_open_tutorial_menu)
 	vb.add_child(tut_btn)
 
+	# 次要入口收成一行：牌库（卡组/卡店/合成/当铺 的二级页）、图鉴、退出。
+	# 主页只留「一局游戏怎么开始」的主干；四个资产按钮摊在主页会和主按钮抢
+	# 同一层注意力（2026-12-02 用户反馈「按钮太多了」）。
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(row)
 
-	var deck_btn := _make_button("卡 组", 133, 46)
-	deck_btn.pressed.connect(_open_deck)
-	row.add_child(deck_btn)
+	var vault_btn := _make_button("牌 库", 133, 46)
+	vault_btn.tooltip_text = "卡组 · 卡店 · 合成 · 当铺"
+	vault_btn.pressed.connect(_open_vault_menu)
+	row.add_child(vault_btn)
 
-	var shop_btn := _make_button("卡 店", 133, 46)
-	shop_btn.pressed.connect(_open_shop)
-	row.add_child(shop_btn)
-
-	var fuse_btn := _make_button("合 成", 133, 46)
-	fuse_btn.pressed.connect(_open_fuse)
-	row.add_child(fuse_btn)
-
-	var pawn_btn := _make_button("当 铺", 133, 46)
-	pawn_btn.pressed.connect(_open_pawn)
-	row.add_child(pawn_btn)
-
-	var codex_btn := _make_button("图 鉴", 280, 46)
+	var codex_btn := _make_button("图 鉴", 133, 46)
 	codex_btn.pressed.connect(_open_codex)
-	vb.add_child(codex_btn)
+	row.add_child(codex_btn)
 
-	var quit_btn := _make_button("退 出", 280, 44)
+	var quit_btn := _make_button("退 出", 133, 46)
 	quit_btn.pressed.connect(_quit_game)
-	vb.add_child(quit_btn)
+	row.add_child(quit_btn)
 
 	# ---- 右上角的小齿轮（最后加，保证在最上层）----
 	var gear := Button.new()
@@ -279,6 +276,100 @@ func _cn_day(date: String) -> String:
 
 # 两节课都从主页这一个按钮进去。用覆盖层而不是新场景：切场景要把菜单的淡入、
 # 齿轮、设置面板全部重建一遍，还得维护两份长得一样的界面。
+# 牌库：卡组 / 卡店 / 合成 / 当铺 收进一个二级面板。
+# 和教学局同一套覆盖层做法：不切场景，菜单的淡入/齿轮/设置都不用重建。
+func _open_vault_menu() -> void:
+	if _vault_layer != null and is_instance_valid(_vault_layer):
+		return
+	var layer := Control.new()
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.z_index = 320
+	add_child(layer)
+	_vault_layer = layer
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.035, 0.028, 0.94)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(dim)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(cc)
+
+	# 卡片底板：没有它，半透明遮罩下的主页标题会和「牌库」叠成一团
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		UiTheme.make_box(Color(0.04, 0.055, 0.045, 1.0), UiTheme.C_GOLD_DIM, 16, 1))
+	cc.add_child(card)
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 30)
+	pad.add_theme_constant_override("margin_right", 30)
+	pad.add_theme_constant_override("margin_top", 24)
+	pad.add_theme_constant_override("margin_bottom", 24)
+	card.add_child(pad)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	pad.add_child(box)
+
+	var title := Label.new()
+	title.text = "牌 库"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
+	box.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "你攒下的东西都在这。去卡店买、去合成台升级、去当铺换钱。"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	box.add_child(sub)
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	box.add_child(gap)
+
+	box.add_child(_vault_entry("卡 组", "看看这副牌，换几张", _open_deck))
+	box.add_child(_vault_entry("卡 店", "用金币买牌，刷新库存", _open_shop))
+	box.add_child(_vault_entry("合 成", "把重复的牌合上去", _open_fuse))
+	box.add_child(_vault_entry("当 铺", "把不用的牌换钱", _open_pawn))
+
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(0, 6)
+	box.add_child(gap2)
+
+	var back := _make_button("返 回", 420, 40)
+	back.pressed.connect(_close_vault_menu)
+	box.add_child(back)
+
+
+func _vault_entry(text: String, tip: String, open: Callable) -> Control:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 3)
+	var b := _make_button(text, 420, 48)
+	b.pressed.connect(func() -> void:
+		_close_vault_menu()
+		open.call())
+	col.add_child(b)
+	var d := Label.new()
+	d.text = tip
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	d.add_theme_font_size_override("font_size", 13)
+	d.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	col.add_child(d)
+	return col
+
+
+func _close_vault_menu() -> void:
+	if _vault_layer != null and is_instance_valid(_vault_layer):
+		_vault_layer.queue_free()
+	_vault_layer = null
+
+
 func _open_tutorial_menu() -> void:
 	if _tut_layer != null and is_instance_valid(_tut_layer):
 		return
@@ -290,7 +381,7 @@ func _open_tutorial_menu() -> void:
 	_tut_layer = layer
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.035, 0.028, 0.88)
+	dim.color = Color(0.02, 0.035, 0.028, 0.94)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(dim)
@@ -300,9 +391,20 @@ func _open_tutorial_menu() -> void:
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(cc)
 
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		UiTheme.make_box(Color(0.04, 0.055, 0.045, 1.0), UiTheme.C_GOLD_DIM, 16, 1))
+	cc.add_child(card)
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_left", 30)
+	pad.add_theme_constant_override("margin_right", 30)
+	pad.add_theme_constant_override("margin_top", 24)
+	pad.add_theme_constant_override("margin_bottom", 24)
+	card.add_child(pad)
+
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	cc.add_child(box)
+	pad.add_child(box)
 
 	var title := Label.new()
 	title.text = "教 学 局"
