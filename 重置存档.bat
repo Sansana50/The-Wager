@@ -1,44 +1,47 @@
 @echo off
-setlocal
+setlocal enabledelayedexpansion
 rem ============================================================
 rem  Reset save - delete profile.json (bank / collection / deck /
 rem  pawn shop / run-in-progress). Settings are kept.
-rem  Double-click this file. It asks before deleting anything.
+rem  The save folder is found by scanning Godot's userdata dir,
+rem  so this file is pure ASCII and safe under any code page.
 rem ============================================================
-title 下注 - 重置存档
-set "SAVE_DIR=%APPDATA%\Godot\app_userdata\下注"
+set "SAVE_DIR="
+for /d %%d in ("%APPDATA%\Godot\app_userdata\*") do (
+    if exist "%%d\profile.json" if exist "%%d\card_overrides.cfg" set "SAVE_DIR=%%d"
+)
 
-echo.
-echo  下注 · 重置存档
-echo  ---------------------------------------------
-echo  这会删除你的进度：银行金币、卡牌收藏、卡组、当铺、续跑点。
-echo  设置（音量 / 速度 / 界面缩放）保留。
-echo.
-
-if not exist "%SAVE_DIR%\profile.json" (
-    echo  当前没有存档文件，已经是干净的。
+if not defined SAVE_DIR (
+    echo No save file found - already clean.
     echo.
     pause
     exit /b 0
 )
 
-echo  存档目录：%SAVE_DIR%
 echo.
-set /p CONFIRM=确定重置吗？输入 y 回车，其它任意键取消：
-if /i not "%CONFIRM%"=="y" (
+echo  ===== Reset Save =====
+echo.
+echo  This deletes your progress: bank gold, card collection,
+echo  decks, pawn shop and the run in progress.
+echo  Settings (volume / speed / UI scale) are kept.
+echo.
+echo  Save folder: !SAVE_DIR!
+echo.
+set /p CONFIRM=Type y then Enter to reset, anything else cancels: 
+if /i not "!CONFIRM!"=="y" (
     echo.
-    echo  已取消，什么都没改。
+    echo  Cancelled - nothing was changed.
     pause
     exit /b 0
 )
 
-if exist "%SAVE_DIR%\profile.json.bak" del /q "%SAVE_DIR%\profile.json.bak"
-del /q "%SAVE_DIR%\profile.json"
+if exist "!SAVE_DIR!\profile.json.bak" del /q "!SAVE_DIR!\profile.json.bak"
+del /q "!SAVE_DIR!\profile.json"
 echo.
-if exist "%SAVE_DIR%\profile.json" (
-    echo  删除失败：文件可能正被游戏占用，先关掉游戏再试一次。
+if exist "!SAVE_DIR!\profile.json" (
+    echo  Delete failed - close the game first, then try again.
 ) else (
-    echo  已重置。下次打开游戏会从空银行开始。
+    echo  Done. Next launch starts from an empty bank.
 )
 echo.
 pause
