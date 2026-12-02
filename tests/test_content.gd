@@ -65,8 +65,10 @@ func _init() -> void:
 	print("== 透支：可以超上限，但下回合会被拉回上限 ==")
 	var over := _combat_with(GameData.make_card("overdraft", 3, ""))
 	over.player.chips = over.player.chip_cap
-	# 打不出去的时候要能看见原因 —— 这条偶尔会在全量跑（前面 36 个测试先跑过）时挂，
-	# 单独跑几十次都不挂，说明有跨测试的静态状态泄漏，先把现场打出来。
+	# 固定「不爆」：透支是 10% 爆率的牌，爆了效果不生效、回合还会被自动结束
+	# （busted 信号同步回调 continue_after_bust，新回合把筹码拉回上限），
+	# 于是打完变成 9 —— 以前这里偶发失败就是这个，不是跨测试静态泄漏。
+	over.forced_bet_roll = 0.99
 	var played := over.play_card(0, 1)
 	if not played:
 		problems.append("Lv3 透支：打不出去（chips %d / cap %d / active %s / finished %s / hand %d）"
