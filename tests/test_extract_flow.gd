@@ -92,17 +92,22 @@ func _init() -> void:
 	Profile.collection = deck.duplicate()
 	Profile.active_deck = deck.duplicate()
 	main._on_mode_picked("rookie")
+	main._run_fails = GameData.MAX_RUN_FAILS - 1
 	main._on_combat_lost()
 	check(Profile.active_deck.size() == 9,
-		"新手场破产后牌组还在（%d 张）" % Profile.active_deck.size())
+		"新手场三败后牌组还在（%d 张）" % Profile.active_deck.size())
+	main._run_fails = 0
 	check(not GameData.mode_loses_deck(Profile.mode), "这时档位确实是新手场")
 
 	Profile.collection = deck.duplicate()
 	Profile.active_deck = deck.duplicate()
 	Settings.default_mode = "normal"
 	main._on_mode_picked("normal")
+	# 交替克制：输一场只是重打，第三次失败才淘汰（这里直接模拟「已经输了两场」）
+	main._run_fails = GameData.MAX_RUN_FAILS - 1
 	main._on_combat_lost()
-	check(Profile.active_deck.is_empty(), "普通场破产后牌组没了（这就是赌注）")
+	check(Profile.active_deck.is_empty(), "普通场三败后牌组没了（这就是赌注）")
+	main._run_fails = 0
 
 	print("== 情形⑤：返水让撤离金币 +50% ==")
 	main.run_augments = ["cashback"]
@@ -119,9 +124,11 @@ func _init() -> void:
 	var pawn_before: int = Profile.pawn.size()
 	Settings.default_mode = "normal"
 	main._on_mode_picked("normal")
+	main._run_fails = GameData.MAX_RUN_FAILS - 1
 	main._on_combat_lost()
 	check(Profile.active_deck.size() == 9,
 		"普通场带保单破产，牌组还在（%d 张）" % Profile.active_deck.size())
+	main._run_fails = 0
 	check(Profile.pawn.size() == pawn_before,
 		"也没进当铺（%d → %d）" % [pawn_before, Profile.pawn.size()])
 

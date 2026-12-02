@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：45 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：46 个测试全部通过。
 > `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-02，**45 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋都已上）。
+> 最后更新：2026-12-02，**46 个测试全绿**（敌人 AI、每日挑战、失败重打、三套难度基准牌组、五个新天赋都已上）。
 
 ## 1. 基本盘
 
@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-364 个受版本控制的文件，其中 **36 个脚本**、**45 个测试**、**26 个工具**、**4 个 shader**。
+364 个受版本控制的文件，其中 **36 个脚本**、**46 个测试**、**26 个工具**、**4 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -75,9 +75,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 45 个测试
+### 46 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_fail_retry`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -287,7 +287,7 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
 | 入场费 | 免费 | 100 | 233 |
 | 血量（没有战后回血） | **100** | 200 | **280** |
 | 一个阶段的场数 | **3 场**（全 t1，末阶段才小Boss） | 5 场（t1/t2，末阶段大Boss） | 7 场（t1/t2/t3） |
-| 输了 | **只丢战利品，牌组还在** | 牌组一起没 | 牌组一起没 |
+| 输了 | **只丢战利品，牌组还在**（一局最多输 3 场） | 第 1、2 次失败只重打；第 3 次牌组一起没 | 第 1、2 次失败只重打；第 3 次牌组一起没 |
 | 敌人本金 | ×0.6 | ×1.0 | ×1.15 |
 | 金币掉落 | ×0.5 | ×1.0 | **×4.0** |
 | 战利品 | **永远裸 Lv1** | Lv2 35% · 词条 30% · Lv3 第 4 阶段起 10% | Lv2 80% · 词条 75% · Lv3 第 2 阶段起 15% |
@@ -301,6 +301,9 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
   就开到 15%，金币 ×4 是给「一套真牌组」的回报；起手牌组进去仍然是亏的（见「数值现状」）。
 - **新手场是唯一不丢牌组的场子**，所以它的产出压得低：金币 ×0.5、永远裸 Lv1（连词条保底也不给）。
   安全、3 场一阶段、100 血、没有回血 —— 适合练牌组，不适合刷钱。
+- **一局最多输 3 场**（2026-12-02 改：交替克制）。输一场不终结整局 —— 战利品清空、血量按这一场
+  结束时的本金算，立刻重打这一场，对手换成高 2 档（困难 1 档）的敌人；第三次失败才整局淘汰
+  （普通/困难走破产丢牌组结算）。存档点记下失败次数与已提升的档位，关掉游戏重开也接着重打。
 - **一局 3 个阶段**。每深入一阶，庄家本金 ×(1 + 0.28 × 阶段数)，每 3 阶段再 +1 筹码。
   阶段 3 的敌人总本金约是阶段 1 的 1.56 倍（5 场 → 7 场）。
 - **天赋只在"新阶段开始"时给**，数量按档位（2 / 3 / 4）。拿满之后成长就到头了 —— 庄家没有。
@@ -545,7 +548,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 45 个测试（见「四十五个测试」一节的完整命令清单）
+├── tests/                  # 46 个测试（见「四十六个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 转档_下注_v1.md / 下注-转档_v1.docx/.pdf    # 29 页 B5 转档（现行）
 │   ├── 介绍手册_v1.md / 下注-介绍手册_v1.docx/.pdf # 9 页新手手册（现行）
@@ -632,7 +635,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 四十五个测试
+## 四十六个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -644,6 +647,7 @@ godot --headless --path . --script res://tests/test_cards.gd      # 卡实例 / 
 godot --headless --path . --script res://tests/test_juice.gd      # 界面数字 vs 战斗层
 godot --headless --path . --script res://tests/test_preview.gd    # 悬停不剧透：抬牌、命中、缝隙、打不了记下
 godot --headless --path . --script res://tests/test_extract_flow.gd # 撤离点「继续」真的能开下一场
+godot --headless --path . --script res://tests/test_fail_retry.gd  # 输一场重打、对手升档、三败淘汰
 godot --headless --path . --script res://tests/test_card_layout.gd  # 卡面文案不超行、比例 734:1024
 godot --headless --path . --script res://tests/test_fusion.gd      # 合成：3 同名同级→1 高一级、无词条
 godot --headless --path . --script res://tests/test_card_levels.gd  # 等级数值：代价不随等级变大
