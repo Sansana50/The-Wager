@@ -23,6 +23,7 @@ const BASE_BUST_HP_COST := 3
 const BASE_HAND_SIZE := 3
 const BASE_CHIPS_PER_TURN := 3
 const PLAYER_CHIPS_PER_TURN := 2   # 玩家每回合回 2 筹码（2026-12-02 拍板；庄家仍按各自节奏）
+const PLAYER_START_CHIPS := 3      # 开局 3 个筹码（之后每回合只回 2，2026-12-02 拍板）
 const PLAYER_DRAW_PER_TURN := 2    # 玩家每回合摸 2 张（2026-12-02 与筹码 2 一起拍板；庄家不变）
 const BASE_CHIP_CAP := 9
 const BASE_BET_BUST := [0.10, 0.20, 0.35]
@@ -88,6 +89,8 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 	_setup_gambler(player, player_deck, player_bankroll, player_max_hp)
 	player.chips_per_turn = PLAYER_CHIPS_PER_TURN
 	player.draw_per_turn = PLAYER_DRAW_PER_TURN
+	# 开局 3 个筹码：这里先垫 1 个，首回合 start_turn 再回 2 个 —— 之后每回合都只回 2。
+	player.chips = PLAYER_START_CHIPS - PLAYER_CHIPS_PER_TURN
 
 	dealer_bet = int(opponent.get("bet", 1))
 	dealer_rule = str(opponent.get("rule", ""))

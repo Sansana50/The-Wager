@@ -1026,8 +1026,10 @@ func _on_combat_won() -> void:
 	run_hp = maxi(1, combat.player.bankroll)
 	run_loot += _loot_of_slot(fight_index)
 	var kind := GameData.boss_kind(Profile.mode, stage_index, fight_index)
-	var was_boss := kind != ""
 	fight_index += 1
+	# 每阶段结束都能撤离：新手场前两个阶段没有 Boss，但也得给「战利品 → 撤离」，
+	# 否则那两段只能一路打到底（2026-12-02 用户指出）。
+	var stage_over := fight_index >= stage_fights.size()
 	# 彩蛋「底牌」：零爆牌击败 庄家·本尊。
 	# 用对手 id 判，而不是「本阶段最后一场」——大 Boss 位不一定随机到本尊。
 	if GameData.ace_condition(GameData.opponent_id(current_opponent), busts_this_fight) \
@@ -1035,8 +1037,8 @@ func _on_combat_won() -> void:
 		_grant_ace()
 	# 账记完了，才开始演「你赢了这一场」
 	await _win_fx()
-	if was_boss:
-		# 只有 Boss 掉卡：先挑战利品，再去撤离点
+	if stage_over:
+		# 阶段结束（不管这一场是不是 Boss）：先挑战利品，再去撤离点
 		_show_loot_select(kind == "bigboss")
 	else:
 		# 插曲排在这一场之后、下一场之前。第 6 场赢了走不到这里（那是 Boss）
@@ -1694,17 +1696,57 @@ func _apply_hand_tilt(index: int, mouse: Vector2) -> void:
 func _show_preview(index: int) -> void:
 	if combat == null:
 		return
-	# 悬停不显示「打之前 → 打之后」的数值（2026-12-02 用户要求）。
-	# 原因：赌博 = 不完全信息。梭哈 / 全押这类天赋会把倍率放得很大，
-	# 预览等于把「这一下能打多少」提前摊开 —— 和删掉「庄家预告下一手」是同一个理由。
-	# 悬停现在只负责两件事：抬手（_set_hand_lift）和记录这张牌能不能打。
 	var p := combat.preview_play(index, selected_bet)
 	if p.is_empty():
-		# 这张牌现在打不了（筹码不够 / 回合结束 / 索引已失效）
+		# 这张牌现在打不了（筹码不够 / 回合结束 / 索引已失效）—— 把数值条还原
 		_preview_index = -1
 		_preview_blocked = index
+		_refresh_bar()
 		return
 	_preview_blocked = -1
+	_reset_preview_labels()   # 先把上一张牌的增量擦掉，再写这一张的
+	# 梭哈（all_or_nothing）：每张牌 70% 概率让本次倍率涨幅 ×2 —— 结果不确定，
+	# 悬停不能替玩家把这一下的数值算出来（2026-12-02 用户只要求去掉这类剧透）。
+	# 其它情况（含全押 all_in：只加爆率、不改数值）照常显示「打出去会变成多少」。
+	if _preview_has_random_aug():
+		return
+	var b: Dictionary = p["before"]
+	var a: Dictionary = p["after"]
+
+	multiplier_label.text = "×%.1f → ×%.1f" % [b["multiplier"], a["multiplier"]]
+	_pulse(multiplier_label)
+	end_turn_button.text = "收手 %d → %d" % [p["damage_before"], p["damage_after"]]
+
+	if int(a["chips"]) != int(b["chips"]):
+		chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
+		_pulse(chips_label)
+
+	if int(a["insurance"]) != int(b["insurance"]):
+		# 保险现在是条上的蓝段：预览时先按预估画出来，玩家直接看见「多出这一截」
+		_set_bar_text(bankroll_bar_text, int(a["bankroll"]), int(a["insurance"]),
+			combat.player.max_bankroll, bankroll_ins_bar)
+
+
+# 梭哈：每张牌 70% 概率让本次倍率涨幅 ×2 —— 预览算出来的「→ ×N」只对一半的出牌成立，
+# 提前摊开就等于替玩家掷骰子。有它的时候悬停只还原数值、不写增量。
+func _preview_has_random_aug() -> bool:
+	if combat == null:
+		return false
+	return combat.aug_ids.has("all_or_nothing")
+
+
+# 预览只写「有变化的那几格」，所以换一张牌之前必须先还原 ——
+# 否则上一张牌的增量会留在屏幕上（从「护盘」移到「压注」时保险还显示 0 → 9）。
+func _reset_preview_labels() -> void:
+	if combat == null:
+		return
+	_cancel_pulse()
+	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
+		combat.player.max_bankroll, bankroll_ins_bar)
+	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
+	hud._refresh_multiplier_display()
+	bet_hint_label.text = ""
+	bet_ui.rebuild()
 
 
 

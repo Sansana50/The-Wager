@@ -489,7 +489,8 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
   - 判定用「slot 落位框 ∪ 卡面矩形」，且按旋转后的 AABB 算（`get_global_rect()` 不含旋转）；已经抬起的那张优先命中，否则会和放大后的邻居来回抖
   - 和悬停预览共用同一个每帧轮询的数据源，所以同一时刻只会有一张牌抬着
   - 不吃「悬停预览」开关——那个关的是数字闪动，卡在动是另一回事
-- **悬停查看**：鼠标停在**自己的手牌**上，牌抬起并高亮——**不显示**打出后的倍率 / 伤害 / 筹码变化（2026-12-02 已删：梭哈、全押类天赋会被预览剧透，见「试过但无效」里的「庄家预告下一手」同一原则）
+- **悬停查看**：鼠标停在自己手牌上，牌抬起并高亮，右下角显示打出后的变化（倍率 `×a → ×b`、收手 `a → b`、筹码 `a → b`、保险预览蓝段）
+  - **唯一例外：梭哈**（70% 概率本次涨幅 ×2）这类「结果本身带随机」的天赋——有它在场时只抬牌、不写任何增量，避免把概率结果提前算出来（2026-12-02 按用户要求：其他可预测，有概率的不预测）
   - 由 `_process` 每帧轮询驱动，**不接 `mouse_entered` / `mouse_exited`**：那两个信号的到达顺序不可靠，上一张卡的 `mouse_exited` 迟到会把下一张刚亮起来的预览清掉
 - **悬停查看**：鼠标停在对手手牌上，显示详细描述
 - 主页 → 游戏 / 卡组 / 卡店 / 图鉴 → 主页，场景互跳
@@ -645,7 +646,7 @@ godot --headless --path . --script res://tests/test_stage.gd      # 阶段 / 掉
 godot --headless --path . --script res://tests/test_stage_odds.gd # 通关率估算（慢）
 godot --headless --path . --script res://tests/test_cards.gd      # 卡实例 / 等级 / 词条
 godot --headless --path . --script res://tests/test_juice.gd      # 界面数字 vs 战斗层
-godot --headless --path . --script res://tests/test_preview.gd    # 悬停不剧透：抬牌、命中、缝隙、打不了记下
+godot --headless --path . --script res://tests/test_preview.gd    # 悬停预览：倍率/收手/筹码增量，梭哈在场时不写增量
 godot --headless --path . --script res://tests/test_extract_flow.gd # 撤离点「继续」真的能开下一场
 godot --headless --path . --script res://tests/test_card_layout.gd  # 卡面文案不超行、比例 734:1024
 godot --headless --path . --script res://tests/test_fusion.gd      # 合成：3 同名同级→1 高一级、无词条
@@ -714,7 +715,7 @@ godot --path . res://main.tscn     -- shotloot      # 战利品三选一
 godot --path . res://main.tscn     -- shotdice      # 骰子判定（两个十面骰落定）
 godot --path . res://main.tscn     -- shotsettings   # 局内设置覆盖层
 godot --path . res://main.tscn     -- shotabandon   # 设置里点「返回主页」后的确认框
-godot --path . res://main.tscn     -- shotpreview   # 悬停抬牌（不再显示预览数值）
+godot --path . res://main.tscn     -- shotpreview   # 悬停预览（锁住第一张手牌；梭哈天赋下只抬牌不显示增量）
 godot --path . res://main.tscn     -- shothover     # 扇形手牌 + 悬停抽出一张
 godot --path . res://main.tscn     -- shotmany      # 9 张手牌：扇形自动压紧
 godot --path . res://main.tscn     -- shotplay      # 出牌飞行（半路）

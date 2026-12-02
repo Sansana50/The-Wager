@@ -176,8 +176,8 @@ func _run() -> void:
 	await process_frame
 	check(int(m3.get("tut_step")) == 1, "打一张之后进第 2 幕：%d" % int(m3.get("tut_step")))
 	check(c3.player.insurance > 0, "护盘给了保险：%d" % int(c3.player.insurance))
-	check(c3.player.chips < int(c3.player.chips_per_turn), "打牌花掉了筹码：%d / %d" % [
-		c3.player.chips, c3.player.chips_per_turn])
+	# 开局 3 个筹码，打一张押 1 之后应该剩 2（低于开局 3；不跟每回合回 2 比较）
+	check(c3.player.chips < 3, "打牌花掉了筹码：%d / 3" % [c3.player.chips])
 
 	await m3._play_card_at(0)
 	await process_frame

@@ -522,10 +522,12 @@ func show_extract() -> void:
 	var last_stage: bool = starts_new_stage and m.stage_index + 1 >= GameData.RUN_STAGES
 	var next_hint := "继续 → 阶段 %d" % (m.stage_index + 2) if starts_new_stage else "继续 → 下一场"
 	var kind: String = GameData.boss_kind(Profile.mode, m.stage_index, m.fight_index - 1)
+	# 每阶段结束都能进撤离点：前两个阶段没有 Boss，文案就写「打完了本阶段全部场」。
+	var beat := "大 Boss" if kind == "bigboss" else ("小 Boss" if kind == "miniboss" else "本阶段全部 %d 场" % m.stage_fights.size())
 
 	_title("撤 离 点", 32, UiTheme.C_GOLD)
 	_sub("你打过了%s。\n现在桌上有 %d 金币（银行已有 %d）—— 带着它走，还是继续押下去？" % [
-		"小 Boss" if kind == "miniboss" else "大 Boss",
+		beat,
 		m.run_loot,
 		Profile.bank,
 	], 17, Color(0.78, 0.78, 0.82))

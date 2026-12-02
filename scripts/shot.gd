@@ -127,7 +127,8 @@ static func _capture(m) -> void:
 		m._on_augment_clicked("iron_grip")
 		m.selected_bet = 3
 		m._refresh_bar()
-		# 悬停只抬牌 + 记录命中；不再显示「打之后」的数值（见 main._show_preview）
+		# 悬停第一张牌显示「打出去之后」的数值（梭哈这类随机天赋除外，见 main._show_preview）
+		m._preview_forced = true
 		m._update_preview_at(
 			(m.hand_slots[0]["slot"] as Control).get_global_rect().get_center())
 	elif "shotmany" in args:
