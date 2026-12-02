@@ -37,6 +37,12 @@ float hash21(vec2 p) {
 	return fract(p.x * p.y);
 }
 
+vec2 hash22(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * vec3(443.897, 441.423, 437.195));
+	p3 += dot(p3, p3.yzx + 19.19);
+	return fract((p3.xx + p3.yz) * p3.zy);
+}
+
 // 平滑箔面：一条斜扫的亮带（原本的观感）
 vec3 style_smooth(vec2 px, vec2 h, float phase) {
 	float t = px.x / card_size.x * 0.62 + px.y / card_size.y * 0.48;
@@ -129,16 +135,36 @@ float vnoise(vec2 p) {
 
 // 碎冰镭射：满卡细碎冰晶面（7px 一片），每片朝不同方向反光，像真实碎冰箔
 vec3 style_crushed_ice(vec2 px, vec2 h, float phase) {
-	vec2 g = px / 7.0;
-	vec2 cell = floor(g);
-	vec2 sub = fract(g) - 0.5;
-	float rnd = hash21(cell + hue_seed * 53.0);
-	vec2 nrm = vec2(sin(rnd * 6.28318), cos(rnd * 6.28318));
-	float face = smoothstep(0.55, 0.28, abs(dot(sub, nrm)) + abs(dot(sub, vec2(-nrm.y, nrm.x))) * 0.55);
-	float lit = pow(0.5 + 0.5 * sin(dot(px, vec2(0.02, 0.05)) + rnd * 20.0 + TIME * 1.2), 4.0);
-	float hue = fract(hue_seed + 0.45 + rnd * 0.28 + phase * 0.10);
+	// 碎冰：Voronoi 晶块 —— 每块是不同形状的多边形，各自朝一个随机方向反光
+	vec2 uv = px / card_size;
+	vec2 guv = uv * vec2(15.0, 21.0);
+	vec2 g = floor(guv);
+	vec2 f = fract(guv);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	vec2 best_rand = vec2(0.5);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 n = vec2(float(x), float(y));
+			vec2 rnd = hash22(g + n + hue_seed * 53.0);
+			vec2 pt = n + 0.5 + (rnd - 0.5) * 0.92;
+			float d = length(pt - f);
+			if (d < d1) {
+				d2 = d1;
+				d1 = d;
+				best_rand = rnd;
+			} else if (d < d2) {
+				d2 = d;
+			}
+		}
+	}
+	float seam = smoothstep(0.015, 0.055, d2 - d1);
+	vec2 nrm = normalize(best_rand * 2.0 - 1.0 + vec2(0.001));
+	float face = 0.45 + 0.55 * abs(dot(nrm, vec2(0.55, 0.83)));
+	float lit = pow(0.5 + 0.5 * sin(dot(px, vec2(0.02, 0.05)) + best_rand.x * 20.0 + TIME * 1.2), 4.0);
+	float hue = fract(hue_seed + 0.45 + best_rand.y * 0.28 + phase * 0.10);
 	vec3 tint = hue2rgb(hue);
-	return tint * face * lit * 0.55 + vec3(1.0) * face * pow(lit, 3.0) * 0.22 + vec3(0.04) * face * lit;
+	return (tint * face * lit * 0.55 + vec3(1.0) * face * pow(lit, 3.0) * 0.22 + vec3(0.04) * face * lit) * seam;
 }
 
 // 雨滴涟漪：水滴砸在卡面上，涟漪扩散、消散、归于平静
@@ -209,7 +235,12 @@ float ridged(float x) {
 }
 
 vec3 style_lava(vec2 px, vec2 h, float phase) {
-	vec2 p = px / card_size * (2.6 + band_freq * 0.3);
+	vec2 uv = px / card_size;
+	// 卡边镜像：纹路在四条边上折返，边缘处图案连续（不是直线切口）
+	vec2 muv = abs(2.0 * fract(uv) - 1.0);
+	// 叠加一层周期扰动打破镜像对称（2π 周期，在 uv=0/1 处取值相同，边缘仍连续）
+	vec2 warp = vec2(sin(uv.y * 6.28318 + phase * 1.7), sin(uv.x * 6.28318 - phase * 1.3)) * 0.32;
+	vec2 p = muv * (2.6 + band_freq * 0.3) + warp;
 	float n = ridged(vnoise(p + vec2(phase * 0.6, phase * 0.4)));
 	float n2 = ridged(vnoise(p * 2.1 + vec2(-phase * 0.5, phase * 0.3)));
 	// 细裂纹：只留噪声脊线本身（不做大块面），纹理一直画到卡边
