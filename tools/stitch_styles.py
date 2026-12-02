@@ -32,7 +32,7 @@ def stats(img, name):
         name, r, g, b, sat, uniq))
 
 tiles = []
-for i in range(8):
+for i in range(14):
     path = os.path.join(REPO, "_style%d.png" % i)
     img = Image.open(path).convert("RGB").crop(BOX)
     stats(img, "style %d" % i)

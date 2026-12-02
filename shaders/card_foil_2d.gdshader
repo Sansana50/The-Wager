@@ -12,6 +12,8 @@ render_mode blend_add, unshaded;
 //
 //   0 平滑箔面   1 棱镜条带   2 光谱扫     3 雨幕
 //   4 星屑       5 星云       6 雨滴涟漪   7 猫眼
+//   8 赛博扫描   9 熔岩裂缝   10 极光      11 星座连线
+//  12 数据瀑布  13 脉冲
 
 uniform vec2 card_size = vec2(200.0, 279.0);
 uniform float corner = 16.0;
@@ -21,7 +23,7 @@ uniform float band_freq : hint_range(0.2, 8.0) = 1.7;
 uniform float hue_seed = 0.0;
 uniform int style = 0;
 
-const int STYLE_COUNT = 8;
+const int STYLE_COUNT = 14;
 
 vec3 hue2rgb(float h) {
 	vec3 k = vec3(1.0, 2.0 / 3.0, 1.0 / 3.0);
@@ -190,6 +192,106 @@ vec3 style_cateye(vec2 px, vec2 h, float phase) {
 	return tint * (slit * 0.55 + core * 0.9) * (0.6 + 0.4 * sin(px.y * 0.02 + TIME));
 }
 
+// 赛博扫描：横向扫描线 + 一道竖直亮扫，带一点冷色偏（赛博朋克诊断屏）
+vec3 style_cyber(vec2 px, vec2 h, float phase) {
+	float y = px.y / card_size.y;
+	// 粗扫描线：约 15px 一条，缓慢上移
+	float scan = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(px.y * 0.42 - TIME * 4.0));
+	// 竖直亮扫：一道 7 倍频宽的冷光带
+	float sweep_x = fract(phase * 0.9 + hue_seed);
+	float sweep = exp(-pow((px.x / card_size.x - sweep_x) * 7.0, 2.0));
+	float hue = fract(hue_seed + 0.45 + y * 0.15);
+	vec3 tint = mix(vec3(0.35, 0.85, 1.00), hue2rgb(hue), 0.30);
+	vec3 col = tint * (scan * 0.05 + sweep * 0.55);
+	col += vec3(1.0, 0.95, 0.72) * pow(sweep, 5.0) * 0.25;
+	return col;
+}
+
+// 熔岩裂缝：暗底上橙红裂纹在缓慢脉动，像卡面裂开露出岩浆
+float ridged(float x) {
+	return 1.0 - abs(2.0 * x - 1.0);
+}
+
+vec3 style_lava(vec2 px, vec2 h, float phase) {
+	vec2 p = px / card_size * (2.2 + band_freq * 0.3);
+	float n = ridged(vnoise(p + vec2(phase * 0.6, phase * 0.4)));
+	float n2 = ridged(vnoise(p * 2.0 + vec2(-phase * 0.5, phase * 0.3)));
+	float crack = smoothstep(0.72, 0.98, n) + smoothstep(0.80, 1.0, n2) * 0.60;
+	float glow = smoothstep(0.55, 0.95, n) * 0.35;
+	float pulse = 0.85 + 0.15 * sin(TIME * 1.6 + phase * 4.0);
+	vec3 hot = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.85, 0.35), pow(n, 3.0));
+	return (vec3(0.25, 0.04, 0.02) * glow + hot * crack) * pulse;
+}
+
+// 极光：两条宽彩带在卡面上下缓慢摆动、互相渗透
+vec3 style_aurora(vec2 px, vec2 h, float phase) {
+	vec2 uv = px / card_size;
+	vec3 col = vec3(0.0);
+	for (int i = 0; i < 2; i++) {
+		float fi = float(i);
+		float base = 0.30 + fi * 0.32;
+		float sway = sin(uv.x * (2.4 + band_freq * 0.3) + phase * 2.0 + fi * 2.1) * 0.16;
+		float d = abs(uv.y - (base + sway));
+		float band = exp(-pow(d / 0.18, 2.0));
+		float hue = fract(hue_seed + 0.35 + fi * 0.22 + uv.x * 0.25 + phase * 0.2);
+		vec3 tint = hue2rgb(hue);
+		col += tint * band * (0.55 + 0.25 * sin(uv.x * 8.0 + TIME * 1.5));
+	}
+	return col * 0.80;
+}
+
+// 星座连线：稀疏星点 + 相邻星点之间的连线，一起闪烁
+vec3 style_constellation(vec2 px, vec2 h, float phase) {
+	vec2 g = px / 26.0;
+	vec2 cell = floor(g);
+	vec2 sub = fract(g) - 0.5;
+	float rnd = hash21(cell + hue_seed * 31.0);
+	vec2 off = vec2(hash21(cell + 3.7), hash21(cell + 9.1)) - 0.5;
+	float star = step(0.82, rnd) * exp(-pow(length(sub - off * 0.8) / 0.12, 2.0));
+	vec2 nb = cell + vec2(1.0, 0.0);
+	float rnd2 = hash21(nb + hue_seed * 31.0);
+	float link = 0.0;
+	if (rnd > 0.82 && rnd2 > 0.82) {
+		vec2 a = off * 0.8;
+		vec2 b = vec2(hash21(nb + 3.7), hash21(nb + 9.1)) - 0.5 + vec2(1.0, 0.0);
+		vec2 pa = sub - a;
+		vec2 ba = b - a;
+		float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+		float d = length(pa - ba * t);
+		link = 1.0 - smoothstep(0.03, 0.10, d);
+	}
+	float tw = 0.7 + 0.3 * sin(TIME * 2.0 + rnd * 30.0);
+	vec3 tint = mix(vec3(0.75, 0.85, 1.0), hue2rgb(fract(hue_seed + rnd * 0.7)), 0.5);
+	return tint * (star * 1.4 + link * 0.5) * tw;
+}
+
+// 数据瀑布：一列列竖着下落的数据流，头部高亮
+vec3 style_matrix(vec2 px, vec2 h, float phase) {
+	float colw = 18.0 + band_freq * 4.0;
+	float col = floor(px.x / colw);
+	float rnd = hash21(vec2(col, 1.0));
+	float speed = 0.35 + rnd * 0.90;
+	float y = fract(px.y / card_size.y - TIME * speed * (0.5 + band_speed) + rnd);
+	float trail = smoothstep(0.0, 0.35, y) * (1.0 - smoothstep(0.55, 0.95, y));
+	float glyph = step(0.60, hash21(vec2(col, floor(px.y / 7.0)) + floor(TIME * 6.0 + rnd * 10.0)));
+	vec3 tint = mix(vec3(0.35, 1.0, 0.55), hue2rgb(fract(hue_seed + col * 0.10 + 0.25)), 0.40);
+	float head = pow(0.5 + 0.5 * cos(y * 6.28318), 20.0);
+	return tint * (trail * 0.35 * glyph + head * 0.70);
+}
+
+// 脉冲：从中心向外扩散的呼吸圆环 + 中间的心形微光
+vec3 style_pulse(vec2 px, vec2 h, float phase) {
+	vec2 dv = (px - h) / min(card_size.x, card_size.y);
+	float d = length(dv);
+	float beat = fract(TIME * (0.5 + band_speed * 1.5) + hue_seed);
+	float ring = exp(-pow((d - beat * 0.45) / 0.028, 2.0)) * (1.0 - beat);
+	float ring2 = exp(-pow((d - beat * 0.45 + 0.07) / 0.016, 2.0)) * (1.0 - beat) * 0.40;
+	float glow = exp(-pow(d / 0.16, 2.0)) * (0.35 + 0.25 * sin(TIME * 3.0));
+	float hue = fract(hue_seed + 0.55 + beat * 0.3);
+	vec3 tint = mix(vec3(1.0, 0.50, 0.70), hue2rgb(hue), 0.60);
+	return tint * (ring * 0.90 + ring2 * 0.35 + glow * 0.35);
+}
+
 void fragment() {
 	vec2 px = UV * card_size;
 	vec2 h = card_size * 0.5;
@@ -214,8 +316,20 @@ void fragment() {
 		col = style_nebula(px, h, phase);
 	} else if (style == 6) {
 		col = style_droplet(px, h, phase);
-	} else {
+	} else if (style == 7) {
 		col = style_cateye(px, h, phase);
+	} else if (style == 8) {
+		col = style_cyber(px, h, phase);
+	} else if (style == 9) {
+		col = style_lava(px, h, phase);
+	} else if (style == 10) {
+		col = style_aurora(px, h, phase);
+	} else if (style == 11) {
+		col = style_constellation(px, h, phase);
+	} else if (style == 12) {
+		col = style_matrix(px, h, phase);
+	} else {
+		col = style_pulse(px, h, phase);
 	}
 
 	COLOR = vec4(col * strength, inside);

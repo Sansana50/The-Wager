@@ -10,6 +10,7 @@ const PATH := "user://foil_styles.cfg"
 # 样式表：和 shaders/card_foil_2d.gdshader 的 style 分支一一对应
 const STYLES := [
 	"平滑箔面", "棱镜条带", "光谱扫", "雨幕", "星屑", "星云", "雨滴涟漪", "猫眼",
+	"赛博扫描", "熔岩裂缝", "极光", "星座连线", "数据瀑布", "脉冲",
 ]
 
 static var _map: Dictionary = {}        # card_id -> int style
