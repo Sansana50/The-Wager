@@ -266,6 +266,7 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
 
 > 小提示：你下载的 Godot 解压后是一个**名字以 `.exe` 结尾的文件夹**，真正的程序在里面。
 > 工具场景另有直达入口：双击 `镭射工坊.bat`（卡面镭射样式）。
+> 想从头开始：双击 `重置存档.bat`（二次确认后删进度，音量/速度/界面缩放等设置保留）。
 
 ---
 
@@ -507,7 +508,7 @@ godot-m0/
 │            fuse.tscn / pawn.tscn / settings.tscn
 ├── 工具/截图场景：foil_studio.tscn（镭射工坊）/ ace_shot.tscn（底牌对比图）/
 │            enemy_shot.tscn（图鉴敌人页）/ sheet.tscn（卡面阵列图）
-├── *.bat                  # 镭射工坊.bat
+├── *.bat                  # 镭射工坊.bat / 重置存档.bat
 ├── scripts/
 │   ├── game_data.gd        # ★ 卡牌、天赋、起始牌组、敌人、难度档位、阶段与奖励、隐藏卡
 │   ├── gambler.gd          # ★ 一个赌徒 + 押注涨幅/成功率表
@@ -749,6 +750,12 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
   —— 图鉴那张大卡是静态的，不跟鼠标。
 
 命令行可以临时压过设置：`godot --path godot-m0 main.tscn -- foil=off|on`。
+
+### 重置存档
+
+双击 **`重置存档.bat`**：确认后删除 `profile.json` 与 `profile.json.bak`
+（银行、卡牌收藏、卡组、当铺、续跑点全清），`settings.cfg`、`card_overrides.cfg`、
+`foil_styles.cfg` 保留。游戏关着时执行；如果提示删除失败，先关掉游戏再试。
 
 ### 镭射工坊（给卡挑样式的工具）
 
