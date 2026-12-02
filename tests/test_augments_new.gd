@@ -114,7 +114,8 @@ func _test_pawn() -> void:
 		c.player.hand.append(GameData.make_card("press", 1, ""))
 	var before: int = c.player.hand.size()
 	c._begin_round()
-	_check(c.player.hand.size() == before, "典当净手牌不变（抽 1 当 1，%d→%d）" % [before, c.player.hand.size()])
+	# 首回合摸 hand_size(3) 张、典当当掉最不值钱一张：净 +2
+	_check(c.player.hand.size() == before + 2, "典当净手牌 +2（抽 3 当 1，%d→%d）" % [before, c.player.hand.size()])
 	_check(c.player.chips == 9, "典当后筹码 9（实际 %d）" % c.player.chips)
 	_check(c.pawn_used == 1, "典当计数 1（实际 %d）" % c.pawn_used)
 

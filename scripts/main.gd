@@ -754,6 +754,7 @@ func _start_battle() -> void:
 	combat.lost.connect(_on_combat_lost)
 	combat.card_degraded.connect(_on_card_degraded)
 	combat.busted.connect(_on_combat_busted)
+	combat.hand_overflow.connect(_on_hand_overflow)
 
 	# 新的一场：HUD 的「上一帧值」全部作废，否则会把满血当成本回合的加血
 	hud.reset()
@@ -1100,6 +1101,23 @@ func _grant_event_augment() -> void:
 	run_augments.append(pick)
 	run_deck = GameData.transform_deck(run_deck, pick, _rng)
 	Sfx.play("augment")
+
+
+# 手牌超上限：多摸的牌留在手里，回合结束时让玩家挑丢哪几张（combat.resolve_overflow）。
+func _on_hand_overflow(over: int) -> void:
+	if combat == null:
+		return
+	input_locked = true
+	overlays.show_hand_discard(combat.player.hand.duplicate(), over, _on_hand_overflow_picked)
+
+
+func _on_hand_overflow_picked(indices: Array) -> void:
+	if combat == null:
+		return
+	overlay.visible = false
+	overlays.clear()
+	input_locked = false
+	combat.resolve_overflow(indices)
 
 
 func _on_combat_busted() -> void:

@@ -16,6 +16,8 @@ signal won
 signal lost
 # 卡牌被永久降级（腐蚀者）。main 用它同步本局牌组。
 signal card_degraded(uid: int, new_lv: int)
+# 手牌暂时超过上限（每回合多摸的牌）：请 UI 让玩家自己挑要丢的几张。
+signal hand_overflow(over: int)
 
 const BASE_CASH := 0.4
 const BASE_DEALER_CASH := 0.4   # 常规敌人伤害基数（2026-12-02 减半）；教学副本用 cash 覆盖回 0.8
@@ -51,6 +53,9 @@ var aug_ids: Array = []           # 本局天赋（setup 时留档，供内部�
 var combo_streak := 0             # 连击：同一回合连续成功的押注次数
 var second_chance_used := false   # 绝处逢生：本场是否已经触发过
 var second_chance_triggered := false
+# 手牌超上限的弃牌选择：拦住回合结束，等玩家选完再继续
+var awaiting_overflow := false
+var _pending_skip_cash := false
 var pawn_used := 0                # 典当：本场已经当掉几张
 var mind_used := false            # 读心：本场第一张牌已经结算过
 var first_round_double := false
@@ -381,7 +386,39 @@ func end_player_turn() -> void:
 	_finish_player_turn(false)
 
 
+# UI 里玩家选好要丢的牌之后调用（indices 是手牌下标），丢掉后继续结束回合。
+func resolve_overflow(indices: Array) -> void:
+	var sorted := indices.duplicate()
+	sorted.sort()
+	for i in range(sorted.size() - 1, -1, -1):
+		var idx := int(sorted[i])
+		if idx >= 0 and idx < player.hand.size():
+			player.discard_pile.append(player.hand[idx])
+			player.hand.remove_at(idx)
+	awaiting_overflow = false
+	state_changed.emit()
+	_finish_player_turn(_pending_skip_cash)
+
+
 func _finish_player_turn(skip_cash: bool) -> void:
+	# 正在等玩家选丢的牌：任何"结束回合"请求都先搁置，不能绕过选择。
+	if awaiting_overflow:
+		return
+	# 手牌超过上限：先把选择权交给玩家（丢哪几张），选完再走原来的结束流程。
+	# player_turn_active 先别置 false —— 弃牌面板要拦得住这一回合。
+	if player.hand.size() > player.hand_cap:
+		if hand_overflow.get_connections().is_empty():
+			# 没有 UI 在听（测试 / 自动对局）：自动丢掉最不值钱的几张，别把回合卡死
+			var over_auto := player.hand.size() - player.hand_cap
+			for _j in over_auto:
+				var auto_idx := _pawn_weakest_index()
+				player.discard_pile.append(player.hand[auto_idx])
+				player.hand.remove_at(auto_idx)
+		else:
+			awaiting_overflow = true
+			_pending_skip_cash = skip_cash
+			hand_overflow.emit(player.hand.size() - player.hand_cap)
+			return
 	player_turn_active = false
 
 	if skip_cash:

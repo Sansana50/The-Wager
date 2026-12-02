@@ -150,16 +150,26 @@ func _test_hand_tempo() -> void:
 		_fails += 1
 		printerr("  FAIL 每回合抽 %d 张（应为 2）" % c.player.draw_per_turn)
 
-	# 一直不打，手牌涨到上限就不再涨
+	# 一直不打：每回合多摸的牌先留在手里，超上限时交给玩家选丢（这里自动丢前几张）
+	var overflowed := [0]
+	c.hand_overflow.connect(func(over: int) -> void:
+		overflowed[0] += 1
+		c.resolve_overflow(range(over))
+	)
 	var guard := 0
 	while c.player.hand.size() < c.player.hand_cap and not c.finished and guard < 30:
 		guard += 1
 		c.end_player_turn()
 	c.end_player_turn()
 	_count += 1
-	if c.player.hand.size() > c.player.hand_cap:
+	if c.player.hand.size() > c.player.hand_cap + c.player.draw_per_turn:
 		_fails += 1
-		printerr("  FAIL 手牌越过上限：%d > %d" % [c.player.hand.size(), c.player.hand_cap])
+		printerr("  FAIL 手牌超上限太多：%d > %d（cap %d）"
+			% [c.player.hand.size(), c.player.hand_cap + c.player.draw_per_turn, c.player.hand_cap])
+	_count += 1
+	if overflowed[0] < 1:
+		_fails += 1
+		printerr("  FAIL 手牌超上限时没有要求玩家选丢")
 	_count += 1
 	# 超抽的牌要落进弃牌堆，不能凭空消失
 	if c.player.hand.size() + c.player.draw_pile.size() + c.player.discard_pile.size() \

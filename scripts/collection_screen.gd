@@ -100,9 +100,6 @@ func _rebuild() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 
-	# 卡面描述按哪一档押注算真数字（和卡店同一套偏好）
-	top.add_child(UiTheme.make_bet_picker(Settings.last_bet, _pick_bet))
-
 	bank_label = Label.new()
 	bank_label.add_theme_font_size_override("font_size", 16)
 	top.add_child(bank_label)
@@ -201,7 +198,7 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 
 	# 完整卡面
 	overlay_box.add_child(cards.make_card(card, func() -> void: pass, Callable(), 1.0,
-		GameData.desc_at_bet(card, Settings.last_bet)))
+		GameData.desc_all_bets(card)))
 
 	var info := Label.new()
 	info.add_theme_font_size_override("font_size", 16)
@@ -312,14 +309,6 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 # ------------------------------------------------------------
 #  刷新卡组行 / 提示
 # ------------------------------------------------------------
-func _pick_bet(bet: int) -> void:
-	if Settings.last_bet == bet:
-		return
-	Settings.last_bet = bet
-	_close_detail()
-	_rebuild()
-
-
 func _refresh() -> void:
 	_refresh_bank()
 	for child in deck_row.get_children():
@@ -329,7 +318,7 @@ func _refresh() -> void:
 	for i in Profile.active_deck.size():
 		var card = Profile.active_deck[i]
 		deck_row.add_child(cards.make_card(card, _open_detail.bind(card, i, true), Callable(), CARD_SC,
-			GameData.desc_at_bet(card, Settings.last_bet)))
+			GameData.desc_all_bets(card)))
 
 	var n := Profile.active_deck.size()
 	deck_label.text = "当前卡组　%d / %d" % [n, Profile.MAX_DECK]
@@ -347,7 +336,7 @@ func _refresh() -> void:
 	for i in Profile.collection.size():
 		var card = Profile.collection[i]
 		var chip: Control = cards.make_card(card, _open_detail.bind(card, i, false), Callable(), CARD_SC,
-			GameData.desc_at_bet(card, Settings.last_bet))
+			GameData.desc_all_bets(card))
 		var used := Profile.in_active_deck(card)
 		var capped := Profile.same_name_count(GameData.card_id(card)) >= Profile.MAX_SAME_CARD
 		if used:

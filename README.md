@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：45 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：46 个测试全部通过。
 > `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-02，**45 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋都已上）。
+> 最后更新：2026-12-02，**46 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋都已上）。
 
 ## 1. 基本盘
 
@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-364 个受版本控制的文件，其中 **36 个脚本**、**45 个测试**、**26 个工具**、**4 个 shader**。
+364 个受版本控制的文件，其中 **36 个脚本**、**46 个测试**、**26 个工具**、**4 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -75,9 +75,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 45 个测试
+### 46 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -549,7 +549,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 45 个测试（见「四十五个测试」一节的完整命令清单）
+├── tests/                  # 46 个测试（见「四十六个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 转档_下注_v1.md / 下注-转档_v1.docx/.pdf    # 29 页 B5 转档（现行）
 │   ├── 介绍手册_v1.md / 下注-介绍手册_v1.docx/.pdf # 9 页新手手册（现行）
@@ -636,7 +636,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 四十五个测试
+## 四十六个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -666,6 +666,7 @@ godot --headless --path . --script res://tests/test_run_save.gd     # 续跑存�
 godot --headless --path . --script res://tests/test_resume_flow.gd  # 续跑接线：菜单按钮 + main 的启动分支
 godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
 godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 天赋 全打一遍
+godot --headless --path . --script res://tests/test_hand_overflow.gd  # 手牌超上限：摸牌先留手里、回合结束拦下、玩家选丢后继续
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
 godot --headless --path . --script res://tests/test_sfx.gd          # 十三个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同
@@ -817,7 +818,7 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 
 ## 战斗卡面动态数字（战斗中把公式换成真数字）
 
-- 战斗里手牌卡面的描述按**当前押注档位**动态显示：押 1/2/3 时「倍率随押注涨」直接写成 `+1 / +3 / +6`，`保险 +押注×3` 写成 `+9 保险`——数字放前，符号全用语言（「失去 3 本金」「成功率降低 15%」）。
+- 战斗里手牌卡面的描述按**当前押注档位**动态显示：押 1/2/3 时「倍率随押注涨」直接写成 `+1 / +3 / +6`，`保险 +押注×3` 写成 `+9 保险`——数字放前，符号全用语言（「失去 3 本金」「成功率降低 15%」）。卡店/卡组页则用 `desc_all_bets()` 直接列三档。
 - 只在**战斗手牌**生效（图鉴/卡店/编辑器/预览保持公式写法）；押注档位一变，手牌立刻重刷（`main.gd` 的 `selected_bet`）。
 - 生成入口：`game_data.gd` 的 `desc_at_bet(card, bet)`（与战斗结算共用同一张数值表，`test_desc_bet.gd` 逐卡 × 三级 × 三档锁「卡面数字 = 结算增量」）；卡面经 `card_view.gd make_card` 的第 5 参 `desc_override` 传入。
 - 文案清单（含 5 处「随押注涨但原卡面没写」的漏写修复）：`docs/archive/卡牌动态文本_敲定稿_v1.md`（用户敲定的 v2 稿，已归档）；逐张效果解释见 `docs/archive/卡牌全解_v1.md`（36 张牌时代，已归档）。
@@ -966,7 +967,7 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 
 照着 `card-game` 那套验收标准把项目过了一遍，顺手把抽牌节奏也改了。
 
-- **开场各抽 3 张，之后每回合只补 1 张，手牌不清空**（`gambler.gd` 的 `hand_size` = 3 / `draw_per_turn` = 1）。原来每回合都抽 3、打完清空；现在手牌是库存 —— 攒着能一次打三张，不留就每回合一张。上限 `hand_cap = 6`，超抽的牌在 `draw()` 里明确进弃牌堆，不会凭空消失。
+- **开场各抽 3 张，之后每回合只补 1 张，手牌不清空**（`gambler.gd` 的 `hand_size` = 3 / `draw_per_turn` = 1）。原来每回合都抽 3、打完清空；现在手牌是库存 —— 攒着能一次打三张，不留就每回合一张。上限 `hand_cap = 6`。（2026-12-02 追加：每回合摸牌允许暂时超过上限，多摸的牌先留在手里，回合结束时由玩家自己挑丢哪几张——`combat.hand_overflow` 信号 + `overlays.show_hand_discard()` 弃牌面板；没有 UI 在听的测试/自动对局会自动丢掉最不值钱的几张，不会把回合卡死。）
   - 庄家同一套规则。它的 `_dealer_act` 是「手牌打空」循环，所以自然变成每回合 1 张 —— 敌人强度基线因此整体下降（押 1 ≈ 3.3/回合，押 2 ≈ 13，押 3 ≈ 39），`test_enemy_strength` 的期望值已按新机制重算。要恢复旧强度只能加押注档位或改庄家抽牌数，那是另一个决定。
 - **limbo：出牌不再先丢进弃牌堆**（`combat.gd` 的 `play_card`）。原来顺序是「摘出手牌 → 进弃牌堆 → 结算」，「头彩」这类抽牌效果在牌堆见底时会把弃牌堆整个洗回来 —— 包括这张**正在打的牌**，于是同一张卡能打两次（探针实测 `same_card_back_in_hand=true`）。现在结算期间它待在 `Gambler.limbo`（不算任何 zone），结算完才落进弃牌堆。`_deck_count`（孤张判定）与 `_preview_play` 一并跟上。
 - **洗牌走自己的种子**（`gambler.gd` 的 `_shuffle` / `Combat.setup(..., seed_value)`）。`Array.shuffle()` 吃全局 RNG、`rng.randomize()` 每次换种子，同 seed 也复现不了。现在牌堆用 Fisher-Yates 配 `Combat.rng`，`setup` 传 `seed_value >= 0` 时固定。这是以后做每日挑战、复现「这局很怪」的地基。
@@ -1113,7 +1114,7 @@ python tools/build_cards_doc.py                                 # 生成 docx
 
 ## 卡店 / 卡组页的真数字（2026-12-01）
 
-- 卡店和卡组页的顶栏右侧各有一个「描述按 押 1 / 押 2 / 押 3」切换器。切一档，整页卡面的描述立刻换成那一档的真数字（同一张护城河 Lv2：押 1 写「+1 倍率；+7 保险」，押 3 写「+6 倍率；+21 保险」）。
+- 卡店和卡组页**不再有「描述按 押 1 / 押 2 / 押 3」切换器**：卡面直接把三档数值写在一行、用横杠隔开（同一张咬牙 Lv1：「+2/+4/+7 倍率」；只有随押注变的数字才展开，`+7 保险` 这种固定值保持原样）——`GameData.desc_all_bets()`。战斗里手牌上的描述仍按当前押注档位显示。
 - 默认档位 = 玩家上一次在战斗里选的押注档（`Settings.last_bet`，`main.gd` 的 `select_bet()` 里写）。它只在这一次运行里有效，不落盘、也不在设置面板上 —— 它是一次操作的结果，不是偏好。
 - 描述来自 `GameData.desc_at_bet(card, bet)`，和战斗手牌同一个函数；价格、稀有度、词条折扣都不受档位影响。
 - 图鉴（图鉴 → 卡牌）**不跟**：那里已经用 I / II / III 做等级切换，再加一维押注会让它变成二维切换，反而更难查。图鉴保持公式 + 三级对比。

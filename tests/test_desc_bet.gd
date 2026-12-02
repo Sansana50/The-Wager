@@ -46,6 +46,36 @@ func _check_all() -> void:
 	if ace_shown != 6:
 		_fails += 1
 		printerr("  FAIL ace：卡面 +%d 不是 +6" % ace_shown)
+	_check_all_bets()
+
+
+# 卡店 / 卡组的三档描述：「+1/+3/+6」的第一个数字必须等于押 1 的真实结算；
+# 倍率随押注变的卡，第一组三态还要逐档对上押 1/2/3 的结算。
+func _check_all_bets() -> void:
+	for id in GameData.CARDS.keys():
+		for lv in range(1, GameData.MAX_LV + 1):
+			var card: Dictionary = GameData.make_card(id, lv, "")
+			_count += 1
+			var text := GameData.desc_all_bets(card)
+			if _first_number(text) != _settled_gain(card, 1):
+				_fails += 1
+				printerr("  FAIL all_bets %s Lv%d：首数字 %d vs 押1结算 %d「%s」" % [id, lv, _first_number(text), _settled_gain(card, 1), text])
+			if _settled_gain(card, 2) != _settled_gain(card, 1):
+				_count += 1
+				var m := _first_triplet(text)
+				var want := [_settled_gain(card, 1), _settled_gain(card, 2), _settled_gain(card, 3)]
+				if m.is_empty() or int(m[0]) != want[0] or int(m[1]) != want[1] or int(m[2]) != want[2]:
+					_fails += 1
+					printerr("  FAIL all_bets 三档 %s Lv%d：%s vs %s「%s」" % [id, lv, str(m), str(want), text])
+
+
+func _first_triplet(text: String) -> Array:
+	var re := RegEx.new()
+	re.compile("\\+(\\d+)/\\+(\\d+)/\\+(\\d+)")
+	var m := re.search(text)
+	if m == null:
+		return []
+	return [int(m.get_string(1)), int(m.get_string(2)), int(m.get_string(3))]
 
 
 # 卡面第一个数字（「+N 倍率」里的 N）

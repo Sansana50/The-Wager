@@ -401,6 +401,120 @@ static func desc_at_bet(card, bet: int) -> String:
 	return card_desc(card)
 
 
+# 卡店 / 卡组页面用：三档押注的数值一次全列出来，会随押注变的数字写成
+# 「+1/+3/+6」（押 1/2/3），不随押注变的部分照旧。这样两个页面不需要
+# 「描述按 押 1/押 2/押 3」切换器，一眼看全三档。
+# 与 desc_at_bet 的公式必须一致（tests/test_desc_bet.gd 逐卡对照）。
+static func desc_all_bets(card) -> String:
+	var id := card_id(card)
+	var lv := clampi(card_lv(card), 1, MAX_LV)
+	var a := lv_int(card, "gain", 0)
+	var g1 := 1 + a
+	var g2 := 3 + a
+	var g3 := 6 + a
+	match id:
+		"press":
+			return "+%d/+%d/+%d 倍率。" % [g1, g2, g3]
+		"point":
+			var free_txt := "下一张牌不花筹码" if lv == 1 else "下两张牌不花筹码"
+			return "+%d/+%d/+%d 倍率；%s。" % [g1, g2, g3, free_txt]
+		"bluff":
+			return "+%d/+%d/+%d 倍率；首押回 %d 筹码。" % [g1, g2, g3, lv_int(card, "chips", 1)]
+		"insight":
+			return "+%d/+%d/+%d 倍率；本回合成功率 +%d%%。" % [g1, g2, g3, int(lv_val(card, "cut", 0.20) * 100.0)]
+		"squeeze":
+			if lv == 1:
+				return "+%d/+%d/+%d 倍率；再加剩余手牌数。" % [g1, g2, g3]
+			return "+%d/+%d/+%d 倍率；再加手牌数 ×%d。" % [g1, g2, g3, lv_int(card, "hand_mul", 1)]
+		"double":
+			var m1 := lv_val(card, "gain_mul", 2.0)
+			return "+%d/+%d/+%d 倍率；本回合成功率降低 15%%。" % [int(round(1.0 * m1)), int(round(3.0 * m1)), int(round(6.0 * m1))]
+		"allin":
+			var m2 := lv_val(card, "gain_mul", 2.0)
+			return "+%d/+%d/+%d 倍率；失去 1/2/3 本金。" % [int(round(1.0 * m2)), int(round(3.0 * m2)), int(round(6.0 * m2))]
+		"probe":
+			return "+%d 倍率，跟押注无关。" % lv_int(card, "probe", 2)
+		"chain":
+			var cadd := lv_int(card, "add", 0)
+			return "+%d/+%d/+%d 倍率（第 N 张 ×N，再 +%d）。" % [1 + cadd, 3 + cadd, 6 + cadd, cadd]
+		"guard":
+			var i1 := lv_int(card, "ins", 3)
+			return "+%d/+%d/+%d 倍率；+%d/+%d/+%d 保险。" % [g1, g2, g3, i1, i1 * 2, i1 * 3]
+		"buffer":
+			var i2 := lv_int(card, "ins", 4)
+			return "+%d 倍率；+%d/+%d/+%d 保险。" % [1 + lv_int(card, "gain", 0), i2, i2 * 2, i2 * 3]
+		"brace":
+			return "+%d/+%d/+%d 倍率；拿回 %d 筹码。" % [g1, g2, g3, lv_int(card, "chips", 1)]
+		"watch":
+			return "+%d/+%d/+%d 倍率；抽 %d 张牌。" % [g1, g2, g3, lv_int(card, "draw", 1)]
+		"bulwark":
+			var i3 := lv_int(card, "ins", 6)
+			return "+%d/+%d/+%d 倍率；+%d/+%d/+%d 保险。" % [g1, g2, g3, i3, i3 * 2, i3 * 3]
+		"hedge":
+			return "+%d/+%d/+%d 倍率；本回合伤害 +%d%%。" % [g1, g2, g3, int(round(lv_val(card, "cash", 0.12) * 250.0))]
+		"ledger":
+			var i4 := lv_int(card, "ins", 4)
+			var per := int(round(lv_val(card, "cash_per_bet", 0.04) * 250.0))
+			return "+%d/+%d/+%d 倍率；+%d/+%d/+%d 保险，伤害 +%d/%d/%d%%。" % [g1, g2, g3, i4, i4 * 2, i4 * 3, per, per * 2, per * 3]
+		"moat":
+			var i5 := lv_int(card, "ins", 5)
+			return "+%d/+%d/+%d 倍率；+%d/+%d/+%d 保险，留到下回合。" % [g1, g2, g3, i5, i5 * 2, i5 * 3]
+		"convert":
+			var per2 := int(round(lv_val(card, "convert", 0.15) * 100.0))
+			if lv >= 3:
+				return "+%d/+%d/+%d 倍率；每 10 点保险，伤害 +%d%%，保留一半保险。" % [g1, g2, g3, per2]
+			return "+%d/+%d/+%d 倍率；每 10 点保险，伤害 +%d%%。" % [g1, g2, g3, per2]
+		"scrape":
+			return "+%d/+%d/+%d 倍率；本金 ≤%d 时 +%d 筹码。" % [g1, g2, g3, lv_int(card, "line", 50), lv_int(card, "chips", 1)]
+		"grit":
+			var a2 := lv_int(card, "gain", 1)
+			return "+%d/+%d/+%d 倍率。" % [1 + a2, 3 + a2, 6 + a2]
+		"thin":
+			var a3 := lv_int(card, "gain", 2)
+			return "+%d/+%d/+%d 倍率；失去 3 本金。" % [1 + a3, 3 + a3, 6 + a3]
+		"riposte":
+			return "+%d/+%d/+%d 倍率；每少 10 本金，伤害 +%d%%。" % [g1, g2, g3, int(lv_val(card, "cash_per_lost", 0.05) / 0.4 * 100.0)]
+		"laststand":
+			var mm := lv_val(card, "mul", 3.0)
+			return "+%d/+%d/+%d 倍率；本金 ≤%d 时 +%d/+%d/+%d。" % [g1, g2, g3, lv_int(card, "line", 30), int(round(1.0 * mm)), int(round(3.0 * mm)), int(round(6.0 * mm))]
+		"bloodpact":
+			var mb := lv_val(card, "gain_mul", 2.0)
+			return "+%d/+%d/+%d 倍率；失去 5 本金。" % [int(round(1.0 * mb)), int(round(3.0 * mb)), int(round(6.0 * mb))]
+		"lastgasp":
+			return "+%d/+%d/+%d 倍率；本回合免%s爆牌。" % [g1, g2, g3, ["一次", "两次", "三次"][lv - 1]]
+		"burn":
+			var keep_txt := "一半" if lv_val(card, "keep", 0.5) < 0.6 else "三分之一"
+			var mbr := lv_val(card, "gain_mul", 4.0)
+			return "+%d/+%d/+%d 倍率；失去%s本金。" % [int(round(1.0 * mbr)), int(round(3.0 * mbr)), int(round(6.0 * mbr)), keep_txt]
+		"deathbed":
+			return "+%d/+%d/+%d 倍率；伤害 +%d%%；本金 ≤%d 时 +%d%%。" % [g1, g2, g3, int(round(lv_val(card, "dmg", 0.75) * 100.0)), lv_int(card, "line", 20), int(round(lv_val(card, "dmg_low", 1.25) * 100.0))]
+		"greedy":
+			return "+%d/+%d/+%d 倍率；+%d 筹码。" % [g1, g2, g3, lv_int(card, "chips", 2)]
+		"tally":
+			return "+%d/+%d/+%d 倍率；抽 %d 张牌，+%d 筹码。" % [g1, g2, g3, lv_int(card, "draw", 1), lv_int(card, "chips", 1)]
+		"coin":
+			# coin 的 gain 是「条件满足时再 +N」，不进基础倍率（与 desc_at_bet 一致）
+			return "+1/+3/+6 倍率；剩余筹码 ≥%d 时再 +%d。" % [lv_int(card, "line", 5), lv_int(card, "gain", 2)]
+		"skim":
+			var db := lv_int(card, "draw_bonus", 0)
+			return "+%d/+%d/+%d 倍率；抽 %d/%d/%d 张牌。" % [g1, g2, g3, 1 + db, 2 + db, 3 + db]
+		"mint":
+			return "+%d/+%d/+%d 倍率；每张剩余手牌 +%d 筹码。" % [g1, g2, g3, lv_int(card, "hand_mul", 1)]
+		"interest":
+			return "+%d/+%d/+%d 倍率；本回合每打过 1 张牌 +%d 筹码。" % [g1, g2, g3, lv_int(card, "bet_mul", 2)]
+		"reshuffle":
+			if lv == 1:
+				return "+%d/+%d/+%d 倍率；弃手重抽等量。" % [g1, g2, g3]
+			return "+%d/+%d/+%d 倍率；弃手重抽多 %d 张。" % [g1, g2, g3, lv_int(card, "draw_bonus", 0)]
+		"jackpot":
+			return "+%d/+%d/+%d 倍率；抽 %d 张，每抽到 1 张 +%d。" % [g1, g2, g3, lv_int(card, "draw", 3), lv_int(card, "per_draw", 1)]
+		"overdraft":
+			return "+%d/+%d/+%d 倍率；+%d 筹码（可超上限）。" % [g1, g2, g3, lv_int(card, "chips", 5)]
+		"ace":
+			return "+6 倍率；兑现系数 0.8。"
+	return card_desc(card)
+
+
 static func card_tier(card) -> int:
 	return clampi(int(card_def(card).get("tier", 0)), 0, TIER_NAMES.size() - 1)
 

@@ -357,6 +357,46 @@ func show_augment_select() -> void:
 
 
 # ------------------------------------------------------------
+#  手牌超上限：玩家自己挑要丢的牌
+# ------------------------------------------------------------
+#  每回合摸牌允许暂时超过 hand_cap，超出的部分由玩家选，不替玩家决定。
+func show_hand_discard(hand: Array, over: int, on_confirm: Callable) -> void:
+	_begin()
+	_title("手牌超出上限", 28, UiTheme.C_GOLD)
+	_sub("这回合多摸了 %d 张。挑 %d 张丢进弃牌堆，剩下的才留在手里。" % [over, over],
+		15, Color(0.78, 0.78, 0.82))
+
+	var picked: Array = []
+	var row := _row(8)
+	var confirm := Button.new()
+	for i in hand.size():
+		var card: Control = m.cards.make_card(hand[i], Callable(), Callable(), 0.58)
+		card.gui_input.connect(_discard_input.bind(i, row, picked, confirm, over))
+		row.add_child(card)
+
+	confirm.text = "丢弃 %d 张" % over
+	confirm.disabled = true
+	confirm.custom_minimum_size = Vector2(200, 44)
+	confirm.pressed.connect(func() -> void: on_confirm.call(picked.duplicate()))
+	m.overlay_box.add_child(confirm)
+
+
+func _discard_input(e: InputEvent, i: int, row: HBoxContainer, picked: Array,
+		confirm: Button, over: int) -> void:
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if picked.has(i):
+		picked.erase(i)
+	elif picked.size() < over:
+		picked.append(i)
+	for j in row.get_child_count():
+		var c: Control = row.get_child(j)
+		c.modulate = Color(0.55, 0.55, 0.55) if picked.has(j) else Color.WHITE
+	confirm.disabled = picked.size() != over
+	confirm.text = "丢 弃" if picked.size() == over else "丢弃 %d 张（已选 %d）" % [over, picked.size()]
+
+
+# ------------------------------------------------------------
 #  战利品三选一（Boss 战后）
 # ------------------------------------------------------------
 func show_loot_select(choices: Array) -> void:

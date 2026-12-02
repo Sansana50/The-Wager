@@ -114,11 +114,9 @@ func draw(count: int) -> void:
 			discard_pile.clear()
 			_shuffle(draw_pile)
 		var card: Dictionary = draw_pile.pop_back()
-		if hand.size() >= hand_cap:
-			# 超抽（手牌已满）：多出来的牌明确进弃牌堆，而不是凭空消失
-			discard_pile.append(card)
-		else:
-			hand.append(card)
+		# 每回合摸牌允许暂时超过手牌上限：多摸的牌先留在手里，
+		# 回合结束时由玩家自己挑哪几张丢进弃牌堆（combat.resolve_overflow）。
+		hand.append(card)
 
 
 # 洗牌走 Gambler 自己的 rng，不用 Array.shuffle() —— 那个吃全局 RNG，没法复现。
