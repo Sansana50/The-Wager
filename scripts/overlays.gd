@@ -128,7 +128,7 @@ func _tip(text: String) -> void:
 func show_mode_select() -> void:
 	_begin()
 	_title("今 天 坐 哪 一 桌", 30, UiTheme.C_GOLD)
-	_sub("三张桌子的规则一样，赌注不一样。血量 140 / 120 / 100，每场回 40% / 20% / 0。",
+	_sub("三张桌子押注规则一样，越坐越难、收益越高。血量 100 / 200 / 280，打完一个阶段才回满。",
 		15, Color(0.75, 0.75, 0.8))
 
 	var row := _row(18)
