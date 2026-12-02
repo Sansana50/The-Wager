@@ -18,6 +18,7 @@ var grid: GridContainer
 var deck_row: HBoxContainer
 var deck_label: Label
 var hint_label: Label
+var cap_label: Label
 var bank_label: Label
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
@@ -31,6 +32,8 @@ func _refresh_bank() -> void:
 		GameData.mode_fee(GameData.MODE_NORMAL),
 		GameData.mode_fee(GameData.MODE_HARD),
 	]
+	if cap_label != null:
+		cap_label.text = "手牌上限 %d" % GameData.BASE_HAND_CAP
 
 func _ready() -> void:
 	theme = UiTheme.build_theme()
@@ -103,6 +106,11 @@ func _rebuild() -> void:
 	bank_label = Label.new()
 	bank_label.add_theme_font_size_override("font_size", 16)
 	top.add_child(bank_label)
+
+	cap_label = Label.new()
+	cap_label.add_theme_font_size_override("font_size", 16)
+	cap_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	top.add_child(cap_label)
 	_refresh_bank()
 
 	# ---- 当前卡组 ----

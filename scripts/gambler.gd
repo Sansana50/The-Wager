@@ -19,7 +19,7 @@ const BUST_PER_PLAY := 0.0
 # 以下都做成实例变量，因为天赋会改它们
 var hand_size := 3          # 开场那一手抽几张
 var draw_per_turn := 1      # 之后每回合补几张（Combat 按规则把玩家与庄家都设为 2；手牌不清空，攒着等时机）
-var hand_cap := 6           # 手牌上限；超出上限的抽牌会暂时留在手里，回合结束由玩家挑丢（Combat.resolve_overflow）
+var hand_cap := GameData.BASE_HAND_CAP   # 手牌上限；超出上限的抽牌会暂时留在手里，回合结束由玩家挑丢（Combat.resolve_overflow）
 var chips_per_turn := 3
 var chip_cap := 9
 var rng: RandomNumberGenerator = null   # 由 Combat 注入；同 seed 同牌序

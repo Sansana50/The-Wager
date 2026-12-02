@@ -196,6 +196,8 @@ func _apply_augments(ids: Array) -> void:
 		match id:
 			"iron_grip":
 				bust_hp_cost = 1
+			"table":
+				player.hand_cap += 2
 			"extra_chip":
 				player.chips_per_turn += 1
 			"vault":

@@ -1147,6 +1147,7 @@ static func roll_shop_stock(count: int = SHOP_SLOTS, rng: RandomNumberGenerator 
 const AUGMENTS := {
 	# ---- 规则 ----
 	"iron_grip": {"name": "铁腕", "kind": "rule", "desc": "爆掉只损失 1 点本金。"},
+	"table": {"name": "牌桌", "kind": "rule", "desc": "手牌上限 +2。"},
 	"extra_chip": {"name": "加额", "kind": "rule", "desc": "每回合多拿 1 个筹码。"},
 	"cold_blood": {"name": "冷血", "kind": "rule", "desc": "押 3 的成功率 +10%。"},
 	"vault": {"name": "金库", "kind": "rule", "desc": "筹码上限 +3；给筹码的卡效果翻倍；每回合前 2 次押注成功率 +10%。"},
@@ -1194,6 +1195,7 @@ const AUGMENTS := {
 # mark 写在卡面顶部当徽记，tone 决定徽记和边框的颜色。
 const AUGMENT_MARK := {
 	"iron_grip": ["护", "defend"],
+	"table": ["桌", "resource"],
 	"extra_chip": ["筹", "resource"],
 	"cold_blood": ["准", "chance"],
 	"vault": ["库", "resource"],
@@ -1692,6 +1694,7 @@ const STAGE_CHIP_EVERY := 3
 #  旧的「本金 100」实测数字已作废；当前通过率见 docs/平衡报告_v2.md。
 const ENTRY_FEE := 100      # 普通场入场费（新手 0 / 困难 233）
 const RUN_HP := 100         # 默认血量（教学局与兜底用）；三档实际血量见 MODES 的 hp 字段
+const BASE_HAND_CAP := 6    # 基础手牌上限；天赋「牌桌」+2
 
 const MODE_ROOKIE := "rookie"
 const MODE_NORMAL := "normal"
