@@ -153,7 +153,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 存档 + 续跑 | `profile.gd` | `8f2d78c` |
 | 9 项设置 | `settings.gd` `settings_panel.gd` | 覆盖层实现（不是独立场景，否则丢本局） |
 | 音频 13 音效 + 1 BGM | `audio.gd` `sfx.gd` `music.gd` | 合成音，0 外部素材 |
-| 卡面镭射（2D 加色层） | `shaders/card_foil_2d.gdshader` `foil_styles.gd` | 14 种样式，工坊可调，按 `card_id` 存 |
+| 卡面镭射（2D 加色层） | `shaders/card_foil_2d.gdshader` `foil_styles.gd` | 15 种样式，工坊可调，按 `card_id` 存 |
 | 卡面等级三色 | `card_view.gd` | Lv1 绿 / Lv2 蓝 / Lv3 紫，罗马数字与档位字同色 |
 | 结算演出四处 | `juice.gd` `overlays.gd` `main.gd` | `0331553`（赢的退场 / 战利品翻牌 / 收手滚倍率 / 撤离滚金币） |
 | 战斗卡面动态数字 | `game_data.gd` `desc_at_bet()` | 押注档位一变，手牌描述里的公式换成真数字（`ccebfe1`） |
@@ -536,7 +536,7 @@ godot-m0/
 │   ├── main.gd             # 游戏本体：状态 + 流程 + 战斗 HUD
 │   └── card_foil_driver.gd # 卡面镭射的着色器参数驱动（2D，不是 3D 遗留）
 ├── shaders/
-│   ├── card_foil_2d.gdshader   # ★ 卡面镭射（2D 加色层，正式方案，14 种样式）
+│   ├── card_foil_2d.gdshader   # ★ 卡面镭射（2D 加色层，正式方案，15 种样式）
 │   └── rounded_mask.gdshader   # 敌人立绘圆角蒙版（SDF）
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
@@ -560,7 +560,7 @@ godot-m0/
 │   ├── gen_enemy_art.py    # PIL：生成 15 张敌人占位立绘
 │   ├── add_enemy_ids.py    # 幂等脚本：给 OPPONENTS 补 "id" 字段
 │   ├── gen_icon.py         # PIL：生成 icon.png
-│   ├── stitch_styles.py    # PIL：拼 14 种镭射样式对比图
+│   ├── stitch_styles.py    # PIL：拼 15 种镭射样式对比图
 │   └── check_dump.py / _chk.py  # 数据核对小工具
 ├── build/                  # 导出成品（gitignore）：下注_v1.0.exe + .pck + .apk
 └── README.md
@@ -750,11 +750,12 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 
 左边是同一张卡的三种真实尺寸预览（手牌 1.0 / 卡店 0.65 / 图鉴 1.15），右边是：
 
-- **14 种样式**：0 平滑箔面 / 1 棱镜条带 / 2 光谱扫 / 3 雨幕 / 4 星屑 / 5 碎冰镭射 / 6 雨滴涟漪 / 7 猫眼 /
-  8 赛博扫描 / 9 熔岩裂缝 / 10 彩虹箔带 / 11 金箔 / 12 光变油墨 / 13 镭射格
+- **15 种样式**：0 平滑箔面 / 1 棱镜条带 / 2 光谱扫 / 3 雨幕 / 4 星屑 / 5 碎冰镭射 / 6 雨滴涟漪 / 7 猫眼 /
+  8 赛博扫描 / 9 熔岩裂缝 / 10 彩虹箔带 / 11 金箔 / 12 光变油墨 / 13 镭射格 / 14 附魔光效
 - 5、10~13 号按真实闪卡工艺做（2026-12-02 重做，替换掉最初像旧安卓特效的星云/极光/星座/数据瀑布/脉冲）：
   碎冰镭射是满卡 7px 碎冰晶面各自反光；彩虹箔带是横向细密镭射条 + 三道宽彩虹反光；金箔是深金→亮金金属渐变 + 砂纹 + 扫光；
   光变油墨是青绿↔紫随位置切变 + 油墨颗粒；镭射格是 11px 菱形网点格随角度反光。
+  附魔光效是 Minecraft 附魔那种紫/品红斜向流光 + 细碎星点各自闪烁。
   8 赛博扫描是一道冷色光柱扫过；9 熔岩裂缝是暗底橙红裂纹（边缘淡出，不硬切）。
 - **三个全局参数**：强度 0~0.8、光带密度 0.4~6、流动速度 0~0.6（默认 0.8 / 1.0 / 0.18）
 - **套用**：只给这张卡 / 所有卡 / 清除这张 / 上一张 下一张 / 全部重置

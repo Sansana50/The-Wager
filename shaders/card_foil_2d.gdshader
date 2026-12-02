@@ -23,7 +23,7 @@ uniform float band_freq : hint_range(0.2, 8.0) = 1.7;
 uniform float hue_seed = 0.0;
 uniform int style = 0;
 
-const int STYLE_COUNT = 14;
+const int STYLE_COUNT = 15;
 
 vec3 hue2rgb(float h) {
 	vec3 k = vec3(1.0, 2.0 / 3.0, 1.0 / 3.0);
@@ -289,6 +289,31 @@ vec3 style_color_shift(vec2 px, vec2 h, float phase) {
 }
 
 // 镭射格：菱形网点格，每格随角度反光（镭射膜上最常见的细格纹）
+vec3 style_enchant(vec2 px, vec2 h, float phase) {
+	// Minecraft 附魔光效：紫/品红的斜向流光 + 一层细碎的附魔星点
+	vec2 uv = px / card_size;
+	float t = uv.x * 0.72 + uv.y * 0.50;
+	float w1 = vnoise(vec2(t * 2.6 - TIME * 0.22 - phase * 0.7, uv.y * 1.5 + TIME * 0.10));
+	float w2 = vnoise(vec2(t * 4.8 + TIME * 0.16 + phase * 1.1, uv.x * 2.0 - TIME * 0.07));
+	float streak = pow(0.5 + 0.5 * sin(t * 6.28318 * 1.8 - TIME * 1.2 + phase * 2.5), 4.0);
+	float streak2 = pow(0.5 + 0.5 * sin(t * 6.28318 * 3.4 + TIME * 0.9 - phase * 1.6), 6.0);
+	vec3 violet = vec3(0.42, 0.22, 0.92);
+	vec3 magenta = vec3(0.95, 0.32, 0.85);
+	vec3 aqua = vec3(0.30, 0.85, 1.0);
+	vec3 col = mix(violet, magenta, w1 * 0.75) * (0.30 + 0.55 * w2);
+	col += aqua * streak * w2 * 0.55;
+	col += magenta * streak2 * w2 * 0.35;
+	// 附魔闪光：细密星点，各自闪
+	vec2 g = px / 15.0;
+	vec2 cell = floor(g);
+	vec2 sub = fract(g) - 0.5;
+	float rnd = hash21(cell + hue_seed * 71.0 + phase * 5.0);
+	float star_spot = smoothstep(0.20, 0.0, length(sub)) * step(0.82, rnd);
+	float bl = pow(0.5 + 0.5 * sin(TIME * 3.2 + rnd * 45.0), 10.0);
+	col += vec3(1.0, 0.88, 1.0) * star_spot * bl * 0.68;
+	return col;
+}
+
 vec3 style_holo_grid(vec2 px, vec2 h, float phase) {
 	vec2 g = px / 11.0;
 	vec2 cell = floor(g);
@@ -338,8 +363,10 @@ void fragment() {
 		col = style_gold(px, h, phase);
 	} else if (style == 12) {
 		col = style_color_shift(px, h, phase);
-	} else {
+	} else if (style == 13) {
 		col = style_holo_grid(px, h, phase);
+	} else {
+		col = style_enchant(px, h, phase);
 	}
 
 	COLOR = vec4(col * strength, inside);
