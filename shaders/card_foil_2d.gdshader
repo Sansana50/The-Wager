@@ -12,8 +12,8 @@ render_mode blend_add, unshaded;
 //
 //   0 平滑箔面   1 棱镜条带   2 光谱扫     3 雨幕
 //   4 星屑       5 星云       6 雨滴涟漪   7 猫眼
-//   8 赛博扫描   9 熔岩裂缝   10 极光      11 星座连线
-//  12 数据瀑布  13 脉冲
+//   8 赛博扫描   9 熔岩裂缝   10 彩虹箔带  11 金箔
+//  12 光变油墨  13 镭射格
 
 uniform vec2 card_size = vec2(200.0, 279.0);
 uniform float corner = 16.0;
@@ -127,22 +127,18 @@ float vnoise(vec2 p) {
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-// 星云：几团柔和的彩色光斑缓慢漂动、互相渗透
-// 3 层 fbm（频率逐层 ×2.1）再抬起来裁：云团边缘柔、内部有明暗，不是平顶色块
-vec3 style_nebula(vec2 px, vec2 h, float phase) {
-	vec2 p = px / card_size * (1.3 + band_freq * 0.12);
-	float f = 0.0;
-	float amp = 0.55;
-	vec2 q = p + vec2(phase * 0.9, phase * 0.55);
-	for (int i = 0; i < 3; i++) {
-		f += amp * vnoise(q);
-		q = q * 2.1 + vec2(13.7, 8.3);
-		amp *= 0.55;
-	}
-	float cloud = smoothstep(0.42, 0.78, f) * (0.35 + 0.65 * f);
-	float hue = fract(hue_seed + f * 0.5 + phase * 0.12);
-	vec3 rainbow = mix(vec3(1.0, 0.98, 0.95), hue2rgb(hue), 0.45);
-	return rainbow * cloud * 0.55;
+// 碎冰镭射：满卡细碎冰晶面（7px 一片），每片朝不同方向反光，像真实碎冰箔
+vec3 style_crushed_ice(vec2 px, vec2 h, float phase) {
+	vec2 g = px / 7.0;
+	vec2 cell = floor(g);
+	vec2 sub = fract(g) - 0.5;
+	float rnd = hash21(cell + hue_seed * 53.0);
+	vec2 nrm = vec2(sin(rnd * 6.28318), cos(rnd * 6.28318));
+	float face = smoothstep(0.55, 0.28, abs(dot(sub, nrm)) + abs(dot(sub, vec2(-nrm.y, nrm.x))) * 0.55);
+	float lit = pow(0.5 + 0.5 * sin(dot(px, vec2(0.02, 0.05)) + rnd * 20.0 + TIME * 1.2), 4.0);
+	float hue = fract(hue_seed + 0.45 + rnd * 0.28 + phase * 0.10);
+	vec3 tint = hue2rgb(hue);
+	return tint * face * lit * 0.55 + vec3(1.0) * face * pow(lit, 3.0) * 0.22 + vec3(0.04) * face * lit;
 }
 
 // 雨滴涟漪：水滴砸在卡面上，涟漪扩散、消散、归于平静
@@ -220,76 +216,57 @@ vec3 style_lava(vec2 px, vec2 h, float phase) {
 	float glow = smoothstep(0.55, 0.95, n) * 0.35;
 	float pulse = 0.85 + 0.15 * sin(TIME * 1.6 + phase * 4.0);
 	vec3 hot = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.85, 0.35), pow(n, 3.0));
-	return (vec3(0.25, 0.04, 0.02) * glow + hot * crack) * pulse;
-}
-
-// 极光：两条宽彩带在卡面上下缓慢摆动、互相渗透
-vec3 style_aurora(vec2 px, vec2 h, float phase) {
+	// 边缘淡出：贴边处不硬切，熔岩纹在卡边自然收暗
 	vec2 uv = px / card_size;
-	vec3 col = vec3(0.0);
-	for (int i = 0; i < 2; i++) {
-		float fi = float(i);
-		float base = 0.30 + fi * 0.32;
-		float sway = sin(uv.x * (2.4 + band_freq * 0.3) + phase * 2.0 + fi * 2.1) * 0.16;
-		float d = abs(uv.y - (base + sway));
-		float band = exp(-pow(d / 0.18, 2.0));
-		float hue = fract(hue_seed + 0.35 + fi * 0.22 + uv.x * 0.25 + phase * 0.2);
-		vec3 tint = hue2rgb(hue);
-		col += tint * band * (0.55 + 0.25 * sin(uv.x * 8.0 + TIME * 1.5));
-	}
-	return col * 0.80;
+	float edge = smoothstep(0.0, 0.055, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+	return (vec3(0.25, 0.04, 0.02) * glow + hot * crack) * pulse * (0.45 + 0.55 * edge);
 }
 
-// 星座连线：稀疏星点 + 相邻星点之间的连线，一起闪烁
-vec3 style_constellation(vec2 px, vec2 h, float phase) {
-	vec2 g = px / 26.0;
+// 彩虹箔带：横向细密镭射条 + 三道宽彩虹反光，模拟真实全息卡的箔面
+vec3 style_holo_band(vec2 px, vec2 h, float phase) {
+	float t = px.x / card_size.x * 0.70 + px.y / card_size.y * 0.40;
+	float stripes = smoothstep(0.30, 0.46, abs(fract(t * 26.0 + phase * 2.0) - 0.5));
+	float hue = fract(hue_seed + t * 0.60 + phase * 0.20);
+	vec3 rainbow = hue2rgb(hue);
+	float band = pow(0.5 + 0.5 * sin(t * 6.28318 * 1.4 - phase * 3.0), 3.0);
+	return rainbow * (stripes * 0.20 + band * 0.38) + vec3(1.0) * stripes * band * 0.22;
+}
+
+// 金箔：深金到亮金的横向金属渐变 + 细砂纹 + 一道扫光（烫金工艺）
+vec3 style_gold(vec2 px, vec2 h, float phase) {
+	vec2 uv = px / card_size;
+	float shade = 0.55 + 0.45 * sin(uv.x * 2.4 + uv.y * 1.2 + phase * 2.0);
+	vec3 gold = mix(vec3(0.55, 0.36, 0.10), vec3(1.0, 0.94, 0.62), shade);
+	float grain = hash21(floor(px * 0.7) + phase * 10.0);
+	float sweep = exp(-pow((uv.x + uv.y - fract(phase * 0.8 + hue_seed)) * 6.0, 2.0));
+	return gold * (0.95 + grain * 0.22 + sweep * 0.55);
+}
+
+// 光变油墨：青绿↔紫随卡面位置缓慢切换，带细密油墨颗粒（真实光变油墨工艺）
+vec3 style_color_shift(vec2 px, vec2 h, float phase) {
+	vec2 uv = px / card_size;
+	float k = uv.x * 0.6 + uv.y * 0.4 + phase * 0.35;
+	vec3 c1 = vec3(0.10, 0.85, 0.55);
+	vec3 c2 = vec3(0.55, 0.25, 0.95);
+	vec3 col = mix(c1, c2, 0.5 + 0.5 * sin(k * 6.28318));
+	float grain = hash21(floor(px * 0.9));
+	col *= 0.35 + 0.15 * grain;
+	float sweep = exp(-pow((uv.x - fract(phase * 0.7 + 0.3)) * 5.0, 2.0));
+	return col + vec3(0.25) * sweep;
+}
+
+// 镭射格：菱形网点格，每格随角度反光（镭射膜上最常见的细格纹）
+vec3 style_holo_grid(vec2 px, vec2 h, float phase) {
+	vec2 g = px / 11.0;
 	vec2 cell = floor(g);
 	vec2 sub = fract(g) - 0.5;
-	float rnd = hash21(cell + hue_seed * 31.0);
-	vec2 off = vec2(hash21(cell + 3.7), hash21(cell + 9.1)) - 0.5;
-	float star = step(0.82, rnd) * exp(-pow(length(sub - off * 0.8) / 0.12, 2.0));
-	vec2 nb = cell + vec2(1.0, 0.0);
-	float rnd2 = hash21(nb + hue_seed * 31.0);
-	float link = 0.0;
-	if (rnd > 0.82 && rnd2 > 0.82) {
-		vec2 a = off * 0.8;
-		vec2 b = vec2(hash21(nb + 3.7), hash21(nb + 9.1)) - 0.5 + vec2(1.0, 0.0);
-		vec2 pa = sub - a;
-		vec2 ba = b - a;
-		float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-		float d = length(pa - ba * t);
-		link = 1.0 - smoothstep(0.03, 0.10, d);
-	}
-	float tw = 0.7 + 0.3 * sin(TIME * 2.0 + rnd * 30.0);
-	vec3 tint = mix(vec3(0.75, 0.85, 1.0), hue2rgb(fract(hue_seed + rnd * 0.7)), 0.5);
-	return tint * (star * 1.4 + link * 0.5) * tw;
-}
-
-// 数据瀑布：一列列竖着下落的数据流，头部高亮
-vec3 style_matrix(vec2 px, vec2 h, float phase) {
-	float colw = 18.0 + band_freq * 4.0;
-	float col = floor(px.x / colw);
-	float rnd = hash21(vec2(col, 1.0));
-	float speed = 0.35 + rnd * 0.90;
-	float y = fract(px.y / card_size.y - TIME * speed * (0.5 + band_speed) + rnd);
-	float trail = smoothstep(0.0, 0.35, y) * (1.0 - smoothstep(0.55, 0.95, y));
-	float glyph = step(0.60, hash21(vec2(col, floor(px.y / 7.0)) + floor(TIME * 6.0 + rnd * 10.0)));
-	vec3 tint = mix(vec3(0.35, 1.0, 0.55), hue2rgb(fract(hue_seed + col * 0.10 + 0.25)), 0.40);
-	float head = pow(0.5 + 0.5 * cos(y * 6.28318), 20.0);
-	return tint * (trail * 0.35 * glyph + head * 0.70);
-}
-
-// 脉冲：从中心向外扩散的呼吸圆环 + 中间的心形微光
-vec3 style_pulse(vec2 px, vec2 h, float phase) {
-	vec2 dv = (px - h) / min(card_size.x, card_size.y);
-	float d = length(dv);
-	float beat = fract(TIME * (0.5 + band_speed * 1.5) + hue_seed);
-	float ring = exp(-pow((d - beat * 0.45) / 0.028, 2.0)) * (1.0 - beat);
-	float ring2 = exp(-pow((d - beat * 0.45 + 0.07) / 0.016, 2.0)) * (1.0 - beat) * 0.40;
-	float glow = exp(-pow(d / 0.16, 2.0)) * (0.35 + 0.25 * sin(TIME * 3.0));
-	float hue = fract(hue_seed + 0.55 + beat * 0.3);
-	vec3 tint = mix(vec3(1.0, 0.50, 0.70), hue2rgb(hue), 0.60);
-	return tint * (ring * 0.90 + ring2 * 0.35 + glow * 0.35);
+	float d = abs(sub.x) + abs(sub.y);
+	float line = smoothstep(0.42, 0.50, d) * 0.38;
+	float rnd = hash21(cell + hue_seed * 17.0);
+	float lit = pow(0.5 + 0.5 * sin(rnd * 40.0 + TIME * 1.5 + phase * 2.0), 3.0);
+	float hue = fract(hue_seed + 0.45 + rnd * 0.25);
+	vec3 tint = hue2rgb(hue);
+	return tint * (line * 0.35 + lit * (1.0 - d) * 0.22);
 }
 
 void fragment() {
@@ -313,7 +290,7 @@ void fragment() {
 	} else if (style == 4) {
 		col = style_glitter(px, h, phase);
 	} else if (style == 5) {
-		col = style_nebula(px, h, phase);
+		col = style_crushed_ice(px, h, phase);
 	} else if (style == 6) {
 		col = style_droplet(px, h, phase);
 	} else if (style == 7) {
@@ -323,13 +300,13 @@ void fragment() {
 	} else if (style == 9) {
 		col = style_lava(px, h, phase);
 	} else if (style == 10) {
-		col = style_aurora(px, h, phase);
+		col = style_holo_band(px, h, phase);
 	} else if (style == 11) {
-		col = style_constellation(px, h, phase);
+		col = style_gold(px, h, phase);
 	} else if (style == 12) {
-		col = style_matrix(px, h, phase);
+		col = style_color_shift(px, h, phase);
 	} else {
-		col = style_pulse(px, h, phase);
+		col = style_holo_grid(px, h, phase);
 	}
 
 	COLOR = vec4(col * strength, inside);
