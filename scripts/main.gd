@@ -935,6 +935,8 @@ func _resume_run() -> void:
 	run_augments = aug_v.duplicate() if typeof(aug_v) == TYPE_ARRAY else []
 	used_augments = run_augments.duplicate()
 	run_hp_max = GameData.mode_hp(Profile.mode)
+	if run_augments.has("buy_life"):
+		run_hp_max = int(round(float(run_hp_max) * 1.25))
 	run_hp = clampi(int(r.get("hp", run_hp_max)), 1, run_hp_max)
 	run_loot = int(r.get("loot", 0))
 	stage_index = int(r.get("stage", 0))
@@ -2286,6 +2288,9 @@ func _on_augment_clicked(id: String) -> void:
 	Sfx.play("augment")
 	run_augments.append(id)
 	used_augments.append(id)
+	if id == "buy_life":
+		run_hp_max = int(round(float(GameData.mode_hp(Profile.mode)) * 1.25))
+		run_hp = run_hp_max
 	run_deck = GameData.transform_deck(run_deck, id, _rng)
 	overlay.visible = false
 	overlays.clear()

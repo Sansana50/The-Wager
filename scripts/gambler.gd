@@ -57,6 +57,7 @@ var next_free := false       # 点数：下一张牌不花筹码
 var free_charges := 0        # 还剩几张免费（点数 Lv2/Lv3 给多张）
 var bust_immune := 0         # 绝境：还能免疫几次爆掉
 var insurance_keep := false  # 护城河：保险留到下回合
+var insurance_hard_cap := 9999  # 保险箱：保险最多存这么多点
 
 # 庄家永不爆 —— 这是"庄家优势"，也是他能稳定输出的原因
 var can_bust := true

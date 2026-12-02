@@ -49,6 +49,7 @@ var combo_streak := 0             # 连击：同一回合连续成功的押注�
 var second_chance_used := false   # 绝处逢生：本场是否已经触发过
 var second_chance_triggered := false
 var pawn_used := 0                # 典当：本场已经当掉几张
+var mind_used := false            # 读心：本场第一张牌已经结算过
 var first_round_double := false
 var stage_index := 0        # 这一场属于第几个阶段（0 基），深口袋按它算
 
@@ -115,6 +116,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 		dealer.hand_size += extra
 
 	aug_ids = augments.duplicate()
+	mind_used = false
 	_apply_augments(augments)
 
 	# 对手的名字和本金现在就在顶部面板上大字写着，日志不再重复一遍（见 _build_ui）。
@@ -228,6 +230,14 @@ func _apply_augments(ids: Array) -> void:
 				player.draw_per_turn += 1
 				# 抽到的牌得有筹码才打得出去 —— 光多抽一张没什么用。
 				player.free_first_card = true
+			"all_in":
+				player.hand_cap -= 1
+				player.bet_gain_table = [2, 4, 7]
+				for i in 3:
+					player.bet_bust[i] = minf(float(player.bet_bust[i]) + 0.05, 1.0)
+			"insurance_box":
+				player.keep_insurance_always = true
+				player.insurance_hard_cap = 6
 			"deep_pocket":
 				# 每进入一个新阶段 +10%，最多 +40%（打到阶段 5 封顶）
 				player.damage_mult = 1.0 + 0.10 * float(mini(stage_index, 4))
@@ -245,6 +255,9 @@ func _begin_round() -> void:
 		player.chips = mini(player.chips + 1, player.chip_cap)
 		message.emit("生息：桌上留着筹码，这回合多拿 1 个。")
 	player.start_turn(first)
+	if first and _has_aug("card_reading"):
+		player.insurance = mini(player.insurance + 1, player.insurance_hard_cap)
+		player.draw(1)
 	dealer.start_turn(first)
 	# 典当：把手里最不值钱的一张换成筹码（每场最多 2 次）
 	if _has_aug("pawn") and pawn_used < 2 and player.hand.size() >= 4:
@@ -504,6 +517,8 @@ func _dealer_act() -> void:
 		message.emit("%s 爆了，本回合没有输出。" % dealer.display_name)
 	else:
 		var dmg := dealer.expected_cash(dealer_cash) + dealer_bonus_damage
+		if _has_aug("deterrence"):
+			dmg = maxi(0, dmg - 1)
 		message.emit("%s 收手：倍率 ×%.1f → %d 点伤害。"
 			% [dealer.display_name, dealer.multiplier, dmg])
 		_deal_damage(player, dmg)
@@ -529,6 +544,9 @@ func _resolve_bet(side: Gambler, card: Dictionary, bet: int) -> bool:
 		roll = forced_bet_roll
 		forced_bet_roll = -1.0
 	var would_bust := side.can_bust and roll < chance
+	if would_bust and side == player and _has_aug("mind_reading") and not mind_used:
+		would_bust = false
+		message.emit("读心：这张牌不会爆。")
 	if would_bust and side.bust_immune > 0:
 		side.bust_immune -= 1
 		message.emit("%s「绝境」生效，这次没有爆。" % side.display_name)
@@ -631,11 +649,19 @@ func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
 		gain = gain * 2
 	if affix != "":
 		gain = _apply_affix_gain(side, card, affix, gain)
+	if side == player and _has_aug("all_or_nothing") and rng.randf() < 0.7:
+		gain *= 2
+		message.emit("梭哈：这次涨幅 ×2。")
+	if side == player and _has_aug("mind_reading") and not mind_used:
+		gain += 2
+		mind_used = true
+		message.emit("读心：额外 +2 倍率。")
 	side.multiplier += float(gain)
 
 	match card_id:
 		"guard":
-			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 3))
+			side.insurance = mini(side.insurance + _insurance_gain(side, bet * GameData.lv_int(card, "ins", 3)),
+				side.insurance_hard_cap)
 		"bulwark":
 			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 6))
 		"moat":

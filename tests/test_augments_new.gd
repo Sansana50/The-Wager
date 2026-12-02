@@ -19,6 +19,13 @@ func _initialize() -> void:
 	_test_second_chance()
 	_test_pawn()
 	_test_continue_run()
+	_test_all_in()
+	_test_buy_life()
+	_test_insurance_box()
+	_test_deterrence()
+	_test_all_or_nothing()
+	_test_mind_reading()
+	_test_card_reading()
 	print("ALL PASS" if failures == 0 else "FAIL %d" % failures)
 	quit(0 if failures == 0 else 1)
 
@@ -38,7 +45,9 @@ func _fight(augments: Array) -> Combat:
 
 func _test_table() -> void:
 	print("== 天赋表 ==")
-	for id in ["combo", "savings", "second_chance", "pawn", "continue_run"]:
+	for id in ["combo", "savings", "second_chance", "pawn", "continue_run",
+			"all_in", "buy_life", "insurance_box", "deterrence",
+			"all_or_nothing", "mind_reading", "card_reading"]:
 		var a: Dictionary = GameData.AUGMENTS.get(id, {})
 		_check(not a.is_empty(), "%s 存在" % id)
 		_check(str(a.get("name", "")) != "", "%s 有名字" % id)
@@ -114,3 +123,75 @@ func _test_continue_run() -> void:
 	var ov_src: String = FileAccess.get_file_as_string("res://scripts/overlays.gd")
 	_check(ov_src.contains("续 摊"), "overlays.gd 有续摊按钮")
 	_check(ov_src.contains("with_continue"), "overlays.gd 有 with_continue 参数")
+
+
+func _test_all_in() -> void:
+	print("== 全押 ==")
+	var c := _fight(["all_in"])
+	_check(c.player.hand_cap == 5, "手牌上限 5（实际 %d）" % c.player.hand_cap)
+	_check(str(c.player.bet_gain_table) == "[2, 4, 7]", "涨幅表 [2,4,7]（实际 %s）" % str(c.player.bet_gain_table))
+	_check(is_equal_approx(float(c.player.bet_bust[0]), 0.15), "押 1 爆率 15%%（实际 %.2f）" % float(c.player.bet_bust[0]))
+
+
+func _test_buy_life() -> void:
+	print("== 买命 ==")
+	_check(GameData.AUGMENTS.has("buy_life"), "天赋表有买命")
+	var src: String = FileAccess.get_file_as_string("res://scripts/main.gd")
+	_check(src.contains("buy_life"), "main.gd 有买命血量上限处理")
+
+
+func _test_insurance_box() -> void:
+	print("== 保险箱 ==")
+	var c := Combat.new()
+	c.setup(["guard", "guard", "guard", "guard", "guard", "guard"], 100,
+		GameData.OPPONENTS[0].duplicate(true), ["insurance_box"], 0, 100)
+	_check(c.player.keep_insurance_always, "保险每回合保留")
+	_check(c.player.insurance_hard_cap == 6, "保险上限 6（实际 %d）" % c.player.insurance_hard_cap)
+	for i in range(3):
+		c.forced_bet_roll = 0.99
+		c.play_card(0, 1)
+	_check(c.player.insurance == 6, "三张护盘后保险封顶 6（实际 %d）" % c.player.insurance)
+
+
+func _test_deterrence() -> void:
+	print("== 威慑 ==")
+	var plain := _fight([])
+	plain._finish_player_turn(false)
+	var c := _fight(["deterrence"])
+	c._finish_player_turn(false)
+	var lost_plain: int = 100 - plain.player.bankroll
+	var lost_deter: int = 100 - c.player.bankroll
+	_check(lost_plain - lost_deter == 1, "威慑让庄家伤害少 1（%d vs %d）" % [lost_plain, lost_deter])
+
+
+func _test_all_or_nothing() -> void:
+	print("== 梭哈 ==")
+	var doubled := 0
+	for i in range(200):
+		var c := Combat.new()
+		c.setup(DECK, 100, GameData.OPPONENTS[0].duplicate(true), ["all_or_nothing"], 0, 100)
+		c.rng.seed = 5000 + i * 379
+		c.forced_bet_roll = 0.99
+		c.play_card(0, 1)
+		if is_equal_approx(c.player.multiplier, 3.0):
+			doubled += 1
+	_check(doubled >= 110 and doubled <= 170, "200 次里 110~170 次涨幅 ×2（实际 %d）" % doubled)
+
+
+func _test_mind_reading() -> void:
+	print("== 读心 ==")
+	var c := _fight(["mind_reading"])
+	c.forced_bet_roll = 0.0
+	c.play_card(0, 1)
+	_check(c.player.bankroll == 100, "首张必不爆（本金 %d）" % c.player.bankroll)
+	_check(is_equal_approx(c.player.multiplier, 4.0), "首张 1+1+2 倍率 4（实际 %.1f）" % c.player.multiplier)
+	c.forced_bet_roll = 0.0
+	c.play_card(0, 1)
+	_check(c.player.bankroll == 97, "第二张照常会爆（本金 %d）" % c.player.bankroll)
+
+
+func _test_card_reading() -> void:
+	print("== 知牌 ==")
+	var c := _fight(["card_reading"])
+	_check(c.player.hand.size() == 4, "首回合 4 张手牌（实际 %d）" % c.player.hand.size())
+	_check(c.player.insurance == 1, "开局 1 点保险（实际 %d）" % c.player.insurance)
