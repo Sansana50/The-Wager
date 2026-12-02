@@ -1694,31 +1694,17 @@ func _apply_hand_tilt(index: int, mouse: Vector2) -> void:
 func _show_preview(index: int) -> void:
 	if combat == null:
 		return
+	# 悬停不显示「打之前 → 打之后」的数值（2026-12-02 用户要求）。
+	# 原因：赌博 = 不完全信息。梭哈 / 全押这类天赋会把倍率放得很大，
+	# 预览等于把「这一下能打多少」提前摊开 —— 和删掉「庄家预告下一手」是同一个理由。
+	# 悬停现在只负责两件事：抬手（_set_hand_lift）和记录这张牌能不能打。
 	var p := combat.preview_play(index, selected_bet)
 	if p.is_empty():
-		# 这张牌现在打不了（筹码不够 / 回合结束 / 索引已失效）—— 把数值条还原
+		# 这张牌现在打不了（筹码不够 / 回合结束 / 索引已失效）
 		_preview_index = -1
 		_preview_blocked = index
-		_refresh_bar()
 		return
-
 	_preview_blocked = -1
-	_reset_preview_labels()   # 先把上一张牌的增量擦掉，再写这一张的
-	var b: Dictionary = p["before"]
-	var a: Dictionary = p["after"]
-
-	multiplier_label.text = "×%.1f → ×%.1f" % [b["multiplier"], a["multiplier"]]
-	_pulse(multiplier_label)
-	end_turn_button.text = "收手 %d → %d" % [p["damage_before"], p["damage_after"]]
-
-	if int(a["chips"]) != int(b["chips"]):
-		chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
-		_pulse(chips_label)
-
-	if int(a["insurance"]) != int(b["insurance"]):
-		# 保险现在是条上的蓝段：预览时先按预估画出来，玩家直接看见「多出这一截」
-		_set_bar_text(bankroll_bar_text, int(a["bankroll"]), int(a["insurance"]),
-			combat.player.max_bankroll, bankroll_ins_bar)
 
 
 
@@ -1772,21 +1758,6 @@ func _process(_delta: float) -> void:
 		return
 
 	_update_preview_at(mouse)
-
-
-# 把预览会改写的那几行还原成「当前真实值」。
-# 预览只写「有变化的那几格」，所以换一张牌之前必须先还原 ——
-# 否则上一张牌的增量会留在屏幕上（从「护盘」移到「压注」时保险还显示 0 → 9）。
-func _reset_preview_labels() -> void:
-	if combat == null:
-		return
-	_cancel_pulse()
-	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
-		combat.player.max_bankroll, bankroll_ins_bar)
-	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
-	hud._refresh_multiplier_display()
-	bet_hint_label.text = ""
-	bet_ui.rebuild()
 
 
 # ------------------------------------------------------------

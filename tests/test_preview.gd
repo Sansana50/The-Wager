@@ -1,14 +1,12 @@
 extends SceneTree
 
-# 悬停预览回归测试。
+# 悬停查看回归测试（2026-12-02 起：悬停不再显示「打之后」的数值）。
 #
-# 曾经的 bug：预览同时被 mouse_entered / mouse_exited 和每帧兜底两条路径驱动，
-# 上一张卡的 mouse_exited 迟到时会把下一张刚亮起来的预览清掉 ——
-# 表现就是「悬停某张牌完全没反应」。现在只有一个数据源：_update_preview_at(mouse)。
+# 悬停现在只做三件事：抬牌、记录命中 _preview_index、打不了的牌记进 _preview_blocked。
+# 倍率 / 收手伤害在骰子落定后才跳，悬停不能剧透。
 #
 #   godot --headless --path . --script res://tests/test_preview.gd
 
-const GameData = preload("res://scripts/game_data.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Profile = preload("res://scripts/profile.gd")
 
@@ -24,18 +22,11 @@ func check(cond: bool, msg: String) -> void:
 		fails += 1
 
 
-# 预览态和静止态的区别：「×1.0 → ×2.0」里箭头后面跟的是倍率。
-# 静止文案「0.40 → 收手」箭头后面是「收手」，所以用 "→ ×" 判断。
-func has_preview() -> bool:
-	return "→ ×" in str(main.multiplier_label.text)
-
-
 func hover(pos: Vector2) -> void:
 	main._update_preview_at(pos)
 
 
 func card_center(i: int) -> Vector2:
-	# 手牌区第 0 个 child 是牌桌背景层，手牌要从 hand_slots 里拿
 	var c := main.hand_slots[i]["slot"] as Control
 	return c.get_global_rect().get_center()
 
@@ -49,10 +40,8 @@ func _init() -> void:
 	await self.process_frame
 	await self.process_frame
 
-	# 开局的第 1 屏是难度档位；进普通场（= 现状）才和以前的流程一样
 	main._on_mode_picked("normal")
 	await self.process_frame
-
 	if main.starter_choices.size() > 0:
 		main._on_deck_selected(0)
 	main._on_augment_clicked("iron_grip")
@@ -66,85 +55,53 @@ func _init() -> void:
 
 	main.selected_bet = 1
 	main._refresh_ui()
-	# 手牌是刚重建的，要等容器排完版，否则三张卡的矩形完全重合，测不出东西
 	await self.process_frame
 	await self.process_frame
 	main._preview_forced = false
 	var n: int = main.combat.player.hand.size()
+	var still: String = str(main.multiplier_label.text)
 	print("== 手牌 %d 张 ==" % n)
-	check(not has_preview(), "静止状态下没有预览")
+	check(main._preview_index == -1, "静止状态下没有悬停目标")
 
-	print("== 每一张都要有预览（这是原来坏掉的地方）==")
+	print("== 每张都能命中，且不改数值 ==")
 	for i in n:
 		hover(card_center(i))
-		check(has_preview() and main._preview_index == i,
-			"#%d 有预览：%s" % [i, str(main.multiplier_label.text)])
+		check(main._preview_index == i, "#%d 命中记录" % i)
+		check(str(main.multiplier_label.text) == still,
+			"#%d 悬停不改倍率：%s" % [i, str(main.multiplier_label.text)])
+		check(not ("→" in str(main.end_turn_button.text)),
+			"#%d 收手按钮不显示预告：%s" % [i, str(main.end_turn_button.text)])
 
 	print("== 停在原地要一直保持 ==")
 	hover(card_center(n - 1))
-	var held: String = str(main.multiplier_label.text)
 	for k in 5:
 		hover(card_center(n - 1))
-	check(str(main.multiplier_label.text) == held, "重复 5 次还是同一份预览")
-
-	print("== 来回横跳不会互相清掉 ==")
-	hover(card_center(0))
-	var t0: String = str(main.multiplier_label.text)
-	hover(card_center(n - 1))
-	hover(card_center(0))
-	check(has_preview() and str(main.multiplier_label.text) == t0,
-		"#0 → #%d → #0 之后仍然有预览" % (n - 1))
+	check(main._preview_index == n - 1, "重复 5 次还是同一张")
 
 	print("== 移出卡片要收回 ==")
 	hover(Vector2(640.0, 120.0))
-	check(not has_preview(), "移到空白处预览消失：%s" % str(main.multiplier_label.text))
-	check(main._preview_index == -1, "_preview_index 归 -1")
+	check(main._preview_index == -1, "移到空白处 _preview_index 归 -1")
 
 	print("== 卡片之间的缝不算离开 ==")
 	if n >= 2:
 		var r0: Rect2 = (main.hand_slots[0]["slot"] as Control).get_global_rect()
 		var r1: Rect2 = (main.hand_slots[1]["slot"] as Control).get_global_rect()
 		hover(Vector2((r0.end.x + r1.position.x) * 0.5, r0.get_center().y))
-		check(has_preview(), "缝隙里仍然保持预览（左右各放宽 8px）")
+		check(main._preview_index >= 0, "缝隙里仍然保持命中")
 
-	print("== 打不了的牌不该硬塞预览 ==")
+	print("== 打不了的牌不该硬塞 ==")
 	main.combat.player.chips = 0
 	main.combat.player.next_free = false
 	main.selected_bet = 3
 	main._refresh_bar()
 	hover(card_center(0))
-	check(not has_preview(), "筹码不够时不显示预览")
+	check(main._preview_index == -1, "筹码不够时不设命中")
 	check(main._preview_blocked == 0, "打不了的牌被记下，不会每帧重试")
 	main.combat.player.chips = 3
 
-	print("== 换牌时上一张的增量必须清掉 ==")
-	# 曾经的 bug：从有保险的牌移到没保险的牌，保险那格还留着「0 → 9」
-	main.combat.player.chips = 9
-	main.combat.player.insurance = 0
-	main.selected_bet = 1
-	main.combat.player.hand = [
-		GameData.make_card("guard", 1, ""),
-		GameData.make_card("press", 1, ""),
-	]
-	main._refresh_ui()
-	await self.process_frame
-	await self.process_frame
-	var keep: float = float(main.combat.player.bankroll)
-	hover(card_center(0))
-	# 蓝段现在只画「保险的量」，从最左端起盖在本金那段头上，所以它不再是
-	# 「本金 + 保险」，而是一个独立的 0..保险 的值。
-	check(main.bankroll_ins_bar.value > 0.0,
-		"护盘把保险预览画成蓝条：%.0f > 0" % main.bankroll_ins_bar.value)
-	hover(card_center(1))
-	check(is_equal_approx(main.bankroll_ins_bar.value, 0.0),
-		"移到压注之后保险预览要消失（条上只剩 %.0f）" % main.bankroll_ins_bar.value)
-	hover(Vector2(640.0, 120.0))
-	check(is_equal_approx(main.bankroll_ins_bar.value, 0.0),
-		"移出之后也保持干净（%.0f）" % main.bankroll_ins_bar.value)
-
-	print("")
 	if fails == 0:
 		print("ALL PASS")
+		quit(0)
 	else:
-		print("FAILED: ", fails)
-	quit(1 if fails > 0 else 0)
+		print("FAILED: %d" % fails)
+		quit(1)
