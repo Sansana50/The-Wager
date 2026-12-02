@@ -92,6 +92,10 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 	dealer.display_name = opponent["name"]
 	dealer.can_bust = bool(opponent.get("can_bust", false))
 	_setup_gambler(dealer, dealer_deck, opponent["bankroll"])
+	# 阶段成长（方案 A）：玩家靠牌组升级、天赋、词条越打越强，庄家也不能一直停在
+	# 阶段 1 的身价。每进一个新阶段，最终伤害 +6%；教学局 stage_index == 0 恒 1.0，
+	# 所以第三课台词里的「庄家回手 13」不受影响。
+	dealer.damage_mult = 1.0 + 0.06 * float(stage_index)
 
 	# 额外筹码必须同时给手牌位。
 	# 只给筹码是没用的 —— 庄家手牌上限 3 张，牌打完了筹码再多也照样结束回合。
@@ -878,4 +882,4 @@ func player_cash_factor() -> float:
 func dealer_expected_cash() -> int:
 	var plays := mini(dealer.hand.size(), dealer.chips)
 	var m := 1.0 + float(plays) * float(dealer.bet_gain(1))
-	return int(round(dealer_cash * m * m))
+	return int(round(dealer_cash * m * m * dealer.damage_mult))

@@ -75,6 +75,27 @@ func _init() -> void:
 		check(avg <= 15.0,
 			"%s 仍是旧节奏（%.1f／回合，AI 敌人至少 19）" % [str(tut["name"]), avg])
 
+	print("== 庄家随阶段变强（方案 A）==")
+	var boss: Dictionary = {}
+	for o in GameData.OPPONENTS:
+		if str(o["id"]) == "boss":
+			boss = o
+			break
+	check(not boss.is_empty(), "找到 boss 用于阶段成长测试")
+	var s0 := Combat.new()
+	s0.setup(DUMMY, 999999, boss.duplicate(true), [], 0, 999999, 7)
+	var s3 := Combat.new()
+	s3.setup(DUMMY, 999999, boss.duplicate(true), [], 3, 999999, 7)
+	check(is_equal_approx(s0.dealer.damage_mult, 1.0), "阶段 0 庄家伤害倍率 1.0")
+	check(is_equal_approx(s3.dealer.damage_mult, 1.18), "阶段 3 庄家伤害倍率 1.18")
+	s0.dealer.multiplier = 7.0
+	s3.dealer.multiplier = 7.0
+	check(s0.dealer.expected_cash(s0.dealer_cash) == 20, "阶段 0 倍率 7 → 20 伤")
+	check(s3.dealer.expected_cash(s3.dealer_cash) == 23, "阶段 3 同倍率 → 23 伤（×1.18）")
+	var t0 := Combat.new()
+	t0.setup(DUMMY, 999999, GameData.TUTORIAL_OPPONENT.duplicate(true), [], 0, 999999, 7)
+	check(is_equal_approx(t0.dealer.damage_mult, 1.0), "教学局庄家伤害倍率保持 1.0")
+
 	print("== B 档强度下限 ==")
 	for o in GameData.OPPONENTS:
 		var id := str(o["id"])

@@ -143,7 +143,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 |---|---|---|
 | 战斗核心（同规则对赌） | `combat.gd` `gambler.gd` | 伤害 =（兑现系数 + 加成）× 倍率²，倍率**无上限** |
 | 36 张卡 × 三级 × 词条 | `game_data.gd` `CARD_LV` `CARD_DESC` | 等级管数值、词条管机制，融合产物无词条 |
-| 15 个敌人 | `game_data.gd` `OPPONENTS` + `combat.gd` `DEALER_AI` | 打法表按 id 给每个敌人专属节奏（`cards/bets/guard_first/double_at`），教学副本走 `tutorial` 旧行为 |
+| 15 个敌人 | `game_data.gd` `OPPONENTS` + `combat.gd` `DEALER_AI` | 打法表按 id 给每个敌人专属节奏（`cards/bets/guard_first/double_at`），教学副本走 `tutorial` 旧行为；`dealer.damage_mult = 1 + 6% × 阶段`（阶段 7 → +42%，教学不变） |
 | 三档难度 | `game_data.gd` `MODES` `profile.gd` | 新手（免费入场 / `lose_deck:false` / 金币 ×0.2）、普通（100 金 / ×1.0）、困难（233 金 / ×4.0） |
 | 搜打撤无尽流程 | `main.gd` `overlays.gd` | 一局 3 个阶段，每阶段 3/5/7 场（按难度），打完选「收手 / 继续下一阶段」 |
 | 27 个天赋 | `game_data.gd` `AUGMENTS` | 五类 kind，天赋竖卡渲染 |
@@ -170,7 +170,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 
 ## 5. 未完成 / 进行中
 
-1. ~~**平衡待定**~~：**2026-12-02 已用「B 档」敌人 AI 解决**。每个敌人按 `DEALER_AI` 专属打法挑牌、会收手 —— 押 1 的敌人改打 4 张（≈20/回合），押 2 的改打 2 张（≈39/回合，荷官 44），押 3 本尊仍 39。新手庄家与三个教学副本（`rule="tutorial"`）保持旧行为，教学台词里的「庄家回手 13」不受影响。实测胜率（玩家押 3）：tier1 ≈ 59-68%、账房 36%、荷官/本尊 ≈ 50-54%。`test_enemy_strength` 已按实测重填，另有 `test_enemy_ai` 锁打法表。
+1. ~~**平衡待定**~~：**2026-12-02 已用「B 档」敌人 AI 解决**。每个敌人按 `DEALER_AI` 专属打法挑牌、会收手 —— 押 1 的敌人改打 4 张（≈20/回合），押 2 的改打 2 张（≈39/回合，荷官 44），押 3 本尊仍 39。新手庄家与三个教学副本（`rule="tutorial"`）保持旧行为，教学台词里的「庄家回手 13」不受影响。实测胜率（玩家押 3）：tier1 ≈ 59-68%、账房 36%、荷官/本尊 ≈ 50-54%。`test_enemy_strength` 已按实测重填，另有 `test_enemy_ai` 锁打法表。**方案 A（2026-12-02）**：庄家最终伤害 `damage_mult = 1 + 6% × 阶段`（阶段 1→1.0、阶段 3→1.12、阶段 7→1.42），补上玩家靠牌组升级/天赋/词条拉开的成长差；教学 stage 0 恒 1.0。`test_enemy_ai` 锁了 1.0/1.18/1.42 三个值。
 2. **`build/` 需要重打**：现有 exe/apk 是 11-27 的，之后 30+ 提交没进包。
 3. **敌人立绘是占位**：`assets/enemies/*.png` 由 `tools/gen_enemy_art.py` 程序生成，等真美术。
 4. ~~**每日挑战没有入口**~~：**2026-12-01 已做完**。主页「开始游戏」下方是「每日挑战 12 月 1 日」按钮
