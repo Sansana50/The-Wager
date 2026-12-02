@@ -52,7 +52,7 @@ const C_BAD := Color("#D2685A")    # 越过成功线
 
 var run_deck: Array = []
 var run_hp := GameData.RUN_HP   # 本局当前血量（= 本金）。跨场保留，只有进新阶段才回满
-var run_hp_max := GameData.RUN_HP   # 本局血量上限，由难度档位决定（新手 140 / 普通 120 / 困难 100）
+var run_hp_max := GameData.RUN_HP   # 本局血量上限，由难度档位决定（新手 100 / 普通 200 / 困难 280）
 var run_loot := 0            # 本局赢到的钱：离场才入袋，破产就没了
 var run_loot_cards: Array = []  # 本局拿到的战利品卡：撤离才进收藏
 var loot_choices: Array = []
@@ -1042,7 +1042,7 @@ func _on_combat_won() -> void:
 		# 阶段结束（不管这一场是不是 Boss）：先挑战利品，再去撤离点
 		_show_loot_select(kind == "bigboss")
 	else:
-		# 插曲排在这一场之后、下一场之前。第 6 场赢了走不到这里（那是 Boss）
+		# 插曲排在这一场之后、下一场之前。阶段最后一场赢了走不到这里（那是 Boss，直接去撤离点）
 		if event_at == fight_index and fight_index < stage_fights.size():
 			_show_event()
 			return

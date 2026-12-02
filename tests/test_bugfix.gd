@@ -221,7 +221,7 @@ func _test_run_rules() -> void:
 	check(main.run_hp == 63, "没有战后回血（63 → %d）" % main.run_hp)
 	check(main.combat.player.bankroll == 63, "下一场开局本金 = 63（await 之前看到的是旧值）")
 
-	# 同阶段再开一场：当前血量带着走，但**血量上限必须还是 120**（曾经把上限也跟着设成当前血量）
+	# 同阶段再开一场：当前血量带着走，但**血量上限必须还是该难度的上限**（曾经把上限也跟着设成当前血量）
 	main.fight_index = 1
 	main.run_hp = 87
 	main._start_battle()

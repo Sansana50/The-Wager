@@ -124,7 +124,7 @@ func _test_limbo() -> void:
 		printerr("  FAIL 结算完的牌没有落进弃牌堆")
 
 
-# 手牌节奏：开场抽 3，之后每回合补 1 且不清空，上限 6
+# 手牌节奏：开场抽 3，之后每回合补 2 且不清空，上限 6
 func _test_hand_tempo() -> void:
 	var deck := GameData.normalize_deck(GameData.STARTER_DECKS[0]["cards"])
 	var c := Combat.new()
@@ -171,7 +171,7 @@ func _test_hand_tempo() -> void:
 		_fails += 1
 		printerr("  FAIL 手牌超上限时没有要求玩家选丢")
 	_count += 1
-	# 超抽的牌要落进弃牌堆，不能凭空消失
+	# 超上限的牌先留在手里等玩家选丢，不能凭空消失（总张数必须守恒）
 	if c.player.hand.size() + c.player.draw_pile.size() + c.player.discard_pile.size() \
 			+ c.player.limbo.size() != deck.size():
 		_fails += 1

@@ -145,7 +145,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 战斗核心（同规则对赌） | `combat.gd` `gambler.gd` | 伤害 =（兑现系数 + 加成）× 倍率²，倍率**无上限** |
 | 36 张卡 × 三级 × 词条 | `game_data.gd` `CARD_LV` `CARD_DESC` | 等级管数值、词条管机制，融合产物无词条 |
 | 15 个敌人 | `game_data.gd` `OPPONENTS` + `combat.gd` `DEALER_AI` | 打法表按 id 给每个敌人专属节奏（`cards/bets/guard_first/double_at`），教学副本走 `tutorial` 旧行为；`dealer.damage_mult = 1 + 6% × 阶段`（阶段 7 → +42%，教学不变） |
-| 三档难度 | `game_data.gd` `MODES` `profile.gd` | 新手（免费入场 / `lose_deck:false` / 金币 ×0.5）、普通（100 金 / ×1.0）、困难（233 金 / ×4.0）；血量 140/120/280、每阶段 4/6/7 场 |
+| 三档难度 | `game_data.gd` `MODES` `profile.gd` | 新手（免费入场 / `lose_deck:false` / 金币 ×0.2）、普通（100 金 / ×1.0）、困难（233 金 / ×4.0）；血量 100/200/280、每阶段 3/5/7 场 |
 | 搜打撤无尽流程 | `main.gd` `overlays.gd` | 一局 3 个阶段，每阶段 3/5/7 场（按难度），打完选「收手 / 继续下一阶段」 |
 | 27 个天赋 | `game_data.gd` `AUGMENTS` | 五类 kind，天赋竖卡渲染 |
 | 合成系统 | `fuse_screen.gd` `profile.gd` | 3 同名同级 → +1 级；收集 ≥11 才解锁；带词条素材要二次确认 |
@@ -158,7 +158,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 卡面等级三色 | `card_view.gd` | Lv1 绿 / Lv2 蓝 / Lv3 紫，罗马数字与档位字同色 |
 | 结算演出四处 | `juice.gd` `overlays.gd` `main.gd` | `0331553`（赢的退场 / 战利品翻牌 / 收手滚倍率 / 撤离滚金币） |
 | 战斗卡面动态数字 | `game_data.gd` `desc_at_bet()` | 押注档位一变，手牌描述里的公式换成真数字（`ccebfe1`） |
-| 手牌节奏 + limbo + seed | `combat.gd` `gambler.gd` | `32036bf`：开场抽 3、之后每回合抽 1、上限 6；牌堆 limbo 修掉「抽到正在打的牌」；`setup(..., seed)` 可复现 |
+| 手牌节奏 + limbo + seed | `combat.gd` `gambler.gd` | 开场抽 3、之后每回合抽 2、上限 6（超出上限的牌先留在手里，回合结束由玩家挑丢）；开局 3 筹码、每回合回 2；牌堆 limbo 修掉「抽到正在打的牌」；`setup(..., seed)` 可复现 |
 | 隐藏卡「底牌」 | `ace_shot.gd` | 零爆牌击败庄家·本尊掉落，图鉴不显示 |
 | Word/PDF 说明书 | `tools/build_doc.py` | 32 页，数字全部由 `tools/dump_content.gd` 从代码导出 |
 
@@ -229,7 +229,7 @@ FAIL  收税人　　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白�
 FAIL  腐蚀者　　实测 3.3／回合（期望 13.0，允许 10.7~16.2）白给率 0%
 ```
 
-原因：庄家 `_dealer_act` 是「手牌打到空为止」的循环，抽 1 张/回合 → 每回合只出 1 张。**这不是 bug，是机制变化**；期望值已按实测重算（押 1≈3.3 / 押 2≈13 / 押 3≈39），但**平衡本身仍是未决定项**（见 5.1）。
+原因：庄家 `_dealer_act` 是「手牌打到空为止」的循环，庄家每回合只补 1 张 → 每回合只出 1 张（2026-12-02 晚玩家改为每回合摸 2 张、筹码回 2，庄家不变）。**这不是 bug，是机制变化**；期望值已按实测重算（押 1≈3.3 / 押 2≈13 / 押 3≈39），但**平衡本身仍是未决定项**（见 5.1）。
 
 ### 7.2 环境错误：MCP 的 Godot 桥
 
@@ -353,8 +353,8 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
   - 抽卡按**你这一局牌组的流派加权**（`LOOT_TAG_WEIGHT = 3`）：9 张「压」的牌组抽到「压」类卡从 25% → **53%**
   - **同名已满 3 张的卡照样在池子里**：3 张只是「卡组里最多放几张」，同名卡恰恰是合成素材
 	（曾经错误地把它剔出池子，等于屏蔽玩家最想要的素材，还会把加权池里的主流派削薄）
-  - **深潜质量阶梯**：阶段 2 起 Lv2 保底，阶段 4 起词条保底 + **Lv3 概率**
-  - **Lv3 按档位给**：普通场第 4 阶段起 10%，每阶段 +5%，封顶 45%；
+  - **深潜质量阶梯**：阶段 2 起 Lv2 保底；词条保底与 Lv3 概率按档位从深层开始（一局只有 3 个阶段，普通场起点设在阶段 4 → 实际不掉 Lv3，困难场阶段 2 起）
+  - **Lv3 按档位给**：普通场第 4 阶段起 10%、每阶段 +5%、封顶 45%（一局 3 个阶段，普通场实际不会掉 Lv3）；
     困难场第 2 阶段起 15%，每阶段 +8%，封顶 60%（Lv2 80%、词条 75% 起）
   - **Lv3 只能从深层掉落拿到** —— 合成要 9 张，实际不可行
   - 新手场不吃阶梯：素材农场，深层也只给裸 Lv1
@@ -656,7 +656,7 @@ godot --headless --path . --script res://tests/test_enemy_art.gd       # 敌人�
 godot --headless --path . --script res://tests/test_enemy_ai.gd         # DEALER_AI 打法表 + 教学副本不进 AI
 godot --headless --path . --script res://tests/test_bench_decks.gd  # 三套基准牌组：张数/同名上限/强度梯度
 godot --headless --path . --script res://tests/test_bench_odds.gd   # 基准矩阵：3 套 × 3 档的通过率落点（慢）
-godot --headless --path . --script res://tests/test_modes.gd        # 三档：血量/回血/场数 + 入场费/收益/掉落递增，只有新手不丢牌组
+godot --headless --path . --script res://tests/test_modes.gd        # 三档：血量/阶段间回满（heal 全 0）/场数 + 入场费/收益/掉落递增，只有新手不丢牌组
 godot --headless --path . --script res://tests/test_rewards.gd      # 升星台 / 加权掉落 / 深潜阶梯 / 当铺
 godot --headless --path . --script res://tests/test_scenes.gd       # 9 个场景全部实例化一遍（防「灰屏启动」）
 godot --headless --path . --script res://tests/test_settings.gd     # 设置落盘 / 读回 / 非法值兜底
@@ -967,7 +967,7 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 
 照着 `card-game` 那套验收标准把项目过了一遍，顺手把抽牌节奏也改了。
 
-- **开场各抽 3 张，之后每回合只补 1 张，手牌不清空**（`gambler.gd` 的 `hand_size` = 3 / `draw_per_turn` = 1）。原来每回合都抽 3、打完清空；现在手牌是库存 —— 攒着能一次打三张，不留就每回合一张。上限 `hand_cap = 6`。（2026-12-02 追加：每回合摸牌允许暂时超过上限，多摸的牌先留在手里，回合结束时由玩家自己挑丢哪几张——`combat.hand_overflow` 信号 + `overlays.show_hand_discard()` 弃牌面板；没有 UI 在听的测试/自动对局会自动丢掉最不值钱的几张，不会把回合卡死。）
+- **开场各抽 3 张，之后每回合补 1 张，手牌不清空**（`gambler.gd` 的 `hand_size` = 3 / `draw_per_turn` = 1；2026-12-02 晚起玩家改为每回合补 2 张、筹码回 2，庄家仍是 1 张——见 `Combat.PLAYER_DRAW_PER_TURN`）。原来每回合都抽 3、打完清空；现在手牌是库存 —— 攒着能一次打三张，不留就每回合一张。上限 `hand_cap = 6`。（2026-12-02 追加：每回合摸牌允许暂时超过上限，多摸的牌先留在手里，回合结束时由玩家自己挑丢哪几张——`combat.hand_overflow` 信号 + `overlays.show_hand_discard()` 弃牌面板；没有 UI 在听的测试/自动对局会自动丢掉最不值钱的几张，不会把回合卡死。）
   - 庄家同一套规则。它的 `_dealer_act` 是「手牌打空」循环，所以自然变成每回合 1 张 —— 敌人强度基线因此整体下降（押 1 ≈ 3.3/回合，押 2 ≈ 13，押 3 ≈ 39），`test_enemy_strength` 的期望值已按新机制重算。要恢复旧强度只能加押注档位或改庄家抽牌数，那是另一个决定。
 - **limbo：出牌不再先丢进弃牌堆**（`combat.gd` 的 `play_card`）。原来顺序是「摘出手牌 → 进弃牌堆 → 结算」，「头彩」这类抽牌效果在牌堆见底时会把弃牌堆整个洗回来 —— 包括这张**正在打的牌**，于是同一张卡能打两次（探针实测 `same_card_back_in_hand=true`）。现在结算期间它待在 `Gambler.limbo`（不算任何 zone），结算完才落进弃牌堆。`_deck_count`（孤张判定）与 `_preview_play` 一并跟上。
 - **洗牌走自己的种子**（`gambler.gd` 的 `_shuffle` / `Combat.setup(..., seed_value)`）。`Array.shuffle()` 吃全局 RNG、`rng.randomize()` 每次换种子，同 seed 也复现不了。现在牌堆用 Fisher-Yates 配 `Combat.rng`，`setup` 传 `seed_value >= 0` 时固定。这是以后做每日挑战、复现「这局很怪」的地基。
@@ -1070,7 +1070,7 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **④ 直接杀进程能带不满 9 张的牌组进游戏** —— `_start_battle()` 入口现在做强校验：不满 `Profile.MAX_DECK` 就先试 `ensure_deck_ready()` 自动补齐，补齐不了直接弹选牌组、不许开打（不管从哪条路进来）。
 - **⑤ 图鉴敌人立绘没圆角** —— 新增 `shaders/rounded_mask.gdshader`（SDF 圆角蒙版），`EnemyPortrait.make_portrait()` 给 TextureRect 挂这个材质。**用蒙版而不是把 PNG 切成圆角**，是为了以后换真美术时不用重做图。
 - **⑥ 战利品直接进了战斗牌组** —— 删掉 `_on_loot_picked()` 里的 `run_deck.append(card)`（以及底牌的同类一行）。战利品现在只进 `run_loot_cards`，**撤离成功才 `Profile.add_to_collection()`**。
-- **⑦ 血量上限跟着当前血量一起变小**（2026-11-28 玩家报）—— `run_hp` 跨场传递时，`Gambler.setup(cards, hp)` 里 `max_bankroll = hp` 把上限也设成了当前血量：100 → 80 之后，下一场变成 80/80。修法：`combat.setup()` 尾部加 `player_max_hp: int = -1`，`_setup_gambler()` 里 `if max_hp > 0: g.max_bankroll = maxi(max_hp, g.bankroll)`；`main.gd` 传 `run_hp_max`，于是界面显示 80/140。`_test_run_rules()` 里锁了这条。
+- **⑦ 血量上限跟着当前血量一起变小**（2026-11-28 玩家报）—— `run_hp` 跨场传递时，`Gambler.setup(cards, hp)` 里 `max_bankroll = hp` 把上限也设成了当前血量：100 → 80 之后，下一场变成 80/80。修法：`combat.setup()` 尾部加 `player_max_hp: int = -1`，`_setup_gambler()` 里 `if max_hp > 0: g.max_bankroll = maxi(max_hp, g.bankroll)`；`main.gd` 传 `run_hp_max`，于是界面显示 80/100。`_test_run_rules()` 里锁了这条。
 - **界面要求 A：悬停敌人头像看描述** —— `EnemyPortrait.describe(opp)` 拼「名字 · 档位 / 描述 / 本金 · 每张押多少 · 特殊规则」，用自绘 tooltip 显示（内置 tooltip 没中文字体）。
 - **界面要求 B：左侧金币收益** —— 战斗左边「本局收益 +N」，数字变化用 `tween_method` 滚动 0.55s（CUBIC/EASE_OUT）+ 数字弹一下，下面一行「战利品 N 张」。
 - **界面要求 C：右侧「牌组」按钮** —— 打开本局实时牌组：按 `card_id` 聚合（`Lv2 压注 ×3`）、桌上金币、剩余本金、战利品列表（标明「撤离成功才带得走」）。截图开关 `-- shotrundeck`。

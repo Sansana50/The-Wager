@@ -260,7 +260,7 @@ func _begin_round() -> void:
 	# 护城河：上一回合剩下的保险会被 start_turn 保留，flag 在那一刻被消费掉。
 	# 所以要先把「保留了多少」记下来，回合开始后播报给玩家看。
 	var kept_ins := player.insurance if player.insurance_keep else 0
-	# 开场那一手抽 3，之后每回合只补 1 —— 手牌不清空，攒着等时机
+	# 开场那一手抽 3，之后每回合补 2 —— 手牌不清空，攒着等时机
 	var first := round_index == 1
 	# 生息：上一回合桌上留下的筹码越多，这一回合的利息越厚
 	if _has_aug("savings") and player.chips >= 6:
