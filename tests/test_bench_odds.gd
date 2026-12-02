@@ -2,7 +2,7 @@ extends SceneTree
 
 # 三套基准牌组 × 三档难度的「阶段链」回归（带血量、阶段结束回满、贪心每张押 3）。
 # 目的：MID 的通过率跟校准时的数字对得上；三套牌组的三档排序不乱。
-# 注意：概率测试，样本少的时候会有 ±8% 的波动，区间写宽一点。
+# 注意：随机数固定种子（_pick_rng + 每场 setup 的 seed），结果确定、不会偶发；区间仍留 ±8% 冗余。
 
 const GameData = preload("res://scripts/game_data.gd")
 const Combat = preload("res://scripts/combat.gd")
@@ -11,6 +11,8 @@ const RUNS := 60      # 每格样本数
 const BET := 3
 
 var fails := 0
+var _pick_rng := RandomNumberGenerator.new()   # 固定种子：敌人抽取可复现
+var _battles := 0                              # 每场战斗的固定 seed 基数
 
 
 func check(cond: bool, msg: String) -> void:
@@ -23,6 +25,7 @@ func check(cond: bool, msg: String) -> void:
 
 func _init() -> void:
 	print("== 三套基准牌组 × 三档（每格 %d 样本）==" % RUNS)
+	_pick_rng.seed = 20261202
 	var m := {}
 	for mode in ["rookie", "normal", "hard"]:
 		m[mode] = {}
@@ -85,7 +88,8 @@ func _run(mode: String, key: String) -> Array:
 		for stage in GameData.RUN_STAGES:
 			var tiers: Array = GameData.stage_tiers(mode, stage)
 			for t in tiers:
-				var c := _fight(deck.duplicate(true), cur, _pick(t, mult), hp_max)
+				_battles += 1
+				var c := _fight(deck.duplicate(true), cur, _pick(t, mult), hp_max, _battles)
 				if not c.player_won:
 					stage_ok[stage] = false
 					break
@@ -105,13 +109,13 @@ func _pick(tier: int, mult: float) -> Dictionary:
 	for opp in GameData.OPPONENTS:
 		if int(opp["tier"]) == tier:
 			pool.append(opp)
-	return GameData.scale_opponent(pool[randi() % pool.size()].duplicate(true), 0, mult)
+	return GameData.scale_opponent(pool[_pick_rng.randi() % pool.size()].duplicate(true), 0, mult)
 
 
-func _fight(deck: Array, bankroll: int, opp: Dictionary, max_hp: int) -> Combat:
+func _fight(deck: Array, bankroll: int, opp: Dictionary, max_hp: int, seed: int) -> Combat:
 	var c := Combat.new()
 	c.busted.connect(c.continue_after_bust)
-	c.setup(deck, bankroll, opp.duplicate(true), [], 0, max_hp)
+	c.setup(deck, bankroll, opp.duplicate(true), [], 0, max_hp, seed)
 	var guard := 0
 	while not c.finished and guard < 1000:
 		guard += 1

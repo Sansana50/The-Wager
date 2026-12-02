@@ -6,8 +6,10 @@ const CardView = preload("res://scripts/card_view.gd")
 const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
-# 网格里卡面的缩放：一屏 6 列 × 3 行，36 张卡两屏看完
-const GRID_SC := 0.72
+# 网格里卡面的缩放：一屏 5 列（卡面 + 流派描边），36 张卡两屏看完
+const GRID_SC := 0.84
+# 天赋卡面的缩放：图鉴 4 列中卡，一屏 12 张
+const AUG_SC := 0.84
 # 放大视图里卡面的缩放
 const BIG_SC := 1.15
 
@@ -34,6 +36,12 @@ var sort_btn: Button
 var sort_by_name := false
 var cur_kind := "cards"
 var search_text := ""
+# 筛选：卡牌页按流派（压/守/穷/快），天赋页按类别（规则/牌组/数值/收益）。
+# 空字符串 = 全部。
+var filter_row: HBoxContainer
+var card_filter := ""
+var aug_filter := ""
+var _detail_kind := "card"
 
 var overlay: PanelContainer
 var detail_box: VBoxContainer
@@ -55,7 +63,7 @@ func _ready() -> void:
 
 func _wants_shot() -> bool:
 	var args := OS.get_cmdline_user_args()
-	for flag in ["shot", "shotglossary", "shotaugments", "shotaffixes", "shotenemies", "shotcard", "shotcard3"]:
+	for flag in ["shot", "shotglossary", "shotaugments", "shotaffixes", "shotenemies", "shotcard", "shotcard3", "shotaug"]:
 		if flag in args:
 			return true
 	return false
@@ -68,6 +76,10 @@ func _capture() -> void:
 		_open_card("guard", 1)
 	elif "shotcard3" in args:
 		_open_card("burn", 3)
+	elif "shotaug" in args:
+		# 天赋详情层截图（图鉴改造后新增，方便目视核对）
+		_render("augments", false)
+		_open_augment("iron_grip")
 	await get_tree().create_timer(0.6).timeout
 	get_viewport().get_texture().get_image().save_png("user://shot.png")
 	print("SHOT_SAVED")
@@ -109,6 +121,12 @@ func _build() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
 	root.add_child(tabs)
+
+	# 筛选行：卡牌页选流派、天赋页选类别。单独一行 —— 五个页签 + 搜索框
+	# 已经占满，再塞 chip 会把搜索框挤出屏幕。
+	filter_row = HBoxContainer.new()
+	filter_row.add_theme_constant_override("separation", 8)
+	root.add_child(filter_row)
 
 	var group := ButtonGroup.new()
 	var defs := [["cards", "卡牌"], ["augments", "天赋"], ["affixes", "词条"], ["enemies", "敌人"], ["glossary", "名词"]]
@@ -254,6 +272,7 @@ func _set_card_level(lv: int) -> void:
 func _open_card(id: String, lv: int = 1) -> void:
 	_detail_id = id
 	_detail_lv = lv
+	_detail_kind = "card"
 	_fill_detail()
 	overlay.visible = true
 	# 弹出动画：背幕淡入 + 内容从 0.94 弹回原大
@@ -271,6 +290,9 @@ func _fill_detail() -> void:
 		detail_box.remove_child(child)
 		child.queue_free()
 	if _detail_id == "":
+		return
+	if _detail_kind == "aug":
+		_fill_aug_detail()
 		return
 
 	var card: Dictionary = GameData.make_card(_detail_id, _detail_lv, "")
@@ -419,6 +441,7 @@ func _render(kind: String, animate := true) -> void:
 	cur_kind = kind
 	search_edit.placeholder_text = "搜" + str(SEARCH_HINTS.get(kind, ""))
 	sort_btn.visible = kind == "cards"
+	_refresh_filters(kind)
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
@@ -427,7 +450,7 @@ func _render(kind: String, animate := true) -> void:
 	match kind:
 		"cards":
 			# 每张卡只出现一次，显示最低等级的卡面；点开才看三级详情
-			grid.columns = 6
+			grid.columns = 5
 			var ordered: Array = []
 			for t in 3:
 				for id in GameData.CARDS:
@@ -438,25 +461,33 @@ func _render(kind: String, animate := true) -> void:
 					return str(GameData.CARDS[a].get("name", str(a))) < str(GameData.CARDS[b].get("name", str(b))))
 			total = ordered.size()
 			for id in ordered:
+				if card_filter != "" and not GameData.card_tags(id).has(card_filter):
+					continue
 				if not _match(_card_hay(str(id))):
 					continue
 				var card: Dictionary = GameData.make_card(str(id), 1, "")
-				grid.add_child(cards.make_card(
-					card, _open_card.bind(str(id), 1), Callable(), GRID_SC))
+				# 流派色描边：2px 外圈，不碰卡面内部的镭射层
+				grid.add_child(_tint_wrap(
+					cards.make_card(card, _open_card.bind(str(id), 1), Callable(), GRID_SC),
+					UiTheme.archetype_color(GameData.card_tags(id))))
 		"augments":
-			grid.columns = 3
-			total = GameData.AUGMENTS.size()
-			for id in GameData.AUGMENTS:
-				var aug: Dictionary = GameData.AUGMENTS[id]
-				if not _match("%s %s %s %s" % [id, aug["name"],
+			# 天赋也做成卡面：4 列中卡，按 kind 分组（规则→牌组→数值→收益），
+			# 组顺序固定，找「改规则」的天赋时不用翻完整页。
+			grid.columns = 4
+			var aug_ids: Array = GameData.AUGMENTS.keys()
+			aug_ids.sort_custom(func(a, b) -> bool:
+				return _kind_order(str(GameData.AUGMENTS[a].get("kind", ""))) \
+					< _kind_order(str(GameData.AUGMENTS[b].get("kind", ""))))
+			total = aug_ids.size()
+			for aid in aug_ids:
+				var aug: Dictionary = GameData.AUGMENTS[aid]
+				if aug_filter != "" and str(aug["kind"]) != aug_filter:
+					continue
+				if not _match("%s %s %s %s" % [aid, aug["name"],
 						UiTheme.KIND_NAMES.get(aug["kind"], ""), aug["desc"]]):
 					continue
-				grid.add_child(_make_entry(
-					str(aug["name"]),
-					str(UiTheme.KIND_NAMES.get(aug["kind"], "")),
-					str(aug["desc"]),
-					UiTheme.kind_color(str(aug["kind"])),
-				))
+				grid.add_child(cards.make_augment(
+					str(aid), _open_augment.bind(str(aid)), AUG_SC))
 		"affixes":
 			grid.columns = 3
 			total = GameData.AFFIXES.size()
@@ -671,3 +702,189 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_card()
 	else:
 		_back()
+
+
+# ------------------------------------------------------------
+#  图鉴筛选与天赋卡面详情
+# ------------------------------------------------------------
+func _kind_order(kind: String) -> int:
+	match kind:
+		"rule":
+			return 0
+		"deck":
+			return 1
+		"num":
+			return 2
+		"meta":
+			return 3
+	return 9
+
+
+func _pick_card_filter(key: String) -> void:
+	card_filter = key
+	_render("cards", false)
+
+
+func _pick_aug_filter(key: String) -> void:
+	aug_filter = key
+	_render("augments", false)
+
+
+func _refresh_filters(kind: String) -> void:
+	if filter_row == null:
+		return
+	for c in filter_row.get_children():
+		filter_row.remove_child(c)
+		c.queue_free()
+	var show := kind == "cards" or kind == "augments"
+	filter_row.visible = show
+	if not show:
+		return
+	if kind == "cards":
+		_add_filter_chip("全部", card_filter == "", UiTheme.C_GOLD,
+			_pick_card_filter.bind(""))
+		for tag in ["压", "守", "穷", "快"]:
+			var t := str(tag)
+			_add_filter_chip(t, card_filter == t, UiTheme.archetype_color([t]),
+				_pick_card_filter.bind(t))
+	else:
+		_add_filter_chip("全部", aug_filter == "", UiTheme.C_GOLD,
+			_pick_aug_filter.bind(""))
+		for k in ["rule", "deck", "num", "meta"]:
+			var kk := str(k)
+			_add_filter_chip(str(UiTheme.KIND_NAMES[kk]), aug_filter == kk,
+				UiTheme.kind_color(kk), _pick_aug_filter.bind(kk))
+
+
+func _add_filter_chip(text: String, active: bool, tint: Color, on_pick: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.toggle_mode = true
+	b.button_pressed = active
+	b.custom_minimum_size = Vector2(76, 32)
+	b.add_theme_font_override("font", UiTheme.make_font())
+	b.add_theme_font_size_override("font_size", 14)
+	b.add_theme_color_override("font_color", UiTheme.C_TEXT if active else UiTheme.C_TEXT_DIM)
+	b.add_theme_color_override("font_hover_color", UiTheme.C_TEXT)
+	b.add_theme_stylebox_override("normal",
+		UiTheme.make_box(Color("#0D1512"), tint if active else Color("#22352C"), 8, 1))
+	b.add_theme_stylebox_override("hover",
+		UiTheme.make_box(Color("#13201A"), tint, 8, 1))
+	b.add_theme_stylebox_override("pressed",
+		UiTheme.make_box(Color("#1A2A22"), tint, 8, 2))
+	b.add_theme_stylebox_override("focus",
+		UiTheme.make_box(Color("#13201A"), tint, 8, 1))
+	b.pressed.connect(on_pick)
+	filter_row.add_child(b)
+
+
+func _tint_wrap(inner: Control, tint: Color) -> Control:
+	var wrap := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0, 0, 0, 0)
+	st.border_color = tint
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(12)
+	st.set_content_margin_all(2)
+	st.shadow_color = Color(tint.r, tint.g, tint.b, 0.28)
+	st.shadow_size = 7
+	wrap.add_theme_stylebox_override("panel", st)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(inner)
+	return wrap
+
+
+func _open_augment(id: String) -> void:
+	_detail_id = id
+	_detail_lv = 1
+	_detail_kind = "aug"
+	_fill_detail()
+	overlay.visible = true
+	overlay.modulate = Color(1, 1, 1, 0)
+	detail_box.pivot_offset = detail_box.size * 0.5
+	detail_box.scale = Vector2(0.94, 0.94)
+	var tw := overlay.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(overlay, "modulate:a", 1.0, 0.16)
+	tw.tween_property(detail_box, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _fill_aug_detail() -> void:
+	var aug: Dictionary = GameData.AUGMENTS[_detail_id]
+	var tint: Color = UiTheme.kind_color(str(aug["kind"]))
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	detail_box.add_child(top)
+	var title := Label.new()
+	title.text = "天赋详情"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	top.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+	var close := Button.new()
+	close.text = "关闭"
+	close.custom_minimum_size = Vector2(90, 42)
+	close.pressed.connect(_close_card)
+	top.add_child(close)
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 26)
+	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	detail_box.add_child(body)
+
+	body.add_child(cards.make_augment(_detail_id, Callable(), 1.15))
+
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.custom_minimum_size = Vector2(440, 0)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(right)
+
+	var name_label := Label.new()
+	name_label.text = str(aug["name"])
+	name_label.add_theme_font_size_override("font_size", 32)
+	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	right.add_child(name_label)
+
+	var kind_label := Label.new()
+	kind_label.text = "%s　·　%s" % [str(UiTheme.KIND_NAMES.get(aug["kind"], "")),
+		GameData.augment_mark(_detail_id)]
+	kind_label.add_theme_font_size_override("font_size", 16)
+	kind_label.add_theme_color_override("font_color", tint)
+	right.add_child(kind_label)
+
+	var desc := Label.new()
+	desc.text = str(aug["desc"])
+	desc.add_theme_font_size_override("font_size", 20)
+	desc.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(440, 0)
+	right.add_child(desc)
+
+	var grants: Array = GameData.augment_grants(_detail_id)
+	if grants.size() > 0:
+		var grants_title := Label.new()
+		grants_title.text = "会给这些牌："
+		grants_title.add_theme_font_size_override("font_size", 16)
+		grants_title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+		right.add_child(grants_title)
+		for g in grants:
+			var cid := str(g[0])
+			var cnt := int(g[1])
+			var line := "「%s」×%d" % [GameData.card_name_by_id(cid), cnt] if cnt > 0 \
+				else "「%s」" % GameData.card_name_by_id(cid)
+			var gl := Label.new()
+			gl.text = line
+			gl.add_theme_font_size_override("font_size", 15)
+			gl.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+			right.add_child(gl)
+			var gd := Label.new()
+			gd.text = GameData.card_desc_by_id(cid, 1)
+			gd.add_theme_font_size_override("font_size", 14)
+			gd.add_theme_color_override("font_color", Color(0.66, 0.64, 0.56))
+			gd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			gd.custom_minimum_size = Vector2(440, 0)
+			right.add_child(gd)
