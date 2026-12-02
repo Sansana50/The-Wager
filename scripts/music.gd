@@ -115,23 +115,28 @@ func _ensure_player() -> bool:
 	return true
 
 
-# 读原始 mp3 字节直接塞进 data。
-#
-# 为什么不是 load(TRACK)：这个引擎构建里 .mp3 没有 ResourceFormatLoader
-# （load 会报 "No loader found"），导入器也不会给它生成 .import ——
-# 试过 --import / --editor --quit 都不落盘。
-# 而 AudioStreamMP3.new().load_from_buffer() 在本版本里是空实现（data 仍是 0），
-# 只有直接赋 data 才会真的解析出帧数（实测 153.692 秒）。
+# 优先走 ResourceLoader（落到导入产物 .mp3str）：
+# 导出后的包里只打导入产物、不打源 mp3，FileAccess.file_exists(TRACK) 会 false，
+# 所以不能只靠读源文件。编辑器里导入产物由 .import 生成，两条路都能走。
+# 关于本引擎构建的旧坑（写在 .import 生成之前的结论）：
+# 当时没有 ResourceFormatLoader、--import 也不落盘，只能用 FileAccess 读源字节；
+# 现在 .import 有了，ResourceLoader.load 实测返回带完整 data 的 AudioStreamMP3。
 func _load_track() -> AudioStreamMP3:
-	if not FileAccess.file_exists(TRACK):
-		push_warning("music: 找不到 " + TRACK)
-		return null
-	var bytes := FileAccess.get_file_as_bytes(TRACK)
-	if bytes.is_empty():
-		push_warning("music: 读不出 " + TRACK)
-		return null
-	var s := AudioStreamMP3.new()
-	s.data = bytes
+	var s: AudioStreamMP3 = null
+	if ResourceLoader.exists(TRACK):
+		var res := ResourceLoader.load(TRACK)
+		if res is AudioStreamMP3:
+			s = res
+	if s == null:
+		if not FileAccess.file_exists(TRACK):
+			push_warning("music: 找不到 " + TRACK)
+			return null
+		var bytes := FileAccess.get_file_as_bytes(TRACK)
+		if bytes.is_empty():
+			push_warning("music: 读不出 " + TRACK)
+			return null
+		s = AudioStreamMP3.new()
+		s.data = bytes
 	# 整首循环。mp3 编码器在头尾各留了一点 padding，接缝处可能有一丝空气声；
 	# 这首开头是淡入的钢琴，实测听不出来。
 	s.loop = true

@@ -3,7 +3,7 @@
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
 > 已用 **Godot 4.7.2** 验证：46 个测试全部通过。
-> `build/` 里有一套 2026-11-27 打出的 exe / APK，之后又改了 30+ 个提交，**重新打包之前那份不是最新的**。
+> `build/` 里的 Windows 包已于 **2026-12-03** 用 `python tools/build_release.py` 重打（先跑 46 个测试再导出）；APK 仍是 11-27 的旧包，重导需先装 Android SDK + JDK 17（见「打包」一节）。
 
 ---
 
@@ -24,7 +24,7 @@
 | 渲染器 | `mobile`（`renderer/rendering_method.mobile="mobile"`），不是 forward_plus |
 | 窗口 | 基准 1280×720，`stretch/aspect="expand"`，可全屏 |
 | 版本控制 | 本地 git，分支 `main`，身份 `dsh-agent / dsh-agent@localhost` |
-| 打包 | `export_presets.cfg` 在仓库根；`build/` 里的 exe/apk 是 **2026-11-27** 打的，之后改了 30+ 个提交，需要重打 |
+| 打包 | `export_presets.cfg` 在仓库根；`python tools/build_release.py` 先跑全量测试再导出 Windows / Android。Windows 包已重打（12-03），Android 待装 SDK + JDK 17 |
 
 ### 四条常用命令
 
@@ -161,18 +161,19 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 手牌节奏 + limbo + seed | `combat.gd` `gambler.gd` | 开场抽 3、之后每回合抽 2、上限 6（超出上限的牌先留在手里，回合结束由玩家挑丢）；开局 3 筹码、每回合回 2；牌堆 limbo 修掉「抽到正在打的牌」；`setup(..., seed)` 可复现 |
 | 隐藏卡「底牌」 | `ace_shot.gd` | 零爆牌击败庄家·本尊掉落，图鉴不显示 |
 | Word/PDF 说明书 | `tools/build_doc.py` | 32 页，数字全部由 `tools/dump_content.gd` 从代码导出 |
+| 一键测试 / 出包 | `tools/run_tests.py` `tools/build_release.py` | `run_tests.py` 循环跑全部测试并按「退出码 / FAIL / SCRIPT ERROR」汇总；`build_release.py` 测试全绿后按预设导出，一条命令替代手敲 |
 
 ### 文档
 
-- **`docs/下注-转档_v1.docx` / `.pdf`**（29 页，B5）：完整转档 —— 三样东西、一局怎么走、牌组四层、天赋、十五种对手、骰子、四个流派、五篇关系散文、六个新职业、十张 B/C/D 卡、界面与新人指引。
-- **`docs/下注-介绍手册_v1.docx` / `.pdf`**（9 页）：给第一次坐到牌桌上的人，一分钟看懂一局。
+- **`docs/下注-转档_v1.docx` / `.pdf`**（A4，17 页）：完整转档 —— 三样东西、一局怎么走、牌组四层、天赋、十五种对手、骰子、四个流派、五篇关系散文、六个新职业、十张 B/C/D 卡、界面与新人指引。
+- **`docs/下注-介绍手册_v1.docx` / `.pdf`**（A4，4 页）：给第一次坐到牌桌上的人，一分钟看懂一局。
 - **`docs/平衡报告_v2.md`**：难度、收益、掉落的实测记录与待观察清单。
 - 源稿：`docs/转档_下注_v1.md`、`docs/介绍手册_v1.md`（改文字改这两份，再用排版脚本重新导出）。
 
 ## 5. 未完成 / 进行中
 
 1. ~~**平衡待定**~~：**2026-12-02 已用「B 档」敌人 AI 解决**。每个敌人按 `DEALER_AI` 专属打法挑牌、会收手 —— 押 1 的敌人改打 4 张（≈20/回合），押 2 的改打 2 张（≈39/回合，荷官 44），押 3 本尊仍 39。新手庄家与三个教学副本（`rule="tutorial"`）保持旧行为，教学台词里的「庄家回手 13」不受影响。实测胜率（玩家押 3）：tier1 ≈ 59-68%、账房 36%、荷官/本尊 ≈ 50-54%。`test_enemy_strength` 已按实测重填，另有 `test_enemy_ai` 锁打法表。**方案 A（2026-12-02）**：庄家最终伤害 `damage_mult = 1 + 6% × 阶段`（阶段 1→1.0、阶段 3→1.12、阶段 7→1.42），补上玩家靠牌组升级/天赋/词条拉开的成长差；教学 stage 0 恒 1.0。`test_enemy_ai` 锁了 1.0/1.18/1.42 三个值。
-2. **`build/` 需要重打**：现有 exe/apk 是 11-27 的，之后 30+ 提交没进包。
+2. ~~**`build/` 需要重打**~~：**2026-12-03 Windows 包已重打**（`python tools/build_release.py`，46 测试全绿后导出，exe 109 MB + pck 7.8 MB；顺手修了导出后音乐失效）。APK 还是 11-27 的，重导要先装 Android SDK + JDK 17。
 3. **敌人立绘是占位**：`assets/enemies/*.png` 由 `tools/gen_enemy_art.py` 程序生成，等真美术。
 4. ~~**每日挑战没有入口**~~：**2026-12-01 已做完**。主页「开始游戏」下方是「每日挑战 12 月 1 日」按钮
    （`menu.gd` 的 `_start_daily` → `Profile.daily_request`）。规则：固定普通场、**免入场费**、用你自己的牌组；
@@ -829,9 +830,9 @@ godot --path . res://ace_shot.tscn    # 底牌 vs 普通重注的对比图
 - **主页**：标题「下 注」呼吸金闪（正弦循环）、全部按钮金棕 stylebox + hover 抬升 1.04、进入场景黑幕淡入。
 - **过渡**：所有场景跳转走黑幕淡出（menu.gd `_go`），战斗/图鉴进入时淡入；黑幕插在背景之上、齿轮之下（保住「齿轮是最后一个子节点」的不变量，见 `test_scenes`）。
 - **截图模式不受影响**：`-- shot*` 参数下跳过所有动画，保证开发截图确定性。
-- **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、横屏 sensor_landscape）。`build/` 在 `.gitignore` 里（成品不进库，需要时再导）。导出需要先装模板（`AppData\Roaming\Godot\export_templates\4.7.2.stable\`）；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`；安卓导出若报 apksigner「拒绝访问」，把环境变量 `TMP/TEMP` 指到可写目录即可。**只在用户说「封装」时重新打包**（开发约定）。
+- **打包**：`export_presets.cfg` 两个预设 —— `Windows Desktop`（出 `build/下注_v1.0.exe`）与 `Android`（出 `build/下注_v1.0.apk`，arm64-v8a、横屏 sensor_landscape）。`build/` 在 `.gitignore` 里（成品不进库，需要时再导）。导出需要先装模板（`AppData\Roaming\Godot\export_templates\4.7.2.stable\`）；安卓还需 Android SDK（platform-tools / platforms;android-34 / build-tools;34.0.0）+ JDK 17，路径配在 Godot 编辑器设置 `export/android/android_sdk_path` 与 `export/android/java_sdk_path`；安卓导出若报 apksigner「拒绝访问」，把环境变量 `TMP/TEMP` 指到可写目录即可。**只在用户说「封装」时重新打包**（开发约定）；一次完成用 `python tools/build_release.py`（先跑全部测试再导出，`windows` 参数可只出 Windows 包）。2026-12-03 已按此重打 Windows 包；另外修了导出后音乐失效的坑：`music.gd` 原来只读源 mp3，而导出包里只有导入产物，现改为 `ResourceLoader.load()` 优先、`FileAccess` 兜底。
 - **签名密钥**：`xiazhu.keystore`（别名 xiazhu、密码 [REDACTED]）—— 安卓后续升级必须用同一把钥匙，**务必备份**。
-- **已出成品**：`build/下注_v1.0.exe` + `下注_v1.0.pck`（两文件放一起运行）、`build/下注_v1.0.apk`（已签名，可直装）。
+- **已出成品**：`build/下注_v1.0.exe` + `下注_v1.0.pck`（两文件放一起运行，**2026-12-03 重打**，含当前 46 测试版本）、`build/下注_v1.0.apk`（11-27 旧包，已签名可直装；新 APK 待 Android 环境）。
 - **图标**：`icon.png`（512×512，牌桌绿 + 金边 + 「注」）由 `tools/gen_icon.py` 生成，`project.godot` 的 `config/icon` 指向它；想换图标改脚本重跑，别手 P。
 - **存档位置变了**：游戏名改成「下注」后，`user://` 从 `AppData\Roaming\Godot\app_userdata\Roguelike Card M0` 变成 `...\app_userdata\下注`（存档/设置/镭射配置/卡牌覆盖都在里面）。老存档手动拷过去即可继续用。
 
