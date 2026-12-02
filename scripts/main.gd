@@ -69,8 +69,6 @@ var used_augments: Array = []
 var event_at := 0
 var event_pick: Dictionary = {}
 var _continues := 0          # 本局按过几次「继续」（加码用）
-var _run_fails := 0          # 交替克制：本局已经输过的场数，三败淘汰
-var _fail_boost: Dictionary = {}   # "阶段:场次" → 失败后对手追加的 tier 档
 var starter_choices: Array = []
 var combat: Combat = null
 var _loot_shown := 0
@@ -409,8 +407,6 @@ func _start_tutorial() -> void:
 	used_augments = []
 	starter_choices = []
 	_continues = 0
-	_run_fails = 0
-	_fail_boost = {}
 	run_hp = GameData.RUN_HP
 	run_hp_max = GameData.RUN_HP   # 教学局固定 100，不跟难度档位
 	var tut_deck: Array = GameData.TUTORIAL_DECK
@@ -629,8 +625,6 @@ func _start_run(daily_arg := false) -> void:
 	event_pick = {}
 	starter_choices = []
 	_continues = 0
-	_run_fails = 0
-	_fail_boost = {}
 
 	daily = daily_arg
 	if daily:
@@ -740,14 +734,6 @@ func _start_battle() -> void:
 		stage_fights = GameData.pick_stage(stage_index, Profile.mode, _rng)
 		fight_index = 0
 		new_stage = true
-	# 交替克制：这一场之前输过，就把对手换成更强的 tier（封顶 9）
-	var fail_key := _fail_key(stage_index, fight_index)
-	if _fail_boost.has(fail_key):
-		var boost := int(_fail_boost[fail_key])
-		var better := GameData.pick_opponent_of_tier(
-			mini(9, int(stage_fights[fight_index]["tier"]) + boost), _rng)
-		stage_fights[fight_index] = better
-
 	if new_stage:
 		# 血量只在新阶段回满：同一阶段里连打几场，血是攒着用的
 		run_hp = run_hp_max
@@ -908,10 +894,6 @@ func _loot_of_slot(i: int) -> int:
 #  输了就回这一场的开头：这就是「能无限重试」，也正是用户说的
 #  「好像只是能优化出牌，不是刷钱」。不做任何防作弊。
 # ============================================================
-func _fail_key(stage: int, fight: int) -> String:
-	return "%d:%d" % [stage, fight]
-
-
 func _save_run_point() -> void:
 	Profile.run = {
 		"mode": Profile.mode,
@@ -925,8 +907,6 @@ func _save_run_point() -> void:
 		"fight": fight_index,
 		"ace": ace_taken,
 		"continues": _continues,
-		"fails": _run_fails,
-		"fail_boost": _fail_boost.duplicate(),
 		"daily": daily,
 		"daily_day": daily_day,
 		"rng_state": _rng.state,
@@ -955,12 +935,6 @@ func _resume_run() -> void:
 	fight_index = int(r.get("fight", 0))
 	ace_taken = bool(r.get("ace", false))
 	_continues = int(r.get("continues", 0))
-	_run_fails = int(r.get("fails", 0))
-	var fb_v: Variant = r.get("fail_boost", {})
-	_fail_boost = {}
-	if typeof(fb_v) == TYPE_DICTIONARY:
-		for k in fb_v:
-			_fail_boost[str(k)] = int(fb_v[k])
 	daily = bool(r.get("daily", false))
 	daily_day = str(r.get("daily_day", ""))
 	var rs := int(r.get("rng_state", -1))
@@ -1178,33 +1152,21 @@ func _skip_loot() -> void:
 
 func _on_combat_lost() -> void:
 	Sfx.play("lose")
+	Profile.clear_run()   # 这一局已经结束，存档点作废
 	# 教学局输了也不结算 —— 新手不该在学规则的时候掉钱
 	if tutorial:
-		Profile.clear_run()
 		_tutorial_finish(false)
 		return
-	# 交替克制（2026-12-02）：输一场不终结整局 —— 重打这一场、换更强的对手；
-	# 三败才淘汰。血量按这一场打完时的本金算（不回血，那正是代价）。
-	_run_fails += 1
-	run_hp = maxi(1, combat.player.bankroll) if combat != null else run_hp
 	# 战利品三档都留不住：它本来就只在「撤离成功」那一刻才真正归你
 	run_loot_cards = []
-	if _run_fails < GameData.MAX_RUN_FAILS:
-		var key := _fail_key(stage_index, fight_index)
-		_fail_boost[key] = int(_fail_boost.get(key, 0)) + GameData.fail_boost(Profile.mode)
-		Profile.save_now()
-		overlays.notice("这一场输了 —— 换一个更难缠的对手重打（还剩 %d 次机会）。"
-			% (GameData.MAX_RUN_FAILS - _run_fails))
-		_start_battle()
-		return
-	# 三败：整局结束（存档点作废）
-	Profile.clear_run()
 	# 新手场是唯一的例外：输了只是这一局白打，牌组还在。
+	# 这是它存在的全部理由 —— 让你能拿新牌组去试，而不用赌上它。
 	if GameData.mode_loses_deck(Profile.mode):
 		if run_augments.has("policy"):
 			# 保单：这一局输了也不丢牌组（战利品照样丢）
 			pass
 		else:
+			# 不是删除：牌组进当铺，下一局起可以按身价的 60% 赎回来
 			Profile.pawn_active_deck()
 	Profile.save_now()
 	overlays.show_game_over()

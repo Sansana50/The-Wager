@@ -1577,28 +1577,6 @@ const STAGE_CHIP_EVERY := 3
 #  2026-12-02 三维难度（血量 140/120/100、战后回血、阶段 4/6/6 场）之后，
 #  旧的「本金 100」实测数字已作废；当前通过率见 docs/平衡报告_v2.md。
 const ENTRY_FEE := 100      # 普通场入场费（新手 0 / 困难 233）
-
-
-# 交替克制（2026-12-02）：输了不终结整局 —— 重打这一场，换更强的对手；
-# 最多三败才淘汰。普通 +2 档、困难 +1 档，tier 封顶 9。
-const MAX_RUN_FAILS := 3
-
-
-static func fail_boost(mode_id: String = MODE_NORMAL) -> int:
-	return 1 if mode_id == "hard" else 2
-
-
-# 从敌人表里抽一个指定 tier 的对手（失败重打时用来临场换强敌）
-static func pick_opponent_of_tier(tier: int, rng: RandomNumberGenerator = null) -> Dictionary:
-	var r := _rand(rng)
-	var t := clampi(tier, 1, 9)
-	var pool: Array = []
-	for opp in OPPONENTS:
-		if int(opp["tier"]) == t:
-			pool.append(opp)
-	if pool.is_empty():
-		return OPPONENTS[0].duplicate(true)
-	return pool[r.randi() % pool.size()].duplicate(true)
 const RUN_HP := 100         # 默认血量（教学局与兜底用）；三档实际血量见 MODES 的 hp 字段
 
 const MODE_ROOKIE := "rookie"
