@@ -209,17 +209,15 @@ float ridged(float x) {
 }
 
 vec3 style_lava(vec2 px, vec2 h, float phase) {
-	vec2 p = px / card_size * (2.2 + band_freq * 0.3);
+	vec2 p = px / card_size * (2.6 + band_freq * 0.3);
 	float n = ridged(vnoise(p + vec2(phase * 0.6, phase * 0.4)));
-	float n2 = ridged(vnoise(p * 2.0 + vec2(-phase * 0.5, phase * 0.3)));
-	float crack = smoothstep(0.72, 0.98, n) + smoothstep(0.80, 1.0, n2) * 0.60;
-	float glow = smoothstep(0.55, 0.95, n) * 0.35;
+	float n2 = ridged(vnoise(p * 2.1 + vec2(-phase * 0.5, phase * 0.3)));
+	// 细裂纹：只留噪声脊线本身（不做大块面），纹理一直画到卡边
+	float crack = smoothstep(0.88, 0.99, n) + smoothstep(0.92, 1.0, n2) * 0.55;
+	float glow = smoothstep(0.60, 0.95, n) * 0.22;
 	float pulse = 0.85 + 0.15 * sin(TIME * 1.6 + phase * 4.0);
 	vec3 hot = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.85, 0.35), pow(n, 3.0));
-	// 边缘淡出：贴边处不硬切，熔岩纹在卡边自然收暗
-	vec2 uv = px / card_size;
-	float edge = smoothstep(0.0, 0.055, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
-	return (vec3(0.25, 0.04, 0.02) * glow + hot * crack) * pulse * (0.45 + 0.55 * edge);
+	return (vec3(0.25, 0.04, 0.02) * glow + hot * crack) * pulse;
 }
 
 // 彩虹箔带：横向细密镭射条 + 三道宽彩虹反光，模拟真实全息卡的箔面
@@ -236,10 +234,13 @@ vec3 style_holo_band(vec2 px, vec2 h, float phase) {
 vec3 style_gold(vec2 px, vec2 h, float phase) {
 	vec2 uv = px / card_size;
 	float shade = 0.55 + 0.45 * sin(uv.x * 2.4 + uv.y * 1.2 + phase * 2.0);
-	vec3 gold = mix(vec3(0.55, 0.36, 0.10), vec3(1.0, 0.94, 0.62), shade);
-	float grain = hash21(floor(px * 0.7) + phase * 10.0);
+	// 更金一些：暖金底 + 极小的金扫光（白色扫光会把整卡刷成银白）
+	vec3 gold = mix(vec3(0.42, 0.23, 0.04), vec3(1.0, 0.86, 0.42), shade);
+	// 砂纹用低频 vnoise（平滑插值），逐像素 hash 会变成雪花屏
+	float grain = vnoise(px * 0.35 + vec2(phase * 3.0, 0.0)) * 0.6 + vnoise(px * 0.80 + vec2(0.0, phase * 2.0)) * 0.4;
 	float sweep = exp(-pow((uv.x + uv.y - fract(phase * 0.8 + hue_seed)) * 6.0, 2.0));
-	return gold * (0.95 + grain * 0.22 + sweep * 0.55);
+	vec3 sweep_tint = gold * 1.35;
+	return gold * (0.95 + grain * 0.15) + sweep_tint * sweep * 0.30;
 }
 
 // 光变油墨：青绿↔紫随卡面位置缓慢切换，带细密油墨颗粒（真实光变油墨工艺）
@@ -249,8 +250,9 @@ vec3 style_color_shift(vec2 px, vec2 h, float phase) {
 	vec3 c1 = vec3(0.10, 0.85, 0.55);
 	vec3 c2 = vec3(0.55, 0.25, 0.95);
 	vec3 col = mix(c1, c2, 0.5 + 0.5 * sin(k * 6.28318));
-	float grain = hash21(floor(px * 0.9));
-	col *= 0.35 + 0.15 * grain;
+	// 油墨颗粒用低频噪声（逐像素 hash 会像雪花屏）
+	float grain = vnoise(px * 0.30 + vec2(phase * 2.0, 0.0));
+	col *= 0.38 + 0.16 * grain;
 	float sweep = exp(-pow((uv.x - fract(phase * 0.7 + 0.3)) * 5.0, 2.0));
 	return col + vec3(0.25) * sweep;
 }
