@@ -1067,12 +1067,12 @@ const AUGMENTS := {
 	"pawn": {"name": "典当", "kind": "rule", "desc": "回合开始时若手牌 ≥4 张，当掉最不值钱的一张换 3 个筹码（每场最多 2 次）。"},
 	"continue_run": {"name": "续摊", "kind": "meta", "desc": "撤离结算时可以「续摊」：在同一阶段立刻再开一局，战利品从零开始。"},
 	"all_in": {"name": "全押", "kind": "rule", "desc": "手牌上限 -1，但所有押注的倍率涨幅 +1（押 1 +2 / 押 2 +4 / 押 3 +7），每张牌爆率 +5%。"},
-	"buy_life": {"name": "买命", "kind": "defend", "desc": "本局血量上限 +25%。"},
-	"insurance_box": {"name": "保险箱", "kind": "defend", "desc": "保险每回合保留，但最多存 6 点。"},
-	"deterrence": {"name": "威慑", "kind": "defend", "desc": "庄家每次收手的伤害 -1。"},
-	"all_or_nothing": {"name": "梭哈", "kind": "chance", "desc": "每张牌有 70% 概率让本次倍率涨幅 ×2。"},
-	"mind_reading": {"name": "读心", "kind": "chance", "desc": "每场战斗的第一张牌必定不爆，且额外 +2 倍率。"},
-	"card_reading": {"name": "知牌", "kind": "resource", "desc": "开局多 1 点保险；首回合多抽 1 张牌。"},
+	"buy_life": {"name": "买命", "kind": "rule", "desc": "本局血量上限 +25%。"},
+	"insurance_box": {"name": "保险箱", "kind": "rule", "desc": "保险每回合保留，但最多存 6 点。"},
+	"deterrence": {"name": "威慑", "kind": "rule", "desc": "庄家每次收手的伤害 -1。"},
+	"all_or_nothing": {"name": "梭哈", "kind": "rule", "desc": "每张牌有 70% 概率让本次倍率涨幅 ×2。"},
+	"mind_reading": {"name": "读心", "kind": "rule", "desc": "每场战斗的第一张牌必定不爆，且额外 +2 倍率。"},
+	"card_reading": {"name": "知牌", "kind": "rule", "desc": "开局多 1 点保险；首回合多抽 1 张牌。"},
 }
 
 # 天赋的效果标记：一个字 + 一族颜色。
