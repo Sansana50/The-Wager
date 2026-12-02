@@ -611,6 +611,16 @@ func _bust_chance_for(side: Gambler, card: Dictionary, bet: int) -> float:
 	return chance
 
 
+# 玩家「现在打这张牌」的实际成功率（0~1）：押注卡和悬停预览都读它，
+# 这样「加倍 +15% 爆率 / 读心首张必不爆 / 绝处逢生免一次」都会直接反映在界面数字上。
+func play_success_chance(card: Dictionary, bet: int) -> float:
+	if player.bust_immune > 0:
+		return 1.0
+	if _has_aug("mind_reading") and not mind_used:
+		return 1.0
+	return clampf(1.0 - _bust_chance_for(player, card, bet), 0.0, 1.0)
+
+
 # 这一方的基础兑现系数（庄家 0.8、玩家 0.4）。
 # 兑现系数的加成必须按「谁的牌」算，不能写死玩家那一边。
 func _base_cash(side: Gambler) -> float:

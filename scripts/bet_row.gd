@@ -101,6 +101,10 @@ func rebuild() -> void:
 		var bet := idx + 1
 		var gain: int = m.combat.player.bet_gain(bet)
 		var rate: float = clampf(1.0 - m.combat.player.next_bust_chance(bet), 0.0, 1.0)
+		# 悬停某张手牌时按这张牌算：加倍 +15% 爆率、读心首张必不爆都会反映到数字上
+		var hover_card: Dictionary = m._hovered_card()
+		if not hover_card.is_empty():
+			rate = m.combat.play_success_chance(hover_card, bet)
 
 		info["gain"].text = "+%d" % gain
 		info["rate"].text = "%s%d%%" % [rate_icon(rate), int(round(rate * 100.0))]

@@ -156,6 +156,53 @@ func _init() -> void:
 	main.combat.aug_ids = []
 	main._end_preview()
 
+	print("== 动爆率的卡：押注卡成功率跟着悬停变 ==")
+	main._end_preview()
+	main.combat.aug_ids = []
+	main.selected_bet = 1
+	main.combat.player.chips = 9
+	main.combat.player.insurance = 0
+	main.combat.player.hand = [
+		GameData.make_card("guard", 1, ""),
+		GameData.make_card("double", 1, ""),
+	]
+	main._refresh_ui()
+	await self.process_frame
+	await self.process_frame
+	var base_rate: String = str(main.bet_cards[0]["rate"].text)
+	hover(card_center(1))
+	var dbl_rate: String = str(main.bet_cards[0]["rate"].text)
+	check(base_rate != dbl_rate,
+		"悬停「加倍」后押注成功率变化：%s → %s" % [base_rate, dbl_rate])
+	check(dbl_rate.contains("75%"),
+		"加倍卡 +15%% 爆率：押 1 成功率应为 75%%（实际 %s）" % dbl_rate)
+	hover(Vector2(640.0, 120.0))
+	check(str(main.bet_cards[0]["rate"].text) == base_rate,
+		"移开之后成功率回到基础值 %s" % base_rate)
+
+	print("== 梭哈：只关倍率/收手，保险照常 ==")
+	main._end_preview()
+	main.combat.aug_ids = ["all_or_nothing"]
+	main.selected_bet = 1
+	main.combat.player.chips = 9
+	main.combat.player.insurance = 0
+	main.combat.player.hand = [
+		GameData.make_card("guard", 1, ""),
+		GameData.make_card("press", 1, ""),
+	]
+	main._refresh_ui()
+	await self.process_frame
+	await self.process_frame
+	hover(card_center(0))
+	check(main.multiplier_label.text == "×1.0",
+		"梭哈下倍率不写增量：%s" % main.multiplier_label.text)
+	check(not str(main.end_turn_button.text).contains("→"),
+		"梭哈下收手不写增量：%s" % main.end_turn_button.text)
+	check(main.bankroll_ins_bar.value > 0.0,
+		"梭哈下保险仍照常预览（蓝段 %.0f）" % main.bankroll_ins_bar.value)
+	main.combat.aug_ids = []
+	main._end_preview()
+
 	print("")
 	if fails == 0:
 		print("ALL PASS")

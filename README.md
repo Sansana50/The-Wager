@@ -106,7 +106,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 只有键盘 `ui_cancel`（关覆盖层，5 个文件各写一遍）。其余全是 `gui_input` + 鼠标轮询：
 
-- 悬停查看：`main._process()` 里 `_update_preview_at(get_global_mouse_position())`（单源轮询，**不要改回 `mouse_entered` 信号**，以前两套驱动打架出过三个 bug）。2026-12-02 起悬停**只抬牌 + 记录命中**，不再显示「打之前的数 → 打之后的数」——梭哈 / 全押会把结果提前剧透，和「赌博 = 不完全信息」冲突。
+- 悬停查看：`main._process()` 里 `_update_preview_at(get_global_mouse_position())`（单源轮询，**不要改回 `mouse_entered` 信号**，以前两套驱动打架出过三个 bug）。悬停显示「打之前的数 → 打之后的数」；**唯一例外是梭哈**（70% 概率本次涨幅 ×2）——有它在场只关倍率/收手两项，筹码/保险照常显示。押注卡的成功率也按悬停的那张牌实时算（加倍 +15% 爆率、觉察 −cut、读心首张必不爆都会变数字）。
 - 庄家手牌翻面：同样在 `_process` 里 `_update_dealer_hover(mouse)`。
 
 ### 3.5 存档：5 个 `user://` 文件 + 无痕模式
@@ -422,7 +422,7 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
   - 成功率按风险上色（90% 绿 / 80% 黄 / 65% 红）；底栏的箭头**只表示「打出这张牌之后」**
 - **骰子判定**：每次押注都掷两个十面骰（十位 + 个位），`掷出值 ≤ 成功率` 就是成功
   - 骰子**不是演出**：UI 先掷出一个 0..1 的值写进 `forced_bet_roll`，战斗用这个值判定 —— 屏幕上的点数和结果是同一个数
-  - 判定概率含卡牌修正（「加倍」会额外 -15% 成功率），所以骰子显示的目标值可能和押注卡片上的数字不同
+  - 判定概率含卡牌修正（「加倍」会额外 -15% 成功率），所以骰子显示的目标值可能和押注卡片上的数字不同；押注卡本身按悬停牌实时显示这个实际成功率（如押 1 基础 90%，悬停「加倍」变 75%）
   - **缓出计数**（`scripts/dice_overlay.gd` 的 `play()`）：先亮 `需要 ≤ N`，数字从 00 数到结果，`1 - pow(1-p, 2.6)` 前快后慢；越过成功线的那一帧由绿（`#7ED8A0`）转红（`#D2685A`）
   - 时间线 `0.10 淡入 + 1.20 计数 + 0.35 停留 + 0.15 淡出 = 1.8 秒`（吃「演出速度」系数：快 0.84 秒）
   - 滚动满 0.3 秒后，点击 / 空格 / 回车 = 直接落定（`scripts/dice_overlay.gd` 的 `_input` 吃掉这一下，不会顺手打出牌）
@@ -490,7 +490,7 @@ Condition "!is_valid()" is true                           # PCRE 不认 \u2013�
   - 和悬停预览共用同一个每帧轮询的数据源，所以同一时刻只会有一张牌抬着
   - 不吃「悬停预览」开关——那个关的是数字闪动，卡在动是另一回事
 - **悬停查看**：鼠标停在自己手牌上，牌抬起并高亮，右下角显示打出后的变化（倍率 `×a → ×b`、收手 `a → b`、筹码 `a → b`、保险预览蓝段）
-  - **唯一例外：梭哈**（70% 概率本次涨幅 ×2）这类「结果本身带随机」的天赋——有它在场时只抬牌、不写任何增量，避免把概率结果提前算出来（2026-12-02 按用户要求：其他可预测，有概率的不预测）
+  - **唯一例外：梭哈**（70% 概率本次涨幅 ×2）这类「结果本身带随机」的天赋——有它在场时**只关倍率/收手**两项的增量，筹码/保险照常显示，避免把概率结果提前算出来（2026-12-02 按用户要求：其他可预测，有概率的不预测）
   - 由 `_process` 每帧轮询驱动，**不接 `mouse_entered` / `mouse_exited`**：那两个信号的到达顺序不可靠，上一张卡的 `mouse_exited` 迟到会把下一张刚亮起来的预览清掉
 - **悬停查看**：鼠标停在对手手牌上，显示详细描述
 - 主页 → 游戏 / 卡组 / 卡店 / 图鉴 → 主页，场景互跳
@@ -646,7 +646,7 @@ godot --headless --path . --script res://tests/test_stage.gd      # 阶段 / 掉
 godot --headless --path . --script res://tests/test_stage_odds.gd # 通关率估算（慢）
 godot --headless --path . --script res://tests/test_cards.gd      # 卡实例 / 等级 / 词条
 godot --headless --path . --script res://tests/test_juice.gd      # 界面数字 vs 战斗层
-godot --headless --path . --script res://tests/test_preview.gd    # 悬停预览：倍率/收手/筹码增量，梭哈在场时不写增量
+godot --headless --path . --script res://tests/test_preview.gd    # 悬停预览：倍率/收手/筹码增量；梭哈只关倍率/收手；押注成功率随悬停牌变（加倍 75%）
 godot --headless --path . --script res://tests/test_extract_flow.gd # 撤离点「继续」真的能开下一场
 godot --headless --path . --script res://tests/test_card_layout.gd  # 卡面文案不超行、比例 734:1024
 godot --headless --path . --script res://tests/test_fusion.gd      # 合成：3 同名同级→1 高一级、无词条
@@ -715,7 +715,7 @@ godot --path . res://main.tscn     -- shotloot      # 战利品三选一
 godot --path . res://main.tscn     -- shotdice      # 骰子判定（两个十面骰落定）
 godot --path . res://main.tscn     -- shotsettings   # 局内设置覆盖层
 godot --path . res://main.tscn     -- shotabandon   # 设置里点「返回主页」后的确认框
-godot --path . res://main.tscn     -- shotpreview   # 悬停预览（锁住第一张手牌；梭哈天赋下只抬牌不显示增量）
+godot --path . res://main.tscn     -- shotpreview   # 悬停预览（锁住第一张手牌；梭哈天赋下不显示倍率/收手增量）
 godot --path . res://main.tscn     -- shothover     # 扇形手牌 + 悬停抽出一张
 godot --path . res://main.tscn     -- shotmany      # 9 张手牌：扇形自动压紧
 godot --path . res://main.tscn     -- shotplay      # 出牌飞行（半路）

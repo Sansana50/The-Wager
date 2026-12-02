@@ -1677,8 +1677,8 @@ func _apply_hand_tilt(index: int, mouse: Vector2) -> void:
 	var slot := s["slot"] as Control
 	if card == null or slot == null:
 		return
-	# 用 slot 的矩形算相对位置 —— 卡片自己抬起来后 rect 会变大，用它算会抖
-	var r := slot.get_global_rect()
+	# 用静止落位框算相对位置 —— 实时 rect 会随抬起/散开动画移动，用它算会抖
+	var r := _hand_slot_rect(index)
 	var t := clampf((mouse.x - r.position.x) / maxf(r.size.x, 1.0), 0.0, 1.0)
 	# 扇形本来就带一个底角，跟手倾斜叠在它上面
 	var base_rot: float = slot.get_meta("rot", 0.0)
@@ -1705,13 +1705,23 @@ func _show_preview(index: int) -> void:
 		return
 	_preview_blocked = -1
 	_reset_preview_labels()   # 先把上一张牌的增量擦掉，再写这一张的
-	# 梭哈（all_or_nothing）：每张牌 70% 概率让本次倍率涨幅 ×2 —— 结果不确定，
-	# 悬停不能替玩家把这一下的数值算出来（2026-12-02 用户只要求去掉这类剧透）。
-	# 其它情况（含全押 all_in：只加爆率、不改数值）照常显示「打出去会变成多少」。
-	if _preview_has_random_aug():
-		return
+	# 押注卡的成功率要跟着「悬停的是哪张牌」走（加倍 +15%、觉察 −cut 等爆率修正），
+	# 平移进去再重建一次，让 bet_row 用 _hovered_card() 算真实值。
+	if bet_ui != null:
+		bet_ui.rebuild()
 	var b: Dictionary = p["before"]
 	var a: Dictionary = p["after"]
+	# 梭哈（all_or_nothing）：每张牌 70% 概率让本次倍率涨幅 ×2 —— 结果不确定，
+	# 悬停不能替玩家把这一下的数值算出来（2026-12-02 用户只要求去掉这类剧透）。
+	# 只关「倍率/收手」这两项；筹码/保险是确定的，照常显示，别把整张预览都掐掉。
+	if _preview_has_random_aug():
+		if int(a["chips"]) != int(b["chips"]):
+			chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
+			_pulse(chips_label)
+		if int(a["insurance"]) != int(b["insurance"]):
+			_set_bar_text(bankroll_bar_text, int(a["bankroll"]), int(a["insurance"]),
+				combat.player.max_bankroll, bankroll_ins_bar)
+		return
 
 	multiplier_label.text = "×%.1f → ×%.1f" % [b["multiplier"], a["multiplier"]]
 	_pulse(multiplier_label)
@@ -1728,11 +1738,18 @@ func _show_preview(index: int) -> void:
 
 
 # 梭哈：每张牌 70% 概率让本次倍率涨幅 ×2 —— 预览算出来的「→ ×N」只对一半的出牌成立，
-# 提前摊开就等于替玩家掷骰子。有它的时候悬停只还原数值、不写增量。
+# 提前摊开就等于替玩家掷骰子。有它的时候倍率/收手不写；筹码/保险照常。
 func _preview_has_random_aug() -> bool:
 	if combat == null:
 		return false
 	return combat.aug_ids.has("all_or_nothing")
+
+
+# 当前悬停的那张手牌（没有就返回空字典）——押注卡的成功率按它算卡牌修正
+func _hovered_card() -> Dictionary:
+	if combat == null or _hand_hover < 0 or _hand_hover >= combat.player.hand.size():
+		return {}
+	return combat.player.hand[_hand_hover]
 
 
 # 预览只写「有变化的那几格」，所以换一张牌之前必须先还原 ——
@@ -1755,6 +1772,8 @@ func _end_preview() -> void:
 	_preview_blocked = -1
 	_set_hand_lift(-1, Vector2.ZERO)
 	_refresh_bar()
+	if bet_ui != null:
+		bet_ui.rebuild()   # 悬停牌一走，押注成功率回到基础值
 
 
 func _pulse(label: Label) -> void:
@@ -1841,15 +1860,20 @@ func _preview_hit(mouse: Vector2) -> int:
 		return -1
 	# 已经抬起的那张优先：它放大后盖住了右边的邻居，如果不优先，
 	# 判定会跳到邻居身上，两张牌来回抢（表现为一上一下地抖）。
+	# 切换只认「静止落位框」：它不随抬起/散开动画移动，鼠标在交界处不会一帧换一张。
 	if _hand_hover >= 0 and _hand_hover < hand_slots.size():
-		# 只用静止落位框：抬起的那张放大后形状盖住邻居中心，
-		# 用多边形判定会把邻居的点击/悬停抢走（手牌压紧后尤其明显）
 		if _hand_hit_at(_hand_hover, mouse, true):
 			return _hand_hover
-	# 倒序 = 从画在最上面的那张开始找，和视觉层叠顺序一致
+		for i in range(hand_slots.size() - 1, -1, -1):
+			if i != _hand_hover and _hand_hit_at(i, mouse, true):
+				return i
+		# 都不在静止框里：还在抬起那张的放大/散开范围（静止框外扩 24px）就保持，
+		# 移出去才放下 —— 否则鼠标刚出框、卡一缩，又落回框外/框内来回抖。
+		if _hand_slot_rect(_hand_hover).grow(24.0).has_point(mouse):
+			return _hand_hover
+		return -1
+	# 没有抬起的牌：静止框优先，卡角（旋转后伸出槽位的几像素）用多边形兜底
 	for i in range(hand_slots.size() - 1, -1, -1):
-		if i == _hand_hover:
-			continue
 		if _hand_hit_at(i, mouse):
 			return i
 	return -1
@@ -1862,20 +1886,33 @@ func _preview_hit(mouse: Vector2) -> int:
 # 大出 10~15%，相邻两张的 AABB 在底部交界处互相覆盖。鼠标停在那条缝里，
 # 两张牌就来回抢 hover —— 玩家报的「从牌上移到这个位置卡牌会抖动」就是它。
 # 改成四角多边形判定之后，AABB 的虚胖部分不再参与，交界处不抢了。
-func _hand_hit_at(i: int, mouse: Vector2, box_only := false) -> bool:
+# 一张手牌的「静止落位框」：槽位最终停下的位置（不含抬起/散开动画的位移）。
+# 命中判定必须用它 —— 用 get_global_rect() 会在动画过程中每帧移动，
+# 鼠标停在两张牌交界处时会一帧命中、一帧落空，表现为卡牌来回抖（2026-12-02 用户报）。
+func _hand_slot_rect(i: int) -> Rect2:
 	if hand_row == null or i < 0 or i >= hand_slots.size():
-		return false
-	var c := hand_slots[i]["slot"] as Control
-	if c == null:
+		return Rect2()
+	var slot := hand_slots[i]["slot"] as Control
+	if slot == null:
+		return Rect2()
+	var base: Vector2 = slot.get_meta("base", slot.position)
+	var off := slot.position - base
+	return Rect2(slot.get_global_rect().position - off, slot.size)
+
+
+func _hand_hit_at(i: int, mouse: Vector2, box_only := false) -> bool:
+	var r := _hand_slot_rect(i)
+	if r.size == Vector2.ZERO:
 		return false
 	# 左右只各放 2px：放 8px 时，叠放间距压到 80px 后相邻牌判定区互相覆盖，
 	# 鼠标停在右边那张的左上角会先命中邻居（倒序扫描）。2px 只补亚像素缝。
-	if c.get_global_rect().grow_individual(2.0, 0.0, 2.0, 0.0).has_point(mouse):
+	if r.grow_individual(2.0, 0.0, 2.0, 0.0).has_point(mouse):
 		return true
 	if box_only:
 		return false
-	if c.get_child_count() > 0:
-		var card := c.get_child(0) as Control
+	var slot := hand_slots[i]["slot"] as Control
+	if slot != null and slot.get_child_count() > 0:
+		var card := slot.get_child(0) as Control
 		if card != null:
 			return _rotated_poly_hit(card, mouse)
 	return false
