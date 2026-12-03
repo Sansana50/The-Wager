@@ -193,8 +193,9 @@ var overlay_box: VBoxContainer
 
 
 func _ready() -> void:
-	# 手柄：任天堂布局（A=右=确认、B=下=取消）
+	# 手柄：按设备名自动选布局（Xbox=标准、Switch=任天堂），插拔时重绑
 	Pad.register()
+	Pad.watch_connection()
 	# 触屏设备上走「点选预览」分支；桌面仍是鼠标悬停那一套
 	_touch_mode = DisplayServer.is_touchscreen_available()
 	Settings.ensure_loaded()
@@ -2370,15 +2371,23 @@ func _restart() -> void:
 
 # Esc：只关自己打开的面板，绝不「返回主页」。
 # 战斗里按一下 Esc 就把进行中的一局连牌组一起丢掉，是比「没反应」坏得多的体验。
+func _input(event: InputEvent) -> void:
+	# 战斗进行中优先把手柄交给战斗操作：押注按钮拿到焦点后，焦点导航会抢走
+	# 方向键（玩家会感觉「手柄在战斗里没用」）。菜单/面板仍走焦点导航。
+	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return
+	if combat == null or combat.finished or input_locked:
+		return
+	if overlay != null and overlay.visible:
+		return
+	var pad_action := Pad.handle_event(event)
+	if pad_action == &"":
+		return
+	_pad_action(pad_action)
+	get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	# 手柄：有焦点控件时交给 GUI 焦点导航（菜单/面板按钮），否则走战斗逻辑
-	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
-		if get_viewport().gui_get_focus_owner() == null:
-			var pad_action := Pad.handle_event(event)
-			if pad_action != &"":
-				_pad_action(pad_action)
-				get_viewport().set_input_as_handled()
-				return
 	# 触屏点选预览：点空白处收起，不会打出（点在手牌/按钮上的事件已被它们消费）
 	if _touch_mode and _touch_pending >= 0:
 		var touch := event as InputEventMouseButton

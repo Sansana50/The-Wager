@@ -4,6 +4,7 @@ const UiTheme = preload("res://scripts/ui_theme.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Settings = preload("res://scripts/settings.gd")
+const Pad = preload("res://scripts/pad.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
 var _title: Label
@@ -14,6 +15,9 @@ var _vault_layer: Control = null # 牌库的二级菜单
 
 
 func _ready() -> void:
+	# 手柄：主页也要能用（方向键/A/B）。布局按设备名自动判断。
+	Pad.register()
+	Pad.watch_connection()
 	theme = UiTheme.build_theme()
 	Sfx.setup(self)
 	UiTheme.add_background(self)

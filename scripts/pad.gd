@@ -19,8 +19,12 @@ const LAYOUT_STANDARD := "standard"
 # 摇杆推住时的重复节流（毫秒）
 const AXIS_REPEAT_MS := 180
 
+# 设备名里带这些词的，按任天堂布局（A=右/B=下/X=上/Y=左）；
+# 其余（Xbox 360/Xbox One/DualShock 等）按标准布局（A=下/B=右/X=左/Y=上）。
+const NINTENDO_NAMES := ["nintendo", "switch", "joy-con", "joycon", "pro controller"]
+
 static var _registered := false
-static var _layout := LAYOUT_NINTENDO
+static var _layout := LAYOUT_STANDARD
 static var _last_axis_ms := 0
 
 
@@ -32,14 +36,33 @@ static func set_layout(v: String) -> void:
 	_layout = v
 
 
-static func register() -> void:
-	if _registered:
-		return
+# 按当前连接的手柄名字判断布局；没有手柄时用标准布局（Xbox 系最常见）。
+static func detect_layout() -> String:
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return LAYOUT_STANDARD
+	var name := Input.get_joy_name(int(pads[0])).to_lower()
+	for key in NINTENDO_NAMES:
+		if name.contains(str(key)):
+			return LAYOUT_NINTENDO
+	return LAYOUT_STANDARD
+
+
+# force_layout 传空串 = 自动检测；测试里可以显式指定。
+static func register(force_layout := "") -> void:
+	_layout = str(force_layout) if str(force_layout) != "" else detect_layout()
 	_registered = true
 	# 自定义动作（不覆盖内置 ui_*）
 	for a in [&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet"]:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
+
+	# 重绑前先清掉旧的 joypad 事件：手柄插拔/换布局时不能越绑越多
+	for a in [&"ui_accept", &"ui_cancel", &"ui_left", &"ui_right", &"ui_up", &"ui_down",
+			&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet"]:
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+				InputMap.action_erase_event(a, ev)
 
 	var accept := JOY_BUTTON_A
 	var cancel := JOY_BUTTON_B
@@ -139,3 +162,13 @@ static func _action_for_button(button: int) -> StringName:
 		JOY_BUTTON_DPAD_DOWN:
 			return &"ui_down"
 	return &""
+
+
+# 插拔手柄后重新检测布局并重绑（菜单/战斗场景各连一次即可）。
+static func watch_connection() -> void:
+	if not Input.joy_connection_changed.is_connected(_on_joy_changed):
+		Input.joy_connection_changed.connect(_on_joy_changed)
+
+
+static func _on_joy_changed(_device: int, _connected: bool) -> void:
+	register()

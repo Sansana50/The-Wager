@@ -109,9 +109,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 - 悬停查看（桌面）：`main._process()` 里 `_update_preview_at(get_global_mouse_position())`（单源轮询，**不要改回 `mouse_entered` 信号**，以前两套驱动打架出过三个 bug）。悬停显示「打之前的数 → 打之后的数」；**唯一例外是梭哈**（70% 概率本次涨幅 ×2）——有它在场只关倍率/收手两项，筹码/保险照常显示。押注卡的成功率也按悬停的那张牌实时算（加倍 +15% 爆率、觉察 −cut、读心首张必不爆都会变数字）。
 - 庄家手牌翻面（桌面）：同样在 `_process` 里 `_update_dealer_hover(mouse)`。
 - 触屏（`_touch_mode = DisplayServer.is_touchscreen_available()`）：**点一下选中预览、再点同一张才打出**，点空白取消；点庄家牌翻看、再点收起。第一下点击放在教学联锁之前，不会弹「先做这一步」。
-- 手柄（`scripts/pad.gd`，默认任天堂布局，`InputMap` 动作由 `Pad.register()` 注册）：
+- 手柄（`scripts/pad.gd`，按设备名自动判断布局：Xbox 系=标准布局、Switch/任天堂系=任天堂布局，`InputMap` 动作由 `Pad.register()` 注册；插拔手柄自动重绑）：
 
-| 手柄 | 物理位置（Switch） | 作用 |
+| 手柄 | 物理位置（Switch / Xbox 标准布局） | 作用 |
 |---|---|---|
 | A | 右 | 确认：菜单里按按钮；战斗里两段式（第一下选中预览、第二下打出） |
 | B | 下 | 取消：取消选中 / 关闭面板 |
@@ -120,7 +120,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | X | 上 | 翻看庄家牌（循环，到头收起） |
 | L / R 肩键 | — | 押注档位上一档 / 下一档 |
 
-Godot 的 `JOY_BUTTON_*` 按 Xbox 物理位置命名（A=下、B=右、X=左、Y=上），Switch 手柄物理位置相反，所以 `pad.gd` 按 `LAYOUT_NINTENDO` / `LAYOUT_STANDARD` 切换映射。手柄事件在没有焦点控件时由 `main._unhandled_input` 交给 `Pad.handle_event()`；有焦点控件时交给 Godot 内置焦点导航。
+Godot 的 `JOY_BUTTON_*` 按 Xbox 物理位置命名（A=下、B=右、X=左、Y=上），Switch 手柄物理位置相反，所以 `pad.gd` 按设备名（`Input.get_joy_name()` 含 nintendo/switch/joy-con/pro controller → 任天堂布局，其余 → 标准布局）选映射；插拔手柄触发 `Input.joy_connection_changed` 自动重绑。战斗进行中手柄事件走 `main._input()`（优先于焦点导航，避免押注按钮抢键）；菜单/面板走 Godot 内置焦点导航。
 
 ### 3.5 存档：5 个 `user://` 文件 + 无痕模式
 

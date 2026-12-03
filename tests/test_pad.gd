@@ -69,6 +69,9 @@ func _init() -> void:
 	await self.process_frame
 	await self.process_frame
 
+	# 测试环境可能没有手柄（自动检测会回退标准布局），显式按任天堂布局验证
+	Pad.register(Pad.LAYOUT_NINTENDO)
+
 	# ---- 1) 映射注册 ----
 	print("— 任天堂布局映射 —")
 	check(Pad.layout() == Pad.LAYOUT_NINTENDO, "默认布局是任天堂")
@@ -145,6 +148,24 @@ func _init() -> void:
 		var pend: int = main._pad_pending
 		pad(&"ui_cancel")
 		check(pend == 0 and main._pad_pending == -1, "选中后取消：预览消失、不出牌")
+
+	# ---- 4) 真实输入事件路径（_input → Pad.handle_event → _pad_action）----
+	print("— 真实事件注入 —")
+	main.input_locked = false
+	root.gui_release_focus()
+	main._pad_hand = -1
+	main._pad_pending = -1
+	Input.parse_input_event(joy_btn(JOY_BUTTON_DPAD_RIGHT))
+	await self.process_frame
+	await self.process_frame
+	check(main._pad_hand == 0, "真实事件：十字右到达 _input，选中第 1 张")
+	main._pad_hand = 0
+	main._pad_pending = -1
+	Input.parse_input_event(joy_btn(JOY_BUTTON_B))
+	await self.process_frame
+	await self.process_frame
+	check(main._pad_pending == 0, "真实事件：B（任天堂确认）第一下只选中预览")
+	main._pad_pending = -1
 
 	print("")
 	if fails == 0:
