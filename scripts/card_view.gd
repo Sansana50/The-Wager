@@ -167,6 +167,15 @@ var _measure_cache: Dictionary = {}
 var _measure_font_cache: Font = null
 
 
+# 卡面描述不带句尾「。」：中文没有标点禁则，Label 换行时经常把句号单独甩到
+# 下一行，变成一个悬空的墨点（当铺尺寸 11/108 张、卡店与手牌各 9/108 张会这样）。
+# 卡牌游戏本来也不在描述末尾加点；GameData 里的原文不动（图鉴/日志照旧带句号）。
+static func face_desc(text: String) -> String:
+	if text.ends_with("。"):
+		return text.substr(0, text.length() - 1)
+	return text
+
+
 # desc 区能塞下的最大字号。短文本直接返回原字号（大多数卡走这条快路）。
 func _fit_font_size(text: String, size: int, width: float, height: float) -> int:
 	if text.length() <= 22 or width <= 4.0:
@@ -383,7 +392,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		vb.add_child(rule)
 
 	# 效果描述（战斗手牌传 desc_override 动态文案，其余用原版）
-	var desc_text := desc_override if desc_override != "" else GameData.card_desc(card)
+	var desc_text := face_desc(desc_override if desc_override != "" else GameData.card_desc(card))
 	# 覆盖文本可能比原版长得多（「失去 3 本金，压注：再 +2。」），desc 区只有三行高，
 	# 字号不退就会把字顶到卡面外。先按「能塞下的最大字号」退，再开裁剪兜住最后一两笔。
 	var f_desc_fit := _fit_font_size(desc_text, f_desc, float(inner_w), float(DESC_H * sc))

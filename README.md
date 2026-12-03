@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-364 个受版本控制的文件，其中 **40 个脚本**、**48 个测试**、**24 个工具**、**2 个 shader**。
+306 个受版本控制的文件（含 94 个 `.uid`），其中 **40 个脚本**、**48 个测试**、**27 个工具**、**2 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -175,6 +175,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 隐藏卡「底牌」 | `ace_shot.gd` | 零爆牌击败庄家·本尊掉落，图鉴不显示 |
 | Word/PDF 说明书 | `tools/build_doc.py` | 32 页，数字全部由 `tools/dump_content.gd` 从代码导出 |
 | 一键测试 / 出包 | `tools/run_tests.py` `tools/build_release.py` | `run_tests.py` 循环跑全部测试并按「退出码 / FAIL / SCRIPT ERROR」汇总；`build_release.py` 测试全绿后按预设导出，一条命令替代手敲 |
+| 巡检三件套 | `tools/shot_screens.gd` `tools/inspect_bot.gd` `tools/check_card_wrap.gd` | `shot_screens`：截任意场景（`shot.gd` 只截得到战斗界面，主页/卡店/当铺这些走它）；`inspect_bot`：自动打完几整局，只报崩溃/卡死/数值异常，`-- --runs N --mode X --bet N`；`check_card_wrap`：量每个卡面尺寸下描述文案的折行，找出「末行只剩标点」的卡 |
 
 ### 文档
 
@@ -208,6 +209,9 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 桌面中间空 | 倍率曾搬到正中（`21f5544`），被用户否掉，已 `Revert`（`5ce4d71`） |
 | MCP 的 `godot_*` 工具**全坏** | `bridge spawn failed: spawn node ENOENT`。**不要修**，直接用 `ops_bash` 拉 exe（见 1 的命令） |
 | `main.gd` 仍 2185 行 | 已瘦身六轮（`ab239f4` `2059b16`，`b1af20e` 骰子 → `scripts/dice_overlay.gd`，日志 → `scripts/log_view.gd`，押注行 → `scripts/bet_row.gd`，牌桌 HUD → `scripts/table_hud.gd`），牌桌/手牌交互仍可拆 |
+| 战利品翻牌时快速点掉面板，控制台刷 `Lambda capture ... was freed` | **2026-12-04 已修**：翻牌 tween 建在 `m.create_tween()`（绑 main）上，面板被 `clear()` 之后回调仍会跑到已释放的卡上。改成 `box.create_tween()` / `gold.create_tween()` 绑到会一起消失的节点，节点一释放 tween 自动失效。玩家快速点选就能触发，是真实竞态不是测试噪音 |
+| 卡面描述末行的「。」被甩成单独一行 | **2026-12-04 已修**：中文没有标点禁则，Label 换行时会把句号挤到下一行（当铺尺寸 11/108 张、卡店与手牌各 9/108 张）。`card_view.gd` 新增 `face_desc()`，渲染时剥掉句尾「。」；`GameData` 里的原文不动（图鉴/日志照旧带句号） |
+| 教学横幅（z 240）压住战斗日志行 | **2026-12-04 已修**：第三课庄家区更高，日志行落到横幅的 216~274 区间，左边露出半截「你 押」。教学局直接隐藏 `log_line`（台词都在横幅上） |
 | `_process` 里有调试 `print` | **已完成清理**，若再看到 `DBGHIT` 说明有人又加了没删 |
 
 ### 6.2 试过但无效（不要重复）

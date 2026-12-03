@@ -27,6 +27,14 @@ func check(cond: bool, msg: String) -> void:
 var _pending: Array = []
 
 
+# 把一棵控件树里的 Label 文本都收出来（卡面文字都是 Label）
+func _collect_labels(node: Node, out: Array) -> void:
+	if node is Label:
+		out.append((node as Label).text)
+	for kid in node.get_children():
+		_collect_labels(kid, out)
+
+
 func _queue(text: String, font_size: int, width: float, limit: int, what: String,
 		expect_overflow := false) -> void:
 	var label := Label.new()
@@ -135,6 +143,23 @@ func _init() -> void:
 		if GameData.affix_short(id) == "":
 			missing.append(str(id))
 	check(missing.is_empty(), "12 个词条都有 short 字段（缺 %s）" % str(missing))
+
+	print("== 卡面描述不带句尾句号 ==")
+	# 中文没有标点禁则：末字的「。」常被自动换行单独甩到第二行，变成一个墨点。
+	# 抽几张已知会这样的卡，按当铺尺寸（0.45，最窄）真实建一遍卡面再查。
+	var dot_bad: Array[String] = []
+	for probe in [["double", 1], ["brace", 1], ["ironwall", 3], ["chain", 2]]:
+		var card := GameData.make_card(str(probe[0]), int(probe[1]), "")
+		var view: Control = cv.make_card(card, func() -> void: pass, Callable(), 0.45)
+		host.add_child(view)
+		await self.process_frame
+		var texts: Array = []
+		_collect_labels(view, texts)
+		for t in texts:
+			if str(t).ends_with("。"):
+				dot_bad.append("%s: %s" % [GameData.card_name(card), str(t)])
+		view.queue_free()
+	check(dot_bad.is_empty(), "抽样 4 张卡面没有句尾句号（%s）" % str(dot_bad))
 
 	print("")
 	if fails == 0:

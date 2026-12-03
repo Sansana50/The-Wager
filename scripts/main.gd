@@ -404,6 +404,11 @@ func _set_bar_text(d: Dictionary, cur: int, armor: int, mx: int, ins_bar: Progre
 func _start_tutorial() -> void:
 	tutorial = true
 	daily = false
+	# 教学横幅（z 240）在 0.30 高度往下 88px，第三课庄家区更高、日志行被顶到
+	# 216~274 这一段，正好被横幅压住 —— 左边露出半截「你 押」，看着像渲染坏了。
+	# 教学局的台词都在横幅上，日志行干脆收起来。
+	if log_line != null:
+		log_line.visible = false
 	tut_lesson = Profile.tutorial_lesson
 	tut_step = 0
 	_tut_dealer_dmg = 0

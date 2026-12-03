@@ -162,8 +162,13 @@ func _test_fly_card_desc() -> void:
 		var texts: Array = []
 		_collect_labels(ghost, texts)
 		var joined := " ".join(texts)
-		check(joined.find(dynamic_text.replace("\n", " ")) >= 0,
-			"幽灵卡用的是动态文案（%s）" % dynamic_text.replace("\n", " "))
+		# 卡面统一不带句尾「。」（card_view 里剥掉的，避免句号被换行单独甩到下一行），
+		# 这里比对也要跟着剥，否则锁的是标点而不是「用的哪套文案」。
+		var expect: String = dynamic_text.replace("\n", " ")
+		if expect.ends_with("。"):
+			expect = expect.substr(0, expect.length() - 1)
+		check(joined.find(expect) >= 0,
+			"幽灵卡用的是动态文案（%s）" % expect)
 		check(joined.find("倍率按押注涨") < 0, "幽灵卡没有退回公式文案")
 	host.queue_free()
 

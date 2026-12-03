@@ -421,7 +421,12 @@ func show_loot_select(choices: Array) -> void:
 		box.add_child(front)
 		row.add_child(box)
 
-		var tw: Tween = m.create_tween()
+		# Tween 必须绑在 box 上（box.create_tween），不能用 m.create_tween()：
+		# 玩家在翻牌动画还没播完时点掉面板，panel 被 free，SceneTree 的 tween 仍会
+		# 跑完回调，于是 back / front 变成已释放对象 —— 控制台刷
+		# 「Lambda capture at index 0 was freed」+ visible 赋值到 Nil。
+		# 绑节点之后节点一释放 tween 自动失效，回调不会执行。
+		var tw: Tween = box.create_tween()
 		tw.tween_interval(0.16 + 0.13 * float(i))
 		tw.tween_property(back, "scale:x", 0.04, 0.08)
 		tw.tween_callback(func() -> void:
@@ -629,7 +634,9 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 	gold.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	gold.add_theme_constant_override("shadow_offset_y", 3)
 	m.overlay_box.add_child(gold)
-	var tw_gold: Tween = m.create_tween()
+	# 同样绑在 gold 上：0.7 秒的滚动里玩家点「再进一次赌场」，面板一清
+	# 回调里的 gold 就是已释放对象（见 show_loot_select 里的同一处坑）。
+	var tw_gold: Tween = gold.create_tween()
 	tw_gold.tween_method(func(v: float) -> void: gold.text = "+%d" % int(round(v)),
 		0.0, float(carried), 0.70).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw_gold.tween_callback(func() -> void: m.juice.kick(gold, 1.10, 0.18))
