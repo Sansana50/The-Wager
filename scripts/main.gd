@@ -2036,6 +2036,8 @@ func _pad_action(action: StringName) -> void:
 			_on_end_turn_pressed()
 		&"pad_dealer":
 			_pad_cycle_dealer()
+		&"pad_deck":
+			_open_run_deck()
 
 
 func _pad_accept() -> void:

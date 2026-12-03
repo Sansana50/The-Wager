@@ -91,7 +91,8 @@ func _init() -> void:
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_Y)) == &"pad_dealer", "Y 按下 → 翻看庄家")
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_DPAD_UP)) == &"ui_up", "十字上 → ui_up")
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_LEFT_SHOULDER)) == &"pad_prev_bet", "左肩键 → 上一档")
-	check(Pad.handle_event(joy_btn(JOY_BUTTON_BACK)) == &"", "未映射键 → 空")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_BACK)) == &"pad_deck", "BACK（View）→ 战况面板")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_GUIDE)) == &"", "未映射键 → 空")
 	var released := joy_btn(JOY_BUTTON_B)
 	released.pressed = false
 	check(Pad.handle_event(released) == &"", "松开不触发")
@@ -148,6 +149,16 @@ func _init() -> void:
 		var pend: int = main._pad_pending
 		pad(&"ui_cancel")
 		check(pend == 0 and main._pad_pending == -1, "选中后取消：预览消失、不出牌")
+
+	# ---- 3.5) BACK 键看战况 ----
+	print("— 战况面板 —")
+	main.input_locked = false
+	main._pad_action(&"pad_deck")
+	await self.process_frame
+	check(main.overlay.visible, "BACK 键打开战况面板（战斗里按钮点不到，得留个入口）")
+	main._close_run_deck()
+	await self.process_frame
+	check(not main.overlay.visible, "关闭后遮罩收起")
 
 	# ---- 4) 真实输入事件路径（_input → Pad.handle_event → _pad_action）----
 	print("— 真实事件注入 —")

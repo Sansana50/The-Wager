@@ -34,6 +34,17 @@ func clear() -> void:
 func _begin() -> void:
 	m.overlay.visible = true
 	clear()
+	# 内容在 _begin 之后才一条条加进来，所以等这一帧建完再抓焦。
+	# 面板一出来就有落点，手柄玩家不用先瞎按一下。
+	_focus_first_deferred.call_deferred()
+
+
+func _focus_first_deferred() -> void:
+	if m.overlay == null or not m.overlay.visible:
+		return
+	var target: Control = UiTheme.find_first_focusable(m.overlay_box)
+	if target != null and not target.has_focus():
+		target.grab_focus()
 
 
 func _title(text: String, size: int, color: Color = UiTheme.C_TEXT) -> void:
@@ -132,14 +143,13 @@ func show_mode_select() -> void:
 		15, Color(0.75, 0.75, 0.8))
 
 	var row := _row(18)
-	for id in GameData.MODE_ORDER:
-		row.add_child(_make_mode_widget(str(id)))
-
+	for i in GameData.MODE_ORDER.size():
+		row.add_child(_make_mode_widget(str(GameData.MODE_ORDER[i]), i == 0))
 	if Profile.first_time("mode"):
 		_tip("新手场输了不丢牌组 —— 拿新牌组来这里是安全的。")
 
 
-func _make_mode_widget(id: String) -> Control:
+func _make_mode_widget(id: String, first := false) -> Control:
 	var prof := GameData.mode(id)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(304, 300)
@@ -217,6 +227,8 @@ func _make_mode_widget(id: String) -> Control:
 	panel.mouse_entered.connect(_on_deck_hover.bind(style, true))
 	panel.mouse_exited.connect(_on_deck_hover.bind(style, false))
 	panel.gui_input.connect(_on_widget_gui_input.bind(m._on_mode_picked.bind(id)))
+	# 手柄：这张桌进焦点链；银行不够时边框是红褐，失焦要还原成它
+	_make_focusable(panel, style, first, style.border_color)
 	return panel
 
 
@@ -312,6 +324,7 @@ func _make_deck_widget(deck: Dictionary, index: int) -> Control:
 	panel.mouse_entered.connect(_on_deck_hover.bind(style, true))
 	panel.mouse_exited.connect(_on_deck_hover.bind(style, false))
 	panel.gui_input.connect(_on_widget_gui_input.bind(m._on_deck_selected.bind(index)))
+	_make_focusable(panel, style, index == 0, style.border_color)
 	return panel
 
 
@@ -323,6 +336,25 @@ func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
 	var mb := event as InputEventMouseButton
 	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 		on_click.call_deferred()
+		return
+	# 手柄/键盘：卡片拿到焦点时，确认键等价于点它一下。
+	# 没有这一条，模式和牌组这些「卡片」就只能用鼠标选，手柄一进面板就卡死。
+	if event.is_action_pressed("ui_accept"):
+		on_click.call_deferred()
+
+
+# 让一张卡片进手柄的焦点链。
+#   focus_mode = FOCUS_ALL   —— 否则方向键跳过它（Label/PanelContainer 默认 NONE）
+#   focus_entered 复用悬停那套金边 —— 玩家得看得见「现在选的是哪一张」
+#   first = true 时自动抓焦 —— 面板打开时没有焦点起点，方向键就是「没反应」
+func _make_focusable(panel: Control, style: StyleBoxFlat, first := false,
+		base_border: Color = Color.TRANSPARENT) -> void:
+	var base: Color = base_border if base_border.a > 0.0 else style.border_color
+	panel.focus_mode = Control.FOCUS_ALL
+	panel.focus_entered.connect(func() -> void: style.border_color = UiTheme.C_GOLD)
+	panel.focus_exited.connect(func() -> void: style.border_color = base)
+	if first:
+		panel.call_deferred("grab_focus")
 
 
 # ------------------------------------------------------------
@@ -352,8 +384,11 @@ func show_augment_select() -> void:
 	var row := _row(18)
 	# 候选顺序也走局内 RNG：每日挑战里同一天两局，三张卡摆的位置要一样
 	m.shuffle_rng(pool)
-	for id in pool.slice(0, 3):
-		row.add_child(m.cards.make_augment(str(id), m._on_augment_clicked.bind(str(id))))
+	for i in pool.slice(0, 3).size():
+		var aid := str(pool[i])
+		var card: Control = m.cards.make_augment(aid, m._on_augment_clicked.bind(aid))
+		row.add_child(card)
+		_make_focusable(card, card.get_meta("card_style"), i == 0)
 
 
 # ------------------------------------------------------------
@@ -373,6 +408,7 @@ func show_hand_discard(hand: Array, over: int, on_confirm: Callable) -> void:
 		var card: Control = m.cards.make_card(hand[i], Callable(), Callable(), 0.58)
 		card.gui_input.connect(_discard_input.bind(i, row, picked, confirm, over))
 		row.add_child(card)
+		_make_focusable(card, card.get_meta("card_style"), i == 0)
 
 	confirm.text = "丢弃 %d 张" % over
 	confirm.disabled = true
@@ -383,7 +419,11 @@ func show_hand_discard(hand: Array, over: int, on_confirm: Callable) -> void:
 
 func _discard_input(e: InputEvent, i: int, row: HBoxContainer, picked: Array,
 		confirm: Button, over: int) -> void:
-	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+	# 鼠标点 / 手柄在焦点卡上按确认 —— 两种都算「选这张」
+	var is_click: bool = (e is InputEventMouseButton) \
+		and (e as InputEventMouseButton).pressed \
+		and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT
+	if not (is_click or e.is_action_pressed("ui_accept")):
 		return
 	if picked.has(i):
 		picked.erase(i)
@@ -420,6 +460,10 @@ func show_loot_select(choices: Array) -> void:
 		box.add_child(back)
 		box.add_child(front)
 		row.add_child(box)
+		# front 开局 visible=false（要播翻牌），抓不了焦点；焦点挂在 box 上，
+		# 高亮转发给 front 的边框，确认键等价于点这张牌。
+		_make_focusable(box, front.get_meta("card_style"), i == 0)
+		box.gui_input.connect(_on_widget_gui_input.bind(m._on_loot_picked.bind(i)))
 
 		# Tween 必须绑在 box 上（box.create_tween），不能用 m.create_tween()：
 		# 玩家在翻牌动画还没播完时点掉面板，panel 被 free，SceneTree 的 tween 仍会

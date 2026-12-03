@@ -36,6 +36,8 @@ func _refresh_bank() -> void:
 		cap_label.text = "手牌上限 %d" % GameData.BASE_HAND_CAP
 
 func _ready() -> void:
+	# 场景一进来就把焦点交给第一个可交互控件，手柄不用先瞎按一下
+	UiTheme.focus_first(self)
 	theme = UiTheme.build_theme()
 	Sfx.setup(self)
 	UiTheme.add_background(self)

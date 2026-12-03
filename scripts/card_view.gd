@@ -556,6 +556,7 @@ func make_augment(aug_id: String, on_click: Callable, sc := 1.0) -> Control:
 	panel.mouse_entered.connect(_on_aug_hover.bind(style, tint, true))
 	panel.mouse_exited.connect(_on_aug_hover.bind(style, tint, false))
 	panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
+	panel.set_meta("card_style", style)   # 外部（overlays）做焦点高亮时要用
 	return panel
 
 
@@ -576,6 +577,10 @@ func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
 		return
 	var mb := event as InputEventMouseButton
 	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+		on_click.call_deferred()
+		return
+	# 手柄/键盘：卡面进焦点链之后，确认键等价于点它
+	if event.is_action_pressed("ui_accept"):
 		on_click.call_deferred()
 
 # 牌背：庄家手牌朝下时的样子。深色渐变 + 两层金边 + 中央纹章。

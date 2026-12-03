@@ -383,3 +383,36 @@ static func archetype_color(tags: Array) -> Color:
 
 static func kind_color(kind: String) -> Color:
 	return KIND_COLORS.get(kind, C_GOLD)
+
+
+# ------------------------------------------------------------
+#  手柄 / 键盘：进入场景或弹出面板时，把焦点交给第一个可交互控件
+# ------------------------------------------------------------
+# 没有这条的话，手柄在「没有任何控件聚焦」的界面上按方向键什么都不做 ——
+# 玩家的感受是「这个界面手柄没反应」，而不是「需要先按一下某个键」。
+static func find_first_focusable(node: Node) -> Control:
+	if node == null or not is_instance_valid(node):
+		return null
+	if node is Control:
+		var c := node as Control
+		var usable := c.focus_mode != Control.FOCUS_NONE and c.is_visible_in_tree()
+		if c is BaseButton:
+			usable = usable and not (c as BaseButton).disabled
+		if usable:
+			return c
+	for kid in node.get_children():
+		var found := find_first_focusable(kid)
+		if found != null:
+			return found
+	return null
+
+
+# 延迟到这一帧末再找：场景 _ready 里一行调完就行，那时 UI 还没建完也没关系。
+static func focus_first(node: Node) -> void:
+	( func() -> void:
+		if node == null or not is_instance_valid(node):
+			return
+		var target := find_first_focusable(node)
+		if target != null:
+			target.grab_focus()
+	).call_deferred()

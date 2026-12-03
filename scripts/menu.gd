@@ -12,6 +12,7 @@ var _title: Label
 
 var _tut_layer: Control = null   # 教学局的二级菜单，同一时刻只允许一个
 var _vault_layer: Control = null # 牌库的二级菜单
+var _focus_back: Control = null  # 打开二级面板前的焦点，关掉时还给它（手柄要有落点）
 
 
 func _ready() -> void:
@@ -352,6 +353,7 @@ func _open_vault_menu() -> void:
 	var back := _make_button("返 回", 420, 40)
 	back.pressed.connect(_close_vault_menu)
 	box.add_child(back)
+	_lend_focus(layer)
 
 
 func _vault_entry(text: String, tip: String, open: Callable) -> Control:
@@ -375,6 +377,7 @@ func _close_vault_menu() -> void:
 	if _vault_layer != null and is_instance_valid(_vault_layer):
 		_vault_layer.queue_free()
 	_vault_layer = null
+	_return_focus()
 
 
 func _open_tutorial_menu() -> void:
@@ -437,6 +440,7 @@ func _open_tutorial_menu() -> void:
 		"三幕。讲清楚一回合到底能出几张牌", 2, layer))
 	box.add_child(_tut_lesson_entry("第 三 课　押 2 与押 3",
 		"六幕。赌注的份量与爆率，这一课押 2", 3, layer))
+	_lend_focus(layer)
 
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 6)
@@ -468,10 +472,25 @@ func _tut_lesson_entry(text: String, tip: String, lesson: int, layer: Control) -
 	return col
 
 
+func _lend_focus(layer: Node) -> void:
+	# 二级面板盖上来之后，手柄得有落点，否则方向键在这个新层上什么都不做
+	_focus_back = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	UiTheme.focus_first(layer)
+
+
+func _return_focus() -> void:
+	if _focus_back != null and is_instance_valid(_focus_back) and _focus_back.is_visible_in_tree():
+		_focus_back.grab_focus()
+		_focus_back = null
+	else:
+		UiTheme.focus_first(self)
+
+
 func _close_tutorial_menu() -> void:
 	if _tut_layer != null and is_instance_valid(_tut_layer):
 		_tut_layer.queue_free()
 	_tut_layer = null
+	_return_focus()
 
 
 func _start_tutorial(lesson := 1) -> void:

@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：48 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：49 个测试全部通过。
 > `build/` 里的 Windows 包已于 **2026-12-03** 用 `python tools/build_release.py` 重打（先跑 48 个测试再导出）；APK 仍是 11-27 的旧包，重导需先装 Android SDK + JDK 17（见「打包」一节）。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-04，**48 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋、手柄适配都已上）。
+> 最后更新：2026-12-04，**49 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋、手柄全覆盖都已上）。
 
 ## 1. 基本盘
 
@@ -42,12 +42,12 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-306 个受版本控制的文件（含 94 个 `.uid`），其中 **40 个脚本**、**48 个测试**、**27 个工具**、**2 个 shader**。
+307 个受版本控制的文件（含 95 个 `.uid`），其中 **40 个脚本**、**49 个测试**、**27 个工具**、**2 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
 | `scripts/` | 全部游戏逻辑与界面（没有编辑器里搭的场景，见 3.2） |
-| `tests/` | 44 个 `SceneTree` 无头测试，一个文件一件事 |
+| `tests/` | 49 个 `SceneTree` 无头测试，一个文件一件事 |
 | `tools/` | 一次性 / 开发期脚本（Python 做图与文档、GDScript 导出内容） |
 | `docs/` | 设计文档 + `docs/img/` 里由游戏本体渲染出来的卡面图 |
 | `assets/enemies/` | 15 张敌人立绘（占位，`gen_enemy_art.py` 生成） |
@@ -75,9 +75,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 48 个测试
+### 49 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow` `test_touch_preview` `test_touch_dealer` `test_pad`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow` `test_touch_preview` `test_touch_dealer` `test_pad` `test_pad_menus`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -119,8 +119,13 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | Y | 左 | 收手 |
 | X | 上 | 翻看庄家牌（循环，到头收起） |
 | L / R 肩键 | — | 押注档位上一档 / 下一档 |
+| BACK / View | — | 战斗里打开「本局战况」（右上的「牌组」按钮在战斗接管期间点不到，单独留了入口） |
 
 Godot 的 `JOY_BUTTON_*` 按 Xbox 物理位置命名（A=下、B=右、X=左、Y=上），Switch 手柄物理位置相反，所以 `pad.gd` 按设备名（`Input.get_joy_name()` 含 nintendo/switch/joy-con/pro controller → 任天堂布局，其余 → 标准布局）选映射；插拔手柄触发 `Input.joy_connection_changed` 自动重绑。战斗进行中手柄事件走 `main._input()`（优先于焦点导航，避免押注按钮抢键）；菜单/面板走 Godot 内置焦点导航。
+
+**卡片类面板也要能手柄选**（2026-12-04）。模式桌、起始牌组、天赋三选一、战利品、手牌超上限丢牌这五处是 `PanelContainer + gui_input` 的「卡片」，不是 `Button` —— 它们原本只有鼠标能点（`focus_mode` 是默认的 `NONE`，方向键直接跳过），手柄从开局第一屏就卡死。现在每张卡都进焦点链（`_make_focusable()`：`FOCUS_ALL` + 焦点描金边 + 面板弹出自动抓第一张），`gui_input` 里认 `ui_accept` 等价于点击。战利品的卡有翻牌动画（开局 `visible = false`），焦点挂在外面那层 `box` 上。
+
+**二级场景有默认焦点**：卡组 / 卡店 / 合成 / 当铺 / 图鉴 / 设置一进来，`UiTheme.focus_first(self)` 就把焦点交给第一个可点控件；主页的「牌库」「教学局」二级面板打开时抓面板内第一个按钮，关掉时还回打开前那个（不然焦点悬空，方向键又「没反应」）。
 
 ### 3.5 存档：5 个 `user://` 文件 + 无痕模式
 
@@ -567,7 +572,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 48 个测试（见「四十八个测试」一节的完整命令清单）
+├── tests/                  # 49 个测试（见「四十九个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 转档_下注_v1.md / 下注-转档_v1.docx/.pdf    # 29 页 B5 转档（现行）
 │   ├── 介绍手册_v1.md / 下注-介绍手册_v1.docx/.pdf # 9 页新手手册（现行）

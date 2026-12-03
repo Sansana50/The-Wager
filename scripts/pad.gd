@@ -53,13 +53,13 @@ static func register(force_layout := "") -> void:
 	_layout = str(force_layout) if str(force_layout) != "" else detect_layout()
 	_registered = true
 	# 自定义动作（不覆盖内置 ui_*）
-	for a in [&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet"]:
+	for a in [&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet", &"pad_deck"]:
 		if not InputMap.has_action(a):
 			InputMap.add_action(a)
 
 	# 重绑前先清掉旧的 joypad 事件：手柄插拔/换布局时不能越绑越多
 	for a in [&"ui_accept", &"ui_cancel", &"ui_left", &"ui_right", &"ui_up", &"ui_down",
-			&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet"]:
+			&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet", &"pad_deck"]:
 		for ev in InputMap.action_get_events(a):
 			if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
 				InputMap.action_erase_event(a, ev)
@@ -88,6 +88,9 @@ static func register(force_layout := "") -> void:
 	# 肩键切押注档位
 	_bind(&"pad_prev_bet", JOY_BUTTON_LEFT_SHOULDER)
 	_bind(&"pad_next_bet", JOY_BUTTON_RIGHT_SHOULDER)
+	# 战况面板：战斗中手柄由 main._input 独占，右上那个「牌组」按钮点不到，
+	# 所以给 BACK（View/Select）一个直接入口；面板里的关闭按钮走焦点导航。
+	_bind(&"pad_deck", JOY_BUTTON_BACK)
 
 
 static func _bind(action: StringName, button: int) -> void:
@@ -152,6 +155,8 @@ static func _action_for_button(button: int) -> StringName:
 		return &"pad_prev_bet"
 	if button == JOY_BUTTON_RIGHT_SHOULDER:
 		return &"pad_next_bet"
+	if button == JOY_BUTTON_BACK:
+		return &"pad_deck"
 	match button:
 		JOY_BUTTON_DPAD_LEFT:
 			return &"ui_left"
