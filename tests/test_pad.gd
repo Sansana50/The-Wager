@@ -1,0 +1,154 @@
+extends SceneTree
+
+# 手柄适配回归测试（任天堂布局）。
+#
+# 映射约定：Godot 的 JOY_BUTTON_* 按 Xbox 物理位置命名
+#   A=下、B=右、X=左、Y=上
+# 任天堂手柄物理 A=右、B=下、X=上、Y=左，所以：
+#   确认 = JOY_BUTTON_B（右）、取消 = JOY_BUTTON_A（下）、
+#   收手 = JOY_BUTTON_X（左）、翻看庄家 = JOY_BUTTON_Y（上）。
+#
+#   godot --headless --path . --script res://tests/test_pad.gd
+
+const Pad = preload("res://scripts/pad.gd")
+const Settings = preload("res://scripts/settings.gd")
+const Profile = preload("res://scripts/profile.gd")
+
+var fails := 0
+var main = null
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  ok    ", msg)
+	else:
+		print("  FAIL  ", msg)
+		fails += 1
+
+
+func joy_btn(button: int) -> InputEventJoypadButton:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	return ev
+
+
+func joy_axis(axis: int, v: float) -> InputEventJoypadMotion:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = v
+	return ev
+
+
+func action_has_joy_button(action: StringName, button: int) -> bool:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == button:
+			return true
+	return false
+
+
+func hand_uids() -> Array:
+	var out: Array = []
+	for c in main.combat.player.hand:
+		out.append(str(c.get("uid", "")))
+	return out
+
+
+# 打牌是异步的（骰子动画期间 input_locked），测试里手动放行
+func pad(action: StringName) -> void:
+	main.input_locked = false
+	main._pad_action(action)
+
+
+func _init() -> void:
+	Profile.disable_persistence()
+	Settings.lock_disk()
+	var scene: PackedScene = load("res://main.tscn")
+	main = scene.instantiate()
+	root.add_child(main)
+	await self.process_frame
+	await self.process_frame
+
+	# ---- 1) 映射注册 ----
+	print("— 任天堂布局映射 —")
+	check(Pad.layout() == Pad.LAYOUT_NINTENDO, "默认布局是任天堂")
+	check(action_has_joy_button(&"ui_accept", JOY_BUTTON_B), "确认 = JOY_BUTTON_B（物理 A/右）")
+	check(action_has_joy_button(&"ui_cancel", JOY_BUTTON_A), "取消 = JOY_BUTTON_A（物理 B/下）")
+	check(action_has_joy_button(&"pad_hold", JOY_BUTTON_X), "收手 = JOY_BUTTON_X（物理 Y/左）")
+	check(action_has_joy_button(&"pad_dealer", JOY_BUTTON_Y), "翻看庄家 = JOY_BUTTON_Y（物理 X/上）")
+	check(action_has_joy_button(&"ui_left", JOY_BUTTON_DPAD_LEFT), "十字键左 = ui_left")
+	check(action_has_joy_button(&"ui_right", JOY_BUTTON_DPAD_RIGHT), "十字键右 = ui_right")
+	check(action_has_joy_button(&"pad_next_bet", JOY_BUTTON_RIGHT_SHOULDER), "右肩键 = 下一档押注")
+
+	# ---- 2) 事件解析 ----
+	print("— 事件解析 —")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_B)) == &"ui_accept", "B 按下 → ui_accept")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_A)) == &"ui_cancel", "A 按下 → ui_cancel")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_X)) == &"pad_hold", "X 按下 → 收手")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_Y)) == &"pad_dealer", "Y 按下 → 翻看庄家")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_DPAD_UP)) == &"ui_up", "十字上 → ui_up")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_LEFT_SHOULDER)) == &"pad_prev_bet", "左肩键 → 上一档")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_BACK)) == &"", "未映射键 → 空")
+	var released := joy_btn(JOY_BUTTON_B)
+	released.pressed = false
+	check(Pad.handle_event(released) == &"", "松开不触发")
+	var first_axis := Pad.handle_event(joy_axis(JOY_AXIS_LEFT_X, 1.0))
+	check(first_axis == &"ui_right", "左摇杆右推 → ui_right")
+	var second_axis := Pad.handle_event(joy_axis(JOY_AXIS_LEFT_X, 1.0))
+	check(second_axis == &"", "摇杆节流：连推不重复触发")
+
+	# ---- 3) 战斗内操作 ----
+	print("— 战斗内操作 —")
+	main._on_mode_picked("normal")
+	await self.process_frame
+	if main.starter_choices.size() > 0:
+		main._on_deck_selected(0)
+	main._on_augment_clicked("iron_grip")
+	await self.process_frame
+	await self.process_frame
+	main.input_locked = false
+	check(main.combat != null, "进入战斗")
+	# 测试里别让骰子爆掉，否则回合结束、后续按键全被战斗状态挡住
+	main.combat.player.bust_immune = 99
+
+	main._pad_hand = -1
+	pad(&"ui_right")
+	check(main._pad_hand == 0, "方向键右：选中第 1 张")
+	pad(&"ui_right")
+	check(main._pad_hand == 1, "再按右：第 2 张")
+
+	var before_uids := hand_uids()
+	var pick_uid: String = str(before_uids[main._pad_hand])
+	pad(&"ui_accept")
+	check(main._pad_pending == main._pad_hand, "第一次确认：只选中预览，不出牌")
+	check(hand_uids().size() == before_uids.size(), "第一次确认手牌不变")
+	pad(&"ui_accept")
+	check(not hand_uids().has(pick_uid), "第二次确认：打出该牌（uid 离开手牌）")
+	await self.create_timer(1.2).timeout
+	main._pad_pending = -1
+
+	main.input_locked = false
+	var bet_before: int = main.selected_bet
+	pad(&"ui_up")
+	check(main.selected_bet == mini(3, bet_before + 1), "十字上：押注档位 +1")
+	pad(&"ui_down")
+	check(main.selected_bet == bet_before, "十字下：押注档位 -1")
+
+	main._pad_pending = 2
+	pad(&"ui_cancel")
+	check(main._pad_pending == -1, "取消键清掉选中")
+
+	if main.combat != null and main.combat.player_turn_active \
+			and main.combat.player.hand.size() > 0:
+		main._pad_hand = 0
+		pad(&"ui_accept")
+		var pend: int = main._pad_pending
+		pad(&"ui_cancel")
+		check(pend == 0 and main._pad_pending == -1, "选中后取消：预览消失、不出牌")
+
+	print("")
+	if fails == 0:
+		print("ALL PASS")
+	else:
+		print("FAILED: %d" % fails)
+	quit(1 if fails > 0 else 0)

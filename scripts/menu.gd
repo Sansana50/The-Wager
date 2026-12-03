@@ -181,6 +181,9 @@ func _build() -> void:
 	gear.pressed.connect(_open_settings)
 	add_child(gear)
 
+	# 手柄/键盘：进主页直接落在主按钮上，方向键即可上下选择
+	start_btn.grab_focus()
+
 
 func _make_button(text: String, w: int, h: int) -> Button:
 	var b := Button.new()

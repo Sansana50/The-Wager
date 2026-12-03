@@ -2,15 +2,15 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：46 个测试全部通过。
-> `build/` 里的 Windows 包已于 **2026-12-03** 用 `python tools/build_release.py` 重打（先跑 46 个测试再导出）；APK 仍是 11-27 的旧包，重导需先装 Android SDK + JDK 17（见「打包」一节）。
+> 已用 **Godot 4.7.2** 验证：48 个测试全部通过。
+> `build/` 里的 Windows 包已于 **2026-12-03** 用 `python tools/build_release.py` 重打（先跑 48 个测试再导出）；APK 仍是 11-27 的旧包，重导需先装 Android SDK + JDK 17（见「打包」一节）。
 
 ---
 
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-02，**46 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋都已上）。
+> 最后更新：2026-12-04，**48 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋、手柄适配都已上）。
 
 ## 1. 基本盘
 
@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-364 个受版本控制的文件，其中 **36 个脚本**、**46 个测试**、**26 个工具**、**4 个 shader**。
+364 个受版本控制的文件，其中 **40 个脚本**、**48 个测试**、**24 个工具**、**2 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -75,9 +75,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 46 个测试
+### 48 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow` `test_touch_preview` `test_touch_dealer` `test_pad`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -102,12 +102,25 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 - 战斗内用 `Combat` 的 signal：`message` / `state_changed` / `card_degraded` / `busted` / `round_started`。
 - 界面层大量**直接调用**（`m._refresh_ui()` 这类），不是解耦架构。改一个函数的签名要 grep 全项目。
 
-### 3.4 输入：**没有自定义 InputMap action**
+### 3.4 输入：**键盘/鼠标 + 触屏 + 手柄**
 
-只有键盘 `ui_cancel`（关覆盖层，5 个文件各写一遍）。其余全是 `gui_input` + 鼠标轮询：
+键盘只有 `ui_cancel`（关覆盖层，8 个界面各自 `_handle_back()`）。桌面鼠标走 `gui_input` + 轮询；触屏与手柄另有两套入口：
 
-- 悬停查看：`main._process()` 里 `_update_preview_at(get_global_mouse_position())`（单源轮询，**不要改回 `mouse_entered` 信号**，以前两套驱动打架出过三个 bug）。悬停显示「打之前的数 → 打之后的数」；**唯一例外是梭哈**（70% 概率本次涨幅 ×2）——有它在场只关倍率/收手两项，筹码/保险照常显示。押注卡的成功率也按悬停的那张牌实时算（加倍 +15% 爆率、觉察 −cut、读心首张必不爆都会变数字）。
-- 庄家手牌翻面：同样在 `_process` 里 `_update_dealer_hover(mouse)`。
+- 悬停查看（桌面）：`main._process()` 里 `_update_preview_at(get_global_mouse_position())`（单源轮询，**不要改回 `mouse_entered` 信号**，以前两套驱动打架出过三个 bug）。悬停显示「打之前的数 → 打之后的数」；**唯一例外是梭哈**（70% 概率本次涨幅 ×2）——有它在场只关倍率/收手两项，筹码/保险照常显示。押注卡的成功率也按悬停的那张牌实时算（加倍 +15% 爆率、觉察 −cut、读心首张必不爆都会变数字）。
+- 庄家手牌翻面（桌面）：同样在 `_process` 里 `_update_dealer_hover(mouse)`。
+- 触屏（`_touch_mode = DisplayServer.is_touchscreen_available()`）：**点一下选中预览、再点同一张才打出**，点空白取消；点庄家牌翻看、再点收起。第一下点击放在教学联锁之前，不会弹「先做这一步」。
+- 手柄（`scripts/pad.gd`，默认任天堂布局，`InputMap` 动作由 `Pad.register()` 注册）：
+
+| 手柄 | 物理位置（Switch） | 作用 |
+|---|---|---|
+| A | 右 | 确认：菜单里按按钮；战斗里两段式（第一下选中预览、第二下打出） |
+| B | 下 | 取消：取消选中 / 关闭面板 |
+| 十字键 / 左摇杆 | — | 手牌左右移动、押注档位上下切换、菜单焦点导航 |
+| Y | 左 | 收手 |
+| X | 上 | 翻看庄家牌（循环，到头收起） |
+| L / R 肩键 | — | 押注档位上一档 / 下一档 |
+
+Godot 的 `JOY_BUTTON_*` 按 Xbox 物理位置命名（A=下、B=右、X=左、Y=上），Switch 手柄物理位置相反，所以 `pad.gd` 按 `LAYOUT_NINTENDO` / `LAYOUT_STANDARD` 切换映射。手柄事件在没有焦点控件时由 `main._unhandled_input` 交给 `Pad.handle_event()`；有焦点控件时交给 Godot 内置焦点导航。
 
 ### 3.5 存档：5 个 `user://` 文件 + 无痕模式
 
@@ -550,7 +563,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 46 个测试（见「四十六个测试」一节的完整命令清单）
+├── tests/                  # 48 个测试（见「四十八个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 转档_下注_v1.md / 下注-转档_v1.docx/.pdf    # 29 页 B5 转档（现行）
 │   ├── 介绍手册_v1.md / 下注-介绍手册_v1.docx/.pdf # 9 页新手手册（现行）
@@ -637,7 +650,7 @@ const BASE_DEALER_CASH := 0.8   # 庄家默认
 
 ---
 
-## 四十六个测试
+## 四十八个测试
 
 ```bash
 godot --headless --path . --script res://tests/test_combat.gd
@@ -666,8 +679,11 @@ godot --headless --path . --script res://tests/test_save_guard.gd   # 坏档/未
 godot --headless --path . --script res://tests/test_run_save.gd     # 续跑存档点：一局进行中的状态原样往返
 godot --headless --path . --script res://tests/test_resume_flow.gd  # 续跑接线：菜单按钮 + main 的启动分支
 godot --headless --path . --script res://tests/test_invariants.gd   # 随机对局不变式（数值不越界 / 不卡死）
-godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×25 天赋 全打一遍
+godot --headless --path . --script res://tests/test_content.gd      # 36 卡 ×3 级 ×12 词条 ×38 天赋 全打一遍
 godot --headless --path . --script res://tests/test_hand_overflow.gd  # 手牌超上限：摸牌先留手里、回合结束拦下、玩家选丢后继续
+godot --headless --path . --script res://tests/test_touch_preview.gd # 触屏方案 A：点选预览、再点同一张才打出、点空白取消
+godot --headless --path . --script res://tests/test_touch_dealer.gd  # 触屏：点庄家牌翻看 / 点空白收起
+godot --headless --path . --script res://tests/test_pad.gd           # 手柄：任天堂布局映射、事件解析、战斗内移动/两段确认/押注
 godot --headless --path . --script res://tests/test_ui.gd           # 界面契约：卡片数字 = 战斗层数字
 godot --headless --path . --script res://tests/test_sfx.gd          # 十三个音效流：16bit/22050/单声道/时长/非静音、播放池、开关
 godot --headless --path . --script res://tests/test_audio.gd        # 音频总线：幂等 / 音量 0 → -80dB / 音效互不相同

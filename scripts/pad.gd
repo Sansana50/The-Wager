@@ -1,0 +1,141 @@
+extends RefCounted
+
+# 手柄适配：默认任天堂布局，可切标准布局。
+#
+# Godot 的 JOY_BUTTON_* 是按 Xbox 物理位置命名的：
+#   A = 下、B = 右、X = 左、Y = 上
+# 任天堂手柄的物理位置：
+#   A = 右、B = 下、X = 上、Y = 左
+# 所以「任天堂布局」下：
+#   确认 = JOY_BUTTON_B（右）、取消 = JOY_BUTTON_A（下）、
+#   翻看庄家 = JOY_BUTTON_Y（上）、收手 = JOY_BUTTON_X（左）。
+#
+# 映射进内置 ui_* 之后，所有 Button 的焦点导航自动可用（菜单/卡店/设置/面板），
+# 战斗里没有焦点控件时由 main.gd 的 _unhandled_input 处理。
+
+const LAYOUT_NINTENDO := "nintendo"
+const LAYOUT_STANDARD := "standard"
+
+# 摇杆推住时的重复节流（毫秒）
+const AXIS_REPEAT_MS := 180
+
+static var _registered := false
+static var _layout := LAYOUT_NINTENDO
+static var _last_axis_ms := 0
+
+
+static func layout() -> String:
+	return _layout
+
+
+static func set_layout(v: String) -> void:
+	_layout = v
+
+
+static func register() -> void:
+	if _registered:
+		return
+	_registered = true
+	# 自定义动作（不覆盖内置 ui_*）
+	for a in [&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet"]:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+
+	var accept := JOY_BUTTON_A
+	var cancel := JOY_BUTTON_B
+	if _layout == LAYOUT_NINTENDO:
+		accept = JOY_BUTTON_B   # 物理 A（右）
+		cancel = JOY_BUTTON_A   # 物理 B（下）
+	_bind(&"ui_accept", accept)
+	_bind(&"ui_cancel", cancel)
+	# 方向：十字键 + 左摇杆（轴 0/1）
+	_bind(&"ui_left", JOY_BUTTON_DPAD_LEFT)
+	_bind(&"ui_right", JOY_BUTTON_DPAD_RIGHT)
+	_bind(&"ui_up", JOY_BUTTON_DPAD_UP)
+	_bind(&"ui_down", JOY_BUTTON_DPAD_DOWN)
+	_bind_axis(&"ui_left", JOY_AXIS_LEFT_X, -1.0)
+	_bind_axis(&"ui_right", JOY_AXIS_LEFT_X, 1.0)
+	_bind_axis(&"ui_up", JOY_AXIS_LEFT_Y, -1.0)
+	_bind_axis(&"ui_down", JOY_AXIS_LEFT_Y, 1.0)
+	# 战斗：收手 = 物理 Y（左）；翻看庄家 = 物理 X（上）
+	var hold := JOY_BUTTON_X if _layout == LAYOUT_NINTENDO else JOY_BUTTON_Y
+	var dealer := JOY_BUTTON_Y if _layout == LAYOUT_NINTENDO else JOY_BUTTON_X
+	_bind(&"pad_hold", hold)
+	_bind(&"pad_dealer", dealer)
+	# 肩键切押注档位
+	_bind(&"pad_prev_bet", JOY_BUTTON_LEFT_SHOULDER)
+	_bind(&"pad_next_bet", JOY_BUTTON_RIGHT_SHOULDER)
+
+
+static func _bind(action: StringName, button: int) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	if not InputMap.action_has_event(action, ev):
+		InputMap.action_add_event(action, ev)
+
+
+static func _bind_axis(action: StringName, axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = value
+	if not InputMap.action_has_event(action, ev):
+		InputMap.action_add_event(action, ev)
+
+
+# 把一个未消费的手柄事件翻成动作名；不认识的返回 &""。
+# 摇杆用时间戳节流，推住不会一帧一格乱飞。
+static func handle_event(event: InputEvent) -> StringName:
+	if event is InputEventJoypadButton:
+		var b := event as InputEventJoypadButton
+		if not b.pressed:
+			return &""
+		return _action_for_button(b.button_index)
+	if event is InputEventJoypadMotion:
+		var m := event as InputEventJoypadMotion
+		if absf(m.axis_value) < 0.5:
+			return &""
+		var now := Time.get_ticks_msec()
+		if now - _last_axis_ms < AXIS_REPEAT_MS:
+			return &""
+		_last_axis_ms = now
+		if m.axis == JOY_AXIS_LEFT_X:
+			return &"ui_left" if m.axis_value < 0.0 else &"ui_right"
+		if m.axis == JOY_AXIS_LEFT_Y:
+			return &"ui_up" if m.axis_value < 0.0 else &"ui_down"
+	return &""
+
+
+static func _action_for_button(button: int) -> StringName:
+	var accept := JOY_BUTTON_A
+	var cancel := JOY_BUTTON_B
+	var hold := JOY_BUTTON_Y
+	var dealer := JOY_BUTTON_X
+	if _layout == LAYOUT_NINTENDO:
+		accept = JOY_BUTTON_B
+		cancel = JOY_BUTTON_A
+		hold = JOY_BUTTON_X
+		dealer = JOY_BUTTON_Y
+	if button == accept:
+		return &"ui_accept"
+	if button == cancel:
+		return &"ui_cancel"
+	if button == hold:
+		return &"pad_hold"
+	if button == dealer:
+		return &"pad_dealer"
+	if button == JOY_BUTTON_LEFT_SHOULDER:
+		return &"pad_prev_bet"
+	if button == JOY_BUTTON_RIGHT_SHOULDER:
+		return &"pad_next_bet"
+	match button:
+		JOY_BUTTON_DPAD_LEFT:
+			return &"ui_left"
+		JOY_BUTTON_DPAD_RIGHT:
+			return &"ui_right"
+		JOY_BUTTON_DPAD_UP:
+			return &"ui_up"
+		JOY_BUTTON_DPAD_DOWN:
+			return &"ui_down"
+	return &""

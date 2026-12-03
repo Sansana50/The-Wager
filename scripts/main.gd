@@ -17,6 +17,7 @@ const TutorialBar = preload("res://scripts/tutorial_bar.gd")
 const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
 const Shot = preload("res://scripts/shot.gd")
 const MainUi = preload("res://scripts/main_ui.gd")
+const Pad = preload("res://scripts/pad.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -137,6 +138,8 @@ var _hand_hover := -1
 var _hand_tweens: Array = []
 # 触屏：没有鼠标悬停，改成「点一下选中预览、再点同一张才打出」（2026-12-03 拍板方案 A）
 var _touch_mode := false
+var _pad_hand := -1   # 手柄当前选中的手牌（-1 = 没选）
+var _pad_pending := -1   # 手柄第一次按 A 选中的那张，再按一次才打出
 var _touch_pending := -1
 
 # ---------- 手感层用的「上一帧看得见的值」 ----------
@@ -190,6 +193,8 @@ var overlay_box: VBoxContainer
 
 
 func _ready() -> void:
+	# 手柄：任天堂布局（A=右=确认、B=下=取消）
+	Pad.register()
 	# 触屏设备上走「点选预览」分支；桌面仍是鼠标悬停那一套
 	_touch_mode = DisplayServer.is_touchscreen_available()
 	Settings.ensure_loaded()
@@ -1390,6 +1395,8 @@ func _refresh_bar() -> void:
 # ------------------------------------------------------------
 func _refresh_hand() -> void:
 	_touch_pending = -1
+	_pad_hand = -1
+	_pad_pending = -1
 	_preview_index = -1
 	_preview_blocked = -1
 	_cancel_hand_lift()
@@ -1998,6 +2005,92 @@ func _start_touch_preview(index: int) -> void:
 	_show_preview(index)
 
 
+# 手柄战斗操作（任天堂布局：A=确认、B=取消、X=翻看庄家、Y=收手、肩键=押注档）
+func _pad_action(action: StringName) -> void:
+	if combat == null or combat.finished or input_locked:
+		return
+	match action:
+		&"ui_accept":
+			_pad_accept()
+		&"ui_cancel":
+			_pad_cancel()
+		&"ui_left":
+			_pad_move_hand(-1)
+		&"ui_right":
+			_pad_move_hand(1)
+		&"ui_up":
+			_pad_bet(1)
+		&"ui_down":
+			_pad_bet(-1)
+		&"pad_prev_bet":
+			_pad_bet(-1)
+		&"pad_next_bet":
+			_pad_bet(1)
+		&"pad_hold":
+			_on_end_turn_pressed()
+		&"pad_dealer":
+			_pad_cycle_dealer()
+
+
+func _pad_accept() -> void:
+	if not combat.player_turn_active:
+		return
+	if combat.player.hand.is_empty():
+		return
+	if _pad_hand < 0:
+		_pad_hand = 0
+		_pad_pending = 0
+		_start_touch_preview(0)
+		return
+	if _pad_pending == _pad_hand:
+		_play_card_at(_pad_hand)
+		_pad_pending = -1
+		return
+	_pad_pending = _pad_hand
+	_start_touch_preview(_pad_hand)
+
+
+func _pad_cancel() -> void:
+	_pad_hand = -1
+	_pad_pending = -1
+	_end_preview()
+	_set_hand_lift(-1, Vector2.ZERO)
+
+
+func _pad_move_hand(dir: int) -> void:
+	var n := combat.player.hand.size()
+	if n == 0:
+		return
+	if _pad_hand < 0:
+		_pad_hand = 0 if dir > 0 else n - 1
+	else:
+		_pad_hand = clampi(_pad_hand + dir, 0, n - 1)
+	_pad_pending = -1
+	_start_touch_preview(_pad_hand)
+
+
+func _pad_bet(dir: int) -> void:
+	var b := clampi(selected_bet + dir, 1, 3)
+	_pad_pending = -1
+	select_bet(b)
+
+
+func _pad_cycle_dealer() -> void:
+	# 循环翻看庄家的牌：每按一次看下一张，到头收起来
+	if dealer_slots.is_empty():
+		return
+	var next := 0
+	if _dealer_hover >= 0 and _dealer_hover < dealer_slots.size() - 1:
+		next = _dealer_hover + 1
+	elif _dealer_hover >= dealer_slots.size() - 1:
+		next = -1
+	if _dealer_hover >= 0:
+		_flip_dealer(_dealer_hover, false)
+	_dealer_hover = next
+	if next >= 0:
+		_flip_dealer(next, true)
+
+
 # ------------------------------------------------------------
 #  输入
 # ------------------------------------------------------------
@@ -2278,6 +2371,14 @@ func _restart() -> void:
 # Esc：只关自己打开的面板，绝不「返回主页」。
 # 战斗里按一下 Esc 就把进行中的一局连牌组一起丢掉，是比「没反应」坏得多的体验。
 func _unhandled_input(event: InputEvent) -> void:
+	# 手柄：有焦点控件时交给 GUI 焦点导航（菜单/面板按钮），否则走战斗逻辑
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if get_viewport().gui_get_focus_owner() == null:
+			var pad_action := Pad.handle_event(event)
+			if pad_action != &"":
+				_pad_action(pad_action)
+				get_viewport().set_input_as_handled()
+				return
 	# 触屏点选预览：点空白处收起，不会打出（点在手牌/按钮上的事件已被它们消费）
 	if _touch_mode and _touch_pending >= 0:
 		var touch := event as InputEventMouseButton

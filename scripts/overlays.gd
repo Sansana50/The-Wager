@@ -588,6 +588,8 @@ func show_extract() -> void:
 	leave.custom_minimum_size = Vector2(230, 54)
 	leave.pressed.connect(m._do_extract)
 	row.add_child(leave)
+	# 手柄/键盘：撤离面板默认焦点在「收手离场」，方向键可切到「继续」
+	leave.grab_focus()
 
 	if not last_stage:
 		var push := Button.new()
@@ -759,6 +761,7 @@ func add_end_buttons(retry_text: String, with_continue := false) -> void:
 	retry.custom_minimum_size = Vector2(190, 52)
 	retry.pressed.connect(m._restart)
 	row.add_child(retry)
+	retry.grab_focus()
 
 	var home := Button.new()
 	home.text = "回到主页"
