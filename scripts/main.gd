@@ -1127,7 +1127,10 @@ func _on_event_pick(key: String, index: int) -> void:
 # 事件送的天赋不进 used_augments —— 那是难度档位给的名额，白送的不该占
 func _grant_event_augment() -> void:
 	var pool: Array = []
-	for id in GameData.AUGMENTS:
+	# 走 augment_pool 而不是自己遍历 AUGMENTS：那里才有互斥组（三张押注表
+	# 天赋只能拿到一张）和对新手场「保单」的过滤。手写遍历会绕过这两条，
+	# 事件就可能白送一个「选了也覆盖掉前面那张」的天赋。
+	for id in GameData.augment_pool(Profile.mode, run_augments):
 		if not run_augments.has(str(id)):
 			pool.append(str(id))
 	if pool.is_empty():
