@@ -75,29 +75,26 @@ func _init() -> void:
 	menu.queue_free()
 	await process_frame
 
-	print("== 底牌：押注永远成功 ==")
-	# 一副只有底牌 + 普通牌的牌组，迫使第一张打出的是普通牌
-	var deck := [GameData.make_card("press", 1, ""), GameData.make_card("ace", 3, "")]
+	print("== 底牌：只有它自己那张 100% 成功 ==")
+	# 用户要的是「这张牌押注必定成功」，不是「牌组里带着它整局都不爆」
 	var c := Combat.new()
-	c.setup(deck, 200, GameData.OPPONENTS[0])
-	check(c.carries_ace(), "牌组里有底牌时 carries_ace() 为真")
-	var guard := 0
-	var busted := 0
-	while not c.finished and guard < 200:
-		guard += 1
-		if c.player_turn_active:
-			if c.player.hand.size() > 0 and c.player.chips >= 1:
-				# 每一手都塞一个「必爆」的骰子
-				c.forced_bet_roll = 0.0
-				c.play_card(0, 1)
-				if c.last_bet_busted:
-					busted += 1
-				c.continue_after_bust()
-			else:
-				c.end_player_turn()
-		else:
-			break
-	check(busted == 0, "带底牌时 0 次爆牌（实际 %d 次）" % busted)
+	c.setup([GameData.make_card("ace", 3, ""), GameData.make_card("press", 1, "")],
+		200, GameData.OPPONENTS[0])
+	var ace_idx := -1
+	for i in c.player.hand.size():
+		if GameData.card_id(c.player.hand[i]) == "ace":
+			ace_idx = i
+	check(ace_idx >= 0, "手牌里有底牌（第 %d 张）" % ace_idx)
+	if ace_idx >= 0:
+		c.forced_bet_roll = 0.0   # 必爆的骰子
+		c.play_card(ace_idx, 1)
+		check(not c.last_bet_busted, "打底牌那张：必爆的骰子也不爆")
+	# 再打一张普通牌：该爆还是要爆
+	if c.player_turn_active and c.player.hand.size() > 0:
+		c.player.chips = 9
+		c.forced_bet_roll = 0.0
+		c.play_card(0, 1)
+		check(c.last_bet_busted, "打普通牌：照常会爆（底牌不护着别的牌）")
 
 	print("== 底牌：不会被腐蚀 ==")
 	var c2 := Combat.new()

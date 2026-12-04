@@ -100,7 +100,16 @@ static func play(key: String) -> void:
 	if arr.is_empty():
 		return
 	_round += 1
-	var p: AudioStreamPlayer = arr[_round % arr.size()]
+	# 切场景的那一瞬间：按钮按下的信号还在派发，但旧场景的播放器已经被释放了。
+	# 注意必须先用 Variant 接住再判 —— 直接写 `var p: AudioStreamPlayer = arr[i]`
+	# 的话，给类型化变量赋值时就会报 "assign invalid previously freed instance"，
+	# 根本走不到 is_instance_valid 那一行。
+	var obj: Variant = arr[_round % arr.size()]
+	if not is_instance_valid(obj):
+		return
+	var p := obj as AudioStreamPlayer
+	if p == null or not p.is_inside_tree():
+		return
 	if p.bus == &"":
 		p.bus = Audio.BUS_SFX
 	p.play()
