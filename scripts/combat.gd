@@ -1044,5 +1044,3 @@ func player_expected_cash() -> int:
 
 func player_cash_factor() -> float:
 	return player_cash + player.effective_cash_bonus()
-
-

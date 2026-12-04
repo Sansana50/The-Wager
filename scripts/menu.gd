@@ -83,6 +83,17 @@ func _build() -> void:
 	outer.add_theme_constant_override("margin_top", 66)
 	outer.add_theme_constant_override("margin_bottom", 56)
 
+	# 宽屏补救：左对齐在 20:9（横屏手机）或超宽显示器上会让整列挤在左上角，
+	# 右边空出一大片。1280（设计基准）以内不动；更宽的屏把多出来的宽度
+	# 左右均分 —— 内容块保持左对齐的骨架，但不再是「贴死左边」。
+	# 左边仍比右边宽 52：那是刻意留的视觉重心偏移。
+	var apply_outer_margins := func() -> void:
+		var extra := maxf(0.0, (outer.size.x - 1280.0) * 0.5)
+		outer.add_theme_constant_override("margin_left", int(112.0 + extra))
+		outer.add_theme_constant_override("margin_right", int(60.0 + extra))
+	outer.resized.connect(apply_outer_margins)
+	apply_outer_margins.call_deferred()
+
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 14)
 	vb.alignment = BoxContainer.ALIGNMENT_BEGIN
