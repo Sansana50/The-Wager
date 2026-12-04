@@ -95,6 +95,37 @@ func _init() -> void:
 	check(stage2_loot > stage1_loot, "阶段 2 比阶段 1 赚得多")
 	check(stage3_loot > stage2_loot, "阶段 3 比阶段 2 赚得多")
 
+	print("== 三档掉落曲线 ==")
+	# 新手场是素材农场：任何深度都不掉 Lv2 / 词条 / Lv3
+	for deep in [0, 3, 10, 20]:
+		var pr: Dictionary = GameData.loot_profile("rookie", deep)
+		check(float(pr["lv2"]) == 0.0 and float(pr["affix"]) == 0.0 and float(pr["lv3"]) == 0.0,
+			"新手场阶段 %d：不掉 Lv2 / 词条 / Lv3" % (deep + 1))
+	# 普通场：第 4 阶段还不掉，第 5 阶段 8%，第 13 阶段封顶 40%
+	check(float(GameData.loot_profile("normal", 3)["lv3"]) == 0.0,
+		"普通场第 4 阶段仍然不掉 Lv3")
+	check(is_equal_approx(float(GameData.loot_profile("normal", 4)["lv3"]), 0.08),
+		"普通场第 5 阶段 Lv3 = 8%")
+	check(is_equal_approx(float(GameData.loot_profile("normal", 12)["lv3"]), 0.40),
+		"普通场第 13 阶段封顶 40%")
+	check(is_equal_approx(float(GameData.loot_profile("normal", 30)["lv3"]), 0.40),
+		"普通场再深也不会超过 40%")
+	# 困难场：第 2 阶段 15%，第 9 阶段封顶 55%
+	check(is_equal_approx(float(GameData.loot_profile("hard", 1)["lv3"]), 0.15),
+		"困难场第 2 阶段 Lv3 = 15%")
+	check(is_equal_approx(float(GameData.loot_profile("hard", 8)["lv3"]), 0.55),
+		"困难场第 9 阶段封顶 55%")
+	# 单调不减
+	for mode in ["normal", "hard"]:
+		var prev := -1.0
+		var mono := true
+		for st in 30:
+			var v := float(GameData.loot_profile(str(mode), st)["lv3"])
+			if v < prev - 0.0001:
+				mono = false
+			prev = v
+		check(mono, "%s 的 Lv3 概率随阶段单调不减" % str(mode))
+
 	print("== 阶段真无尽：深阶段照样能编排 ==")
 	for deep in [5, 8, 12]:
 		var st: Array = GameData.pick_stage(deep, "normal")

@@ -146,10 +146,14 @@ func _test_deep_ladder() -> void:
 	check(is_equal_approx(float(p1["affix"]), 0.45), "阶段 2：词条 45%")
 	var p3 := GameData.loot_profile(NORMAL, 3)
 	check(is_equal_approx(float(p3["affix"]), 1.0), "阶段 4：词条保底")
-	check(float(p3["lv3"]) > 0.0, "阶段 4：有 Lv3 概率（%.0f%%）" % (float(p3["lv3"]) * 100.0))
-	var p10 := GameData.loot_profile(NORMAL, 10)
-	check(is_equal_approx(float(p10["lv3"]), GameData.DEEP_LV3_MAX),
-		"很深的时候 Lv3 封顶在 %.0f%%" % (GameData.DEEP_LV3_MAX * 100.0))
+	# 2026-12-05 按「阶段无尽」重新标定：普通场第 5 阶段才开 Lv3，封顶 40%
+	check(float(p3["lv3"]) == 0.0, "阶段 4：还不掉 Lv3（第 5 阶段才开始）")
+	var p5 := GameData.loot_profile(NORMAL, 4)
+	check(is_equal_approx(float(p5["lv3"]), 0.08), "阶段 5：Lv3 8%")
+	var lv3_max := float(GameData.mode(NORMAL)["loot_lv3_max"])
+	var p10 := GameData.loot_profile(NORMAL, 12)
+	check(is_equal_approx(float(p10["lv3"]), lv3_max),
+		"很深的时候 Lv3 封顶在 %.0f%%" % (lv3_max * 100.0))
 
 	var pr := GameData.loot_profile(ROOKIE, 9)
 	check(is_equal_approx(float(pr["lv2"]), 0.0) and is_equal_approx(float(pr["affix"]), 0.0)
@@ -160,16 +164,16 @@ func _test_deep_ladder() -> void:
 	var deep_affix := 0
 	var deep_lv3 := 0
 	for i in 400:
-		var c := GameData.roll_loot_card(false, NORMAL, [], 3)
+		var c := GameData.roll_loot_card(false, NORMAL, [], 4)
 		if GameData.card_lv(c) >= 2:
 			deep_ok += 1
 		if GameData.card_affix(c) != "":
 			deep_affix += 1
 		if GameData.card_lv(c) == 3:
 			deep_lv3 += 1
-	check(deep_ok == 400, "阶段 4 抽 400 次全部 ≥Lv2（%d）" % deep_ok)
-	check(deep_affix == 400, "阶段 4 抽 400 次全部带词条（%d）" % deep_affix)
-	check(deep_lv3 > 10 and deep_lv3 < 80, "阶段 4 的 Lv3 概率落在 10%%~45%% 区间（%d/400）" % deep_lv3)
+	check(deep_ok == 400, "阶段 5 抽 400 次全部 ≥Lv2（%d）" % deep_ok)
+	check(deep_affix == 400, "阶段 5 抽 400 次全部带词条（%d）" % deep_affix)
+	check(deep_lv3 > 10 and deep_lv3 < 80, "阶段 5 的 Lv3 概率落在 8%%~40%% 区间（%d/400）" % deep_lv3)
 
 	var rookie_plain := 0
 	for i in 200:
@@ -183,8 +187,8 @@ func _test_deep_ladder() -> void:
 	check(is_equal_approx(float(ph["lv2"]), 0.80), "困难场阶段 1 就是 Lv2 80%")
 	check(is_equal_approx(float(GameData.loot_profile(HARD, 1)["lv3"]), 0.15),
 		"困难场阶段 2 起 Lv3 15%")
-	check(float(GameData.loot_profile(HARD, 3)["lv3"]) >= 0.31 - 0.001,
-		"困难场阶段 4 Lv3 已到 31%")
+	check(is_equal_approx(float(GameData.loot_profile(HARD, 3)["lv3"]), 0.27),
+		"困难场阶段 4 Lv3 = 27%%（15 + 6×2）")
 	check(is_equal_approx(float(GameData.loot_profile(HARD, 3)["affix"]), 1.0),
 		"困难场阶段 4 起词条必出")
 

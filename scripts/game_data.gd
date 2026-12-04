@@ -983,7 +983,6 @@ const DEEP_LV2_STAGE := 1     # 阶段 2 起
 const DEEP_AFFIX_STAGE := 3   # 阶段 4 起
 const DEEP_LV3_START := 0.10
 const DEEP_LV3_STEP := 0.05
-const DEEP_LV3_MAX := 0.45
 
 
 # 这一档、这个阶段的战利品参数
@@ -1001,9 +1000,12 @@ static func loot_profile(mode_id: String = MODE_NORMAL, stage_index: int = 0) ->
 		affix = minf(1.0, affix + 0.15)
 	if stage_index >= DEEP_AFFIX_STAGE:
 		affix = 1.0
-	# Lv3 的起点/步进/封顶由难度档位给：
-	# 普通场从第 4 阶段（stage 3）起 10%，每阶段 +5%，封顶 45%
-	# 困难场从第 2 阶段（stage 1）起 15%，每阶段 +8%，封顶 60%
+	# Lv3 的起点/步进/封顶由难度档位给。
+	# 2026-12-05 阶段改成无尽之后重新标定 —— 以前「一局 3 阶段」时这些曲线
+	# 永远走不到头，现在能一直往下打，所以必须按「能打多久」排：
+	#   普通场 第 5 阶段起 8%，每阶段 +4%，封顶 40%（第 13 阶段到顶）
+	#   困难场 第 2 阶段起 15%，每阶段 +6%，封顶 55%（第 9 阶段到顶）
+	#   新手场 loot_lv3 = 0 且 stage=99：素材农场，深层也只给裸 Lv1
 	var lv3_start := float(prof.get("loot_lv3", 0.0))
 	if lv3_start > 0.0:
 		var lv3_stage := int(prof.get("loot_lv3_stage", DEEP_AFFIX_STAGE))
@@ -1780,10 +1782,10 @@ const MODES := {
 		"gold_mult": 1.0,
 		"loot_lv2": LOOT_LV2_CHANCE,
 		"loot_affix": LOOT_AFFIX_CHANCE,
-		"loot_lv3": 0.10,
-		"loot_lv3_stage": 3,
-		"loot_lv3_step": 0.05,
-		"loot_lv3_max": 0.45,
+		"loot_lv3": 0.08,
+		"loot_lv3_stage": 4,
+		"loot_lv3_step": 0.04,
+		"loot_lv3_max": 0.40,
 		"augments": MAX_AUGMENTS_PER_RUN,
 		"hp": 200,
 		"heal": 0.0,
@@ -1800,8 +1802,8 @@ const MODES := {
 		"loot_affix": 0.75,
 		"loot_lv3": 0.15,
 		"loot_lv3_stage": 1,
-		"loot_lv3_step": 0.08,
-		"loot_lv3_max": 0.60,
+		"loot_lv3_step": 0.06,
+		"loot_lv3_max": 0.55,
 		"augments": 4,
 		"hp": 280,
 		"heal": 0.0,
