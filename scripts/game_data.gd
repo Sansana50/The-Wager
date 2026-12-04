@@ -1315,10 +1315,28 @@ static func card_desc_by_id(id: String, lv: int) -> String:
 
 # 这一档能抽到的天赋。
 # 「保单」在新手场是空槽（那里本来就不丢牌组），所以直接不进池。
-static func augment_pool(mode_id: String = MODE_NORMAL) -> Array:
+# 同一组天赋互斥。它们改的是同一张表（bet_gain_table），同时拿到只会让
+# 后应用的把先应用的整张盖掉 —— 玩家花掉一次天赋机会，实际什么都没多得到。
+# 三张「押注表」天赋是最典型的：三选一，不是叠加。
+const AUG_EXCLUSIVE := [
+	["double_down", "slow_play", "all_in"],
+]
+
+
+static func augment_pool(mode_id: String = MODE_NORMAL, used: Array = []) -> Array:
+	# 已经拿了某一组里的任意一个，同组其它就不该再出现在候选里
+	var blocked := {}
+	for group in AUG_EXCLUSIVE:
+		for id in group:
+			if used.has(id):
+				for other in group:
+					if other != id:
+						blocked[other] = true
 	var out: Array = []
 	for id in AUGMENTS:
 		if str(id) == "policy" and not mode_loses_deck(mode_id):
+			continue
+		if blocked.has(str(id)):
 			continue
 		out.append(str(id))
 	return out

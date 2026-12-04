@@ -362,7 +362,9 @@ func _make_focusable(panel: Control, style: StyleBoxFlat, first := false,
 # ------------------------------------------------------------
 func show_augment_select() -> void:
 	var pool: Array = []
-	for id in GameData.augment_pool(Profile.mode):
+	# 把已选列表传进去：同组互斥的天赋（三张押注表）不会再冒出来，
+	# 否则玩家拿到第二个时它只会把第一个的整张表盖掉，等于白选。
+	for id in GameData.augment_pool(Profile.mode, m.used_augments):
 		if not m.used_augments.has(id):
 			pool.append(id)
 
