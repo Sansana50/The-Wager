@@ -184,14 +184,23 @@ func _rebuild() -> void:
 	grid.columns = 9
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 不 EXPAND_FILL：GridContainer 拉满宽度后是从左边开始铺的，9 列铺不满时
+	# 右边会留一条空、左边贴着边 —— 看起来就是「只有右边空了」。
+	# 用一层居中的 HBox 包住，让整块网格居中，左右留白对称。
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	# 卡面边框往外扩 2px 且圆角，ScrollContainer 会把它裁掉：
 	# 第一行看起来「上面被削平」、第一列「左边被切掉」。留 6px 余量。
 	var grid_wrap := MarginContainer.new()
 	for side in ["left", "top", "right", "bottom"]:
 		grid_wrap.add_theme_constant_override("margin_" + side, 6)
+	grid_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid_wrap)
-	grid_wrap.add_child(grid)
+
+	var center_row := HBoxContainer.new()
+	center_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	center_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid_wrap.add_child(center_row)
+	center_row.add_child(grid)
 
 	_refresh()
 	if overlay != null:
@@ -386,11 +395,15 @@ func _refresh() -> void:
 		var used := Profile.in_active_deck(card)
 		var capped := Profile.same_name_count(GameData.card_id(card)) >= Profile.MAX_SAME_CARD
 		if used:
-			chip.modulate = Color(0.55, 0.6, 0.55, 0.55)   # 已经放进牌组了
+			# 已进牌组：压到很深，一眼就能看出「这张已经在上面那排了」
+			chip.modulate = Color(0.42, 0.46, 0.42, 0.30)
 		elif capped:
-			chip.modulate = Color(1, 0.85, 0.6, 0.45)      # 同名到 3 张，加不进去
+			# 加不进去（同名到 3 张）：接近正常亮度，只加一层暖色提示
+			chip.modulate = Color(1, 0.88, 0.66, 0.92)
 		elif full:
-			chip.modulate = Color(1, 1, 1, 0.45)           # 牌组满了
+			chip.modulate = Color(1, 1, 1, 0.92)
+		else:
+			chip.modulate = Color(1, 1, 1, 1.0)            # 可以加进去：满亮
 		grid.add_child(chip)
 
 

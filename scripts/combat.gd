@@ -735,14 +735,19 @@ func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
 			side.insurance = mini(side.insurance + _insurance_gain(side, bet * GameData.lv_int(card, "ins", 3)),
 				side.insurance_hard_cap)
 		"bulwark":
-			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 6))
+			# 加保险的四张卡都必须钳硬上限，否则「保险箱」（上限 6）形同虚设
+			side.insurance = mini(side.insurance + _insurance_gain(side, bet * GameData.lv_int(card, "ins", 6)),
+				side.insurance_hard_cap)
 		"moat":
-			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 5))
+			side.insurance = mini(side.insurance + _insurance_gain(side, bet * GameData.lv_int(card, "ins", 5)),
+				side.insurance_hard_cap)
 			side.insurance_keep = true
 		"buffer":
-			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 4))
+			side.insurance = mini(side.insurance + _insurance_gain(side, bet * GameData.lv_int(card, "ins", 4)),
+				side.insurance_hard_cap)
 		"ledger":
-			side.insurance += _insurance_gain(side, bet * GameData.lv_int(card, "ins", 4))
+			side.insurance = mini(side.insurance + _insurance_gain(side, bet * GameData.lv_int(card, "ins", 4)),
+				side.insurance_hard_cap)
 			side.cash_bonus += float(bet) * GameData.lv_val(card, "cash_per_bet", 0.04)
 		"hedge":
 			side.cash_bonus += GameData.lv_val(card, "cash", 0.12)
