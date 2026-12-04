@@ -161,9 +161,8 @@ func _build() -> void:
 	codex_btn.pressed.connect(_open_codex)
 	row.add_child(codex_btn)
 
-	var quit_btn := _make_button("退 出", 140, 46, Control.SIZE_SHRINK_BEGIN)
-	quit_btn.pressed.connect(_quit_game)
-	row.add_child(quit_btn)
+	# 退出按钮已移除（2026-12-04 用户要求）：关窗口就是退出，
+	# 主页这一行只留「牌库 / 图鉴」两个去处。
 
 	# ---- 底部状态栏：银行 + 街机成绩单 ----
 	# 用一段可伸展的空行把状态压到左下角。左对齐的版式如果没有这个，
@@ -552,7 +551,3 @@ func _open_pawn() -> void:
 
 func _open_settings() -> void:
 	_go("res://settings.tscn")
-
-
-func _quit_game() -> void:
-	get_tree().quit()
