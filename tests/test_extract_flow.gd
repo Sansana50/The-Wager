@@ -161,6 +161,61 @@ func _init() -> void:
 	check(Profile.pawn.size() == pawn_n, "当铺没有多出东西")
 
 	main.run_augments = []
+	print("== 情形⑩：街机得分 ==")
+	check(GameData.run_score(100, 0, 0) == 100, "阶段 0 金币 ×1.0")
+	check(GameData.run_score(100, 2, 0) == 200, "阶段 2 金币 ×2.0（越深越值钱）")
+	check(GameData.run_score(100, 0, 1) == 100 + GameData.SCORE_STREAK_BONUS,
+		"连胜 1 加 %d 分" % GameData.SCORE_STREAK_BONUS)
+	check(GameData.run_score(0, 2, 3) == 3 * GameData.SCORE_STREAK_BONUS,
+		"没带钱撤离也拿连胜分")
+
+	print("== 情形⑪：撤离写最高分、连胜 +1 ==")
+	Profile.best_score = 0
+	Profile.streak = 0
+	Profile.bank = 500
+	main.run_augments = []
+	main.stage_index = 1
+	main.run_loot = 200
+	main.overlays.show_extract()
+	main._do_extract()
+	check(Profile.best_score == GameData.run_score(200, 1, 0),
+		"撤离得分写进最高分（%d）" % Profile.best_score)
+	check(Profile.streak == 1, "连胜变 1")
+	var best_before: int = Profile.best_score
+	main.run_augments = []
+	main.stage_index = 0
+	main.run_loot = 50
+	# 先摆一个高得不可能被超过的最高分，验证「低分局不覆盖」
+	Profile.best_score = 999999
+	main.overlays.show_extract()
+	main._do_extract()
+	check(Profile.streak == 2, "连胜变 2")
+	check(Profile.best_score == 999999, "低分局不覆盖最高分（仍是 %d）" % Profile.best_score)
+	Profile.best_score = best_before
+
+	print("== 情形⑫：破产把连胜打回 0 ==")
+	main.run_augments = []
+	main._on_combat_lost()
+	check(Profile.streak == 0, "破产后连胜归零")
+
+	print("== 情形⑬：街机式一键再来 ==")
+	Profile.bank = 9999
+	Profile.active_deck = deck.duplicate()
+	Profile.collection = deck.duplicate()
+	Settings.default_mode = "normal"
+	main.overlays.show_game_over()
+	check(main.overlay.visible, "破产面板在")
+	main._restart_same_mode()
+	await self.process_frame
+	await self.process_frame
+	check(main.run_deck.size() == 9, "一键再来直接配好了牌组（跳过选牌组）")
+	# 天赋仍是玩家选择的一部分，所以这里应该停在天赋三选一，
+	# 但绝不能退回到「今天坐哪一桌」
+	check(main.combat != null or main.overlay.visible,
+		"没有卡在空白状态（combat 或天赋面板二选一）")
+	check(main.stage_index == 0 and main.fight_index == 0, "是全新的一局（阶段 0 场次 0）")
+
+	main.run_augments = []
 	print("")
 	if fails == 0:
 		print("ALL PASS")

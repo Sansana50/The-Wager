@@ -593,6 +593,11 @@ func show_game_over() -> void:
 		], 16, Color(0.75, 0.75, 0.8))
 
 	m.run_loot = 0
+	# 街机式的「差一点」：把这一局打到哪说清楚，再给最高分当靶子。
+	# 输了的人最想知道的是「我离目标多远」，不是一句「你破产了」。
+	_sub("最高分 %d　｜　这一局打到第 %d 阶段" % [
+		Profile.best_score, m.stage_index + 1,
+	], 18, UiTheme.C_GOLD_DIM)
 	if Profile.first_time("bankrupt"):
 		if GameData.mode_loses_deck(Profile.mode):
 			_tip("牌组进了当铺，不是没了 —— 下一局之后可以到主页的「当铺」里赎回来。")
@@ -665,7 +670,8 @@ func extract_note() -> String:
 # ------------------------------------------------------------
 #  离场结算
 # ------------------------------------------------------------
-func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictionary = {}) -> void:
+func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictionary = {},
+		score: int = 0, is_record: bool = false, streak: int = 0) -> void:
 	_begin()
 	_title("你收手了" + (" · 今日通关" if m.daily else ""), 32, UiTheme.C_GOLD)
 	# 钱要「数」出来，不是一句话告诉你带出了多少。
@@ -703,7 +709,18 @@ func show_extract_summary(carried: int, cards_carried: int = 0, forged: Dictiona
 	if Profile.first_time("extract_done"):
 		_tip("这 %d 金币进了银行 —— 下次开局前能去「卡店」买卡。" % carried)
 
-	add_end_buttons("再进一次赌场", m.run_augments.has("continue_run"))
+	# 街机式得分：金币是经济（会被花掉），分数才是「这一局打得多好」的单一数字。
+	# 破纪录要大声说出来 —— 那是玩家下一把的直接动机。
+	var score_line := "本局得分 %d" % score
+	if is_record:
+		score_line += "　　★ 新纪录 ★"
+	else:
+		score_line += "　　最高 %d" % Profile.best_score
+	_sub(score_line, 26, UiTheme.C_GOLD_HI if is_record else UiTheme.C_GOLD_DIM)
+	if streak >= 2:
+		_sub("连胜 %d 局 —— 连赢下去的局分数更高" % streak, 16, Color(0.95, 0.78, 0.45))
+
+	add_end_buttons("再赌一局", m.run_augments.has("continue_run"))
 
 
 # ------------------------------------------------------------
@@ -804,13 +821,15 @@ func show_run_card(card: Dictionary) -> void:
 # ------------------------------------------------------------
 #  两个收尾按钮
 # ------------------------------------------------------------
-func add_end_buttons(retry_text: String, with_continue := false) -> void:
+func add_end_buttons(retry_text: String, with_continue := false, same_mode := true) -> void:
 	var row := _row(16)
 
 	var retry := Button.new()
 	retry.text = retry_text
 	retry.custom_minimum_size = Vector2(190, 52)
-	retry.pressed.connect(m._restart)
+	# 街机式的「再来一局」：同档位直接开打，不再让人重选一次桌。
+	# 撤离/破产之后玩家的念头只有一个 —— 再来一把，别让他多点三次。
+	retry.pressed.connect(m._restart_same_mode if same_mode else m._restart)
 	row.add_child(retry)
 	retry.grab_focus()
 

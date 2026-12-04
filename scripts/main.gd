@@ -624,6 +624,26 @@ func _tutorial_finish(won: bool) -> void:
 
 
 func _start_run(daily_arg := false) -> void:
+	_reset_run_state()
+	daily = daily_arg
+	if daily:
+		# 每日挑战：种子只由日期决定。开局就定下「哪一天」，
+		# 哪怕打到过了零点，通关记录和奖励也记在开局那天。
+		daily_day = GameData.daily_date()
+		_rng.seed = GameData.daily_seed_for(daily_day)
+		_start_daily()
+		return
+	_rng.randomize()
+
+	# 先选难度档位 —— 入场费、敌人强度、阶段场数和组成都由它决定，
+	# 所以扣钱和抽敌人要放到「选完之后」。
+	_set_overlay_solid(true)   # 这时后面还没有战场，别透出那套空 UI
+	overlays.show_mode_select()
+
+
+# 开局前把这一局的所有状态清干净。抽出来是因为「街机式再来一局」也要它
+# （见 _restart_same_mode）—— 那条路跳过选桌，但其它重置必须一模一样。
+func _reset_run_state() -> void:
 	Profile.ensure_ready()
 	Profile.unlock_pawn()   # 上一局掉进当铺的牌，从这一局开始可以赎回
 	Profile.clear_run()     # 开新局就把旧的存档点作废，不然菜单会一直挂着「继续上一局」
@@ -642,20 +662,20 @@ func _start_run(daily_arg := false) -> void:
 	starter_choices = []
 	_continues = 0
 
-	daily = daily_arg
-	if daily:
-		# 每日挑战：种子只由日期决定。开局就定下「哪一天」，
-		# 哪怕打到过了零点，通关记录和奖励也记在开局那天。
-		daily_day = GameData.daily_date()
-		_rng.seed = GameData.daily_seed_for(daily_day)
-		_start_daily()
-		return
-	_rng.randomize()
 
-	# 先选难度档位 —— 入场费、敌人强度、阶段场数和组成都由它决定，
-	# 所以扣钱和抽敌人要放到「选完之后」。
-	_set_overlay_solid(true)   # 这时后面还没有战场，别透出那套空 UI
-	overlays.show_mode_select()
+# 街机式「再来一局」：不重选桌、不重选牌组，同档位直接开打。
+# 撤离/破产之后玩家最想做的就是立刻再来一把 —— 每多一次点击都是一次流失。
+func _restart_same_mode() -> void:
+	overlay.visible = false
+	overlays.clear()
+	daily = false
+	_reset_run_state()
+	if not _can_afford_mode(Profile.mode):
+		# 钱不够同一个档：退回选桌，让玩家自己挑一个能坐的
+		_set_overlay_solid(true)
+		overlays.show_mode_select()
+		return
+	_on_mode_picked(Profile.mode)
 
 
 # 每日挑战不弹难度选择：固定普通场、免入场费，直接配桌。
@@ -1195,6 +1215,8 @@ func _on_combat_lost() -> void:
 		return
 	# 战利品三档都留不住：它本来就只在「撤离成功」那一刻才真正归你
 	run_loot_cards = []
+	# 连胜归零 —— 这条街机式的「连赢才值钱」规则，输一把就断
+	Profile.streak = 0
 	# 新手场是唯一的例外：输了只是这一局白打，牌组还在。
 	# 这是它存在的全部理由 —— 让你能拿新牌组去试，而不用赌上它。
 	if GameData.mode_loses_deck(Profile.mode):
@@ -2338,11 +2360,19 @@ func _do_extract() -> void:
 	if run_augments.has("forge"):
 		forged = Profile.free_upgrade_random(Profile.active_deck)
 	var cards_carried := run_loot_cards.size()
+	# 街机式计分：撤离金币 × 阶段深度 + 连胜加成。用一个单一数字衡量
+	# 「这一局打得多好」，才能刷、才能破纪录。
+	var score := GameData.run_score(earned, stage_index, Profile.streak)
+	var is_record := score > Profile.best_score
+	if is_record:
+		Profile.best_score = score
+	var streak_now := Profile.streak + 1
+	Profile.streak = streak_now
 	run_loot = 0
 	run_loot_cards = []
 	Profile.clear_run()   # 这一局已经结束，存档点作废
 	Profile.save_now()
-	overlays.show_extract_summary(earned, cards_carried, forged)
+	overlays.show_extract_summary(earned, cards_carried, forged, score, is_record, streak_now)
 
 
 

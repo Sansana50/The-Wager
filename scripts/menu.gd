@@ -104,6 +104,21 @@ func _build() -> void:
 	bank_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	vb.add_child(bank_label)
 
+	# 街机式的「成绩单」贴在主页：最高分是靶子，连胜是悬着的那口气。
+	# 没有玩家会为了刷一个看不见的分数再来一局。
+	if Profile.best_score > 0 or Profile.streak > 0:
+		var score_label := Label.new()
+		var parts: Array[String] = []
+		if Profile.best_score > 0:
+			parts.append("最高分 %d" % Profile.best_score)
+		if Profile.streak > 0:
+			parts.append("连胜 %d" % Profile.streak)
+		score_label.text = "　·　".join(parts)
+		score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		score_label.add_theme_font_size_override("font_size", 18)
+		score_label.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
+		vb.add_child(score_label)
+
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 8)
 	vb.add_child(gap2)

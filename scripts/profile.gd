@@ -20,6 +20,10 @@ const MAX_CARD_LV := 3
 const FUSE_MIN_COLLECTION := 11
 
 static var bank: int = STARTING_BANK
+# 街机式记录：最高分是「还想再来一把」的锚点；连胜是连续撤离成功的次数
+# （撤离 +1、破产归零），既是展示也是下一局的加成来源。
+static var best_score := 0
+static var streak := 0
 static var collection: Array = []   # 拥有的卡实例（每张有唯一 uid）
 static var active_deck: Array = []  # 下一局要用的 9 张
 static var shop_stock: Array = []   # 卡店货架
@@ -389,6 +393,8 @@ static func save_now() -> void:
 	var data := {
 		"v": 1,
 		"bank": bank,
+		"best_score": best_score,
+		"streak": streak,
 		"collection": collection,
 		"active_deck": active_deck,
 		"pawn": pawn,
@@ -462,6 +468,12 @@ static func load_now() -> void:
 	var bank_v: Variant = d.get("bank", bank)
 	if typeof(bank_v) == TYPE_INT or typeof(bank_v) == TYPE_FLOAT:
 		bank = maxi(0, int(bank_v))
+	var best_v: Variant = d.get("best_score", best_score)
+	if typeof(best_v) == TYPE_INT or typeof(best_v) == TYPE_FLOAT:
+		best_score = maxi(0, int(best_v))
+	var streak_v: Variant = d.get("streak", streak)
+	if typeof(streak_v) == TYPE_INT or typeof(streak_v) == TYPE_FLOAT:
+		streak = maxi(0, int(streak_v))
 	collection = _cards_from(d.get("collection", []))
 	active_deck = _cards_from(d.get("active_deck", []))
 	pawn = _cards_from(d.get("pawn", []))
