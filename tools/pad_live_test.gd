@@ -19,6 +19,7 @@ var hist_label: Label
 var accept_label: Label
 var history: Array[String] = []
 var seen_accept := false
+var last_button := -1
 
 
 # SceneTree 脚本自己收不到 _input，挂一个 Node 拿
@@ -122,6 +123,21 @@ func _build() -> void:
 				"右边" if str(pair[1]) == "nintendo" else "下边"])
 		lay_row.add_child(lb)
 
+	var use_btn := Button.new()
+	use_btn.text = "把上一个键设为确认"
+	use_btn.custom_minimum_size = Vector2(210, 40)
+	use_btn.pressed.connect(func() -> void:
+		if last_button < 0:
+			accept_label.add_theme_color_override("font_color", Color(0.85, 0.55, 0.45))
+			accept_label.text = "先按一个手柄键（哪个都行），再点这里"
+			return
+		Settings.pad_accept_button = last_button
+		Settings.save_to_disk()
+		Pad.register()
+		accept_label.add_theme_color_override("font_color", Color(0.5, 0.9, 0.6))
+		accept_label.text = "已把 button %d 设为确认 —— 现在按它应该能选牌" % last_button)
+	vb.add_child(use_btn)
+
 	var foot := Label.new()
 	foot.text = "方向键/左摇杆应该能在这三个按钮之间移动；确认键触发按钮；ESC 退出。\n如果按 A 没反应，先试上面两个布局按钮 —— 通常就是布局选错了。"
 	foot.add_theme_font_size_override("font_size", 14)
@@ -166,6 +182,7 @@ func _on_event(event: InputEvent) -> void:
 		if not b.pressed:
 			return
 		key_label.text = "按键：button_index = %d   device = %d" % [b.button_index, b.device]
+		last_button = b.button_index
 		if b.button_index == JOY_BUTTON_A:
 			seen_accept = true
 			accept_label.add_theme_color_override("font_color", Color(0.5, 0.9, 0.6))

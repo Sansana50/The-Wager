@@ -192,6 +192,34 @@ func _init() -> void:
 	check(main._pad_pending == 0, "真实事件：B（任天堂确认）第一下只选中预览")
 	main._pad_pending = -1
 
+	# ---- 5) 自定义确认键 ----
+	# 有些手柄的 A（button 0）根本不产生事件。玩家可以把实测有反应的键
+	# 设成确认 —— 那个键常常正好是取消键，所以判定必须让它优先。
+	print("— 自定义确认键 —")
+	Settings.pad_accept_button = JOY_BUTTON_B   # 假设玩家只有 B 有反应
+	Pad.register(Pad.LAYOUT_STANDARD)            # 标准布局下 B 本来是「取消」
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_B)) == &"ui_accept",
+		"自定义键优先判为确认（不再是取消）")
+	check(action_has_joy_button(&"ui_accept", JOY_BUTTON_B),
+		"自定义键也写进了 ui_accept 的 InputMap")
+	# 真事件路径：标准布局 + 自定义确认 = B，按 B 应该选中模式桌
+	var keep_mode: String = Profile.mode
+	Profile.mode = "zzz"
+	main.overlays.show_mode_select()
+	await self.process_frame
+	await self.process_frame
+	var ev_b := joy_btn(JOY_BUTTON_B)
+	ev_b.device = 0 if Input.get_connected_joypads().size() > 0 else -1
+	Input.parse_input_event(ev_b)
+	await self.process_frame
+	await self.process_frame
+	await self.process_frame
+	check(Profile.mode != "zzz", "按自定义键真的能选桌（mode=%s）" % Profile.mode)
+	# 还原，别影响别的测试
+	Settings.pad_accept_button = -1
+	Profile.mode = keep_mode
+	Pad.register(Pad.LAYOUT_NINTENDO)
+
 	print("")
 	if fails == 0:
 		print("ALL PASS")

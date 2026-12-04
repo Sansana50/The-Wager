@@ -59,6 +59,10 @@ const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
 const LOG_KEYWORDS := ["爆", "撤离", "破产", "天赋", "腐蚀", "降级", "Boss"]
 
 static var pad_layout := "auto"
+# 自定义确认键（-1 = 跟随布局）。有些手柄的 A 键在特定驱动下根本不产生
+# 手柄事件（自检里 B/X/Y/十字键全有、唯独 button 0 没有），那种手柄按什么
+# 都没法确认。这里存玩家实测有反应的那个键，绑到 ui_accept 上。
+static var pad_accept_button := -1
 static var speed := "slow"
 static var dice := "always"
 static var log_detail := "all"
@@ -130,6 +134,8 @@ static func load_from_disk(force := false) -> void:
 		return
 	pad_layout = _pick(str(cfg.get_value("feel", "pad_layout", pad_layout)),
 		PAD_LAYOUTS, pad_layout)
+	pad_accept_button = clampi(int(cfg.get_value("feel", "pad_accept_button",
+		pad_accept_button)), -1, 20)
 	speed = _pick(str(cfg.get_value("feel", "speed", speed)), SPEEDS.keys(), speed)
 	dice = _pick(str(cfg.get_value("feel", "dice", dice)), DICE_MODES, dice)
 	log_detail = _pick(str(cfg.get_value("feel", "log", log_detail)), LOG_MODES, log_detail)
@@ -155,6 +161,7 @@ static func save_to_disk() -> void:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("feel", "pad_layout", pad_layout)
+	cfg.set_value("feel", "pad_accept_button", pad_accept_button)
 	cfg.set_value("feel", "speed", speed)
 	cfg.set_value("feel", "dice", dice)
 	cfg.set_value("feel", "log", log_detail)

@@ -2387,6 +2387,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if overlay != null and overlay.visible:
 		return
+	# 局内设置面板打开时，手柄交给它：里面要捕获「确认键」（按一个键设成确认），
+	# 被这里抢走的话那个功能永远录不到键。
+	if settings_panel != null and is_instance_valid(settings_panel):
+		return
 	var pad_action := Pad.handle_event(event)
 	if pad_action == &"":
 		return

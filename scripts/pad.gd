@@ -84,6 +84,10 @@ static func register(force_layout := "") -> void:
 	# 手柄事件（自检里能看到其它键都有、唯独 button 0 没有），留个备用键，
 	# 否则那种手柄根本选不了牌。
 	_bind(&"ui_accept", JOY_BUTTON_START)
+	# 玩家自己实测有反应的那个键（设置里「按一个手柄键设为确认」）。
+	# 这是 A 键完全不报告事件时的唯一出路。
+	if Settings.pad_accept_button >= 0:
+		_bind(&"ui_accept", Settings.pad_accept_button)
 	_bind(&"ui_cancel", cancel)
 	# 方向：十字键 + 左摇杆（轴 0/1）
 	_bind(&"ui_left", JOY_BUTTON_DPAD_LEFT)
@@ -154,6 +158,11 @@ static func handle_event(event: InputEvent) -> StringName:
 
 
 static func _action_for_button(button: int) -> StringName:
+	# 玩家自定义的确认键最优先。有些手柄的 button 0（A）根本不产生事件，
+	# 玩家只能挑一个实测有反应的键当确认 —— 那个键可能正好也是取消键，
+	# 不在这里抢先判定的话，按下去还是会被当成「取消」。
+	if Settings.pad_accept_button >= 0 and button == Settings.pad_accept_button:
+		return &"ui_accept"
 	var accept := JOY_BUTTON_A
 	var cancel := JOY_BUTTON_B
 	var hold := JOY_BUTTON_Y

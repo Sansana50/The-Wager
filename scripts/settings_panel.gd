@@ -20,6 +20,8 @@ var on_home := Callable()
 var list: VBoxContainer
 var note: Label
 var _scroll: ScrollContainer
+var _capturing_accept := false
+var _accept_btn: Button = null
 var _built := false
 
 
@@ -121,6 +123,16 @@ func _build() -> void:
 			Settings.pad_layout = v
 			Settings.save_to_disk()
 			Pad.register())
+	_row("确认键", "A 键按下去完全没反应的手柄用这里：点一下，再按手柄上任意一个键，把它设成确认。",
+		func() -> Control:
+			var b := Button.new()
+			b.text = _accept_text()
+			b.custom_minimum_size = Vector2(280, 40)
+			b.pressed.connect(func() -> void:
+				_capturing_accept = true
+				b.text = "请按手柄上的任意键…")
+			_accept_btn = b
+			return b)
 
 	_section("操作手感")
 	_segment("演出速度", "骰子、飞卡、飘字、落位这些重复演出的快慢。（收手结算和撤离点不受影响）",
@@ -411,3 +423,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		on_close.call()
 	elif on_home.is_valid():
 		on_home.call()
+
+
+# ------------------------------------------------------------
+#  手柄确认键捕获
+# ------------------------------------------------------------
+# 有些手柄的 A 键根本不产生手柄事件（自检里其它键全有、唯独 button 0 没有），
+# 那种手柄按什么都没法确认。这里让玩家按一个「实测有反应」的键存下来。
+func _accept_text() -> String:
+	if Settings.pad_accept_button < 0:
+		return "跟随布局（点这里按一个键）"
+	return "button %d（点这里重设）" % Settings.pad_accept_button
+
+
+func _input(event: InputEvent) -> void:
+	if not _capturing_accept:
+		return
+	var jb := event as InputEventJoypadButton
+	if jb == null or not jb.pressed:
+		return
+	Settings.pad_accept_button = jb.button_index
+	Settings.save_to_disk()
+	Pad.register()
+	_capturing_accept = false
+	if _accept_btn != null and is_instance_valid(_accept_btn):
+		_accept_btn.text = _accept_text()
+	get_viewport().set_input_as_handled()
