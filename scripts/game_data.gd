@@ -1,5 +1,7 @@
 extends RefCounted
 
+const FoilStyles = preload("res://scripts/foil_styles.gd")
+
 # ============================================================
 #  所有数值都在这里改。
 #
@@ -141,12 +143,18 @@ static func raise_uid(floor_uid: int) -> void:
 	_uid_seq = maxi(_uid_seq, floor_uid)
 
 
-static func make_card(id: String, lv: int = 1, affix: String = "") -> Dictionary:
+static func make_card(id: String, lv: int = 1, affix: String = "",
+		foil: int = 0, foil_seed: int = 0) -> Dictionary:
 	return {
 		"id": id,
 		"lv": clampi(lv, 1, MAX_LV),
 		"affix": affix,
 		"uid": next_uid(),
+		# 镭射是「这一份」卡自己的属性，不是模板的（见 FoilStyles 的注释）。
+		# foil = 0 表示没有；1-15 是样式索引；foil_seed 派生每种样式的随机参数，
+		# 让同一款样式在两张卡上也长得不一样。
+		"foil": clampi(foil, 0, 99),
+		"foil_seed": foil_seed,
 	}
 
 
@@ -162,7 +170,22 @@ static func normalize(card) -> Dictionary:
 		"lv": clampi(int(card.get("lv", 1)), 1, MAX_LV),
 		"affix": str(card.get("affix", "")),
 		"uid": uid,
+		"foil": clampi(int(card.get("foil", 0)), 0, 99),
+		"foil_seed": int(card.get("foil_seed", 0)),
 	}
+
+
+# 镭射字段的安全读取（老存档里的卡没有这两个键）
+static func card_foil(card) -> int:
+	if card is String or card is StringName or typeof(card) != TYPE_DICTIONARY:
+		return 0
+	return clampi(int(card.get("foil", 0)), 0, 99)
+
+
+static func card_foil_seed(card) -> int:
+	if card is String or card is StringName or typeof(card) != TYPE_DICTIONARY:
+		return 0
+	return int(card.get("foil_seed", 0))
 
 
 static func normalize_deck(cards) -> Array:
@@ -994,6 +1017,15 @@ static func loot_profile(mode_id: String = MODE_NORMAL, stage_index: int = 0) ->
 # 抽一张战利品卡。
 #   force_affix = true 时一定带词条（大 Boss 用）
 #   deck = 这一局的牌组（用来加权），stage_index = 阶段深度（质量阶梯）
+# 给一张刚「收获」的卡判定有没有镭射（kind 见 FoilStyles.DROP_RATES）。
+# 只写在卡实例上，不改模板 —— 同一张卡这一次抽到闪、下一次可能不闪。
+static func apply_foil(card: Dictionary, kind: String) -> Dictionary:
+	var f := FoilStyles.roll(kind)
+	card["foil"] = int(f["foil"])
+	card["foil_seed"] = int(f["foil_seed"])
+	return card
+
+
 static func roll_loot_card(force_affix: bool = false, mode_id: String = MODE_NORMAL,
 		deck: Array = [], stage_index: int = 0,
 		rng: RandomNumberGenerator = null) -> Dictionary:
@@ -1139,7 +1171,9 @@ static func roll_shop_stock(count: int = SHOP_SLOTS, rng: RandomNumberGenerator 
 	var r := _rand(rng)
 	var out: Array = []
 	for i in count:
-		out.append(roll_shop_card(r))
+		# 进货时就判定镭射：货架上能直接看出「这张是闪的」，
+		# 玩家才有为了那一张去攒钱的动机（买了才闪等于把惊喜藏起来）。
+		out.append(apply_foil(roll_shop_card(r), "shop"))
 	return out
 
 

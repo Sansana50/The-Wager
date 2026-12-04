@@ -1,0 +1,91 @@
+extends SceneTree
+
+# 掉落镭射：收获的卡有概率带「这一份自己」的镭射样式与参数。
+#
+#   godot --headless --path . --script res://tests/test_foil.gd
+#
+# 锁的是「分配规则」，不是具体随机值 —— 所以用大样本比例和固定 seed 断言。
+
+const GameData = preload("res://scripts/game_data.gd")
+const FoilStyles = preload("res://scripts/foil_styles.gd")
+const Profile = preload("res://scripts/profile.gd")
+
+var fails := 0
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  ok    ", msg)
+	else:
+		print("  FAIL  ", msg)
+		fails += 1
+
+
+func _init() -> void:
+	Profile.disable_persistence()
+
+	print("== 掉率按来源分档 ==")
+	# 每档 6000 样本，允许 ±25% 相对误差（随机抽样的正常波动）
+	for kind in ["loot", "boss", "fuse", "shop"]:
+		var hit := 0
+		for i in 6000:
+			if int(FoilStyles.roll(kind).get("foil", 0)) > 0:
+				hit += 1
+		var want := float(FoilStyles.DROP_RATES[kind])
+		var got := float(hit) / 6000.0
+		check(absf(got - want) <= maxf(0.02, want * 0.25),
+			"%s 命中率 %.2f%%（目标 %.0f%%）" % [kind, got * 100.0, want * 100.0])
+	check(int(FoilStyles.roll("daily").get("foil", 0)) > 0, "daily 必爆（保底）")
+
+	print("== 样式池 ==")
+	var seen := {}
+	for i in 4000:
+		var st := int(FoilStyles.roll("daily")["foil"])
+		seen[st] = true
+	check(not seen.has(FoilStyles.EGG_STYLE), "熔岩裂缝不进随机池（彩蛋专属）")
+	check(seen.size() >= 10, "池子覆盖多款样式（%d 种）" % seen.size())
+
+	print("== 参数按种子派生 ==")
+	var a := FoilStyles.derive(4242)
+	var b := FoilStyles.derive(4242)
+	var c2 := FoilStyles.derive(777)
+	check(a["freq"] == b["freq"] and a["speed"] == b["speed"] and a["strength"] == b["strength"],
+		"同 seed 派生出同一套参数（卡面不会每帧变）")
+	check(absf(float(a["freq"]) - float(c2["freq"])) > 0.0001, "不同 seed 参数不同")
+	check(float(a["strength"]) <= 0.33, "强度不超过 0.33（再高卡面会糊）")
+	check(float(a["freq"]) >= 0.5 and float(a["freq"]) <= 2.3, "光带密度在合理范围")
+
+	print("== 字段跟着卡实例走 ==")
+	var card := GameData.make_card("press", 2, "", 11, 424242)
+	check(GameData.card_foil(card) == 11, "make_card 写入 foil")
+	check(GameData.card_foil_seed(card) == 424242, "make_card 写入 foil_seed")
+	var norm := GameData.normalize(card)
+	check(GameData.card_foil(norm) == 11 and GameData.card_foil_seed(norm) == 424242,
+		"normalize 不丢镭射字段")
+	var old := GameData.normalize({"id": "press", "lv": 1, "affix": ""})
+	check(GameData.card_foil(old) == 0, "老存档的卡（没有该字段）按「无镭射」处理")
+
+	print("== 各收获入口都会判定 ==")
+	var stock := GameData.roll_shop_stock(5)
+	var stock_ok := true
+	for sc in stock:
+		if not (sc as Dictionary).has("foil"):
+			stock_ok = false
+	check(stock_ok, "卡店货架每张都带 foil 字段（展示时就能看出哪张闪）")
+
+	Profile.collection = []
+	for i in 3:
+		Profile.collection.append(GameData.make_card("press", 1, ""))
+	# 合成要收藏到门槛才解锁；拿别的卡把数量凑够，别影响 press 的合成组
+	while Profile.collection.size() < Profile.FUSE_MIN_COLLECTION:
+		Profile.collection.append(GameData.make_card("guard", 1, ""))
+	var fused := Profile.fuse("press", 1)
+	check(not fused.is_empty() and (fused as Dictionary).has("foil"),
+		"合成产物带 foil 字段")
+
+	print("")
+	if fails == 0:
+		print("ALL PASS")
+	else:
+		print("FAILED: ", fails)
+	quit(1 if fails > 0 else 0)

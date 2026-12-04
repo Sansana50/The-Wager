@@ -1187,8 +1187,12 @@ func _show_loot_select(big_boss: bool) -> void:
 		return
 	for i in GameData.LOOT_CHOICES:
 		# 大 Boss 保底至少一张带词条；卡名按这一局牌组的流派加权；阶段越深质量越好
-		loot_choices.append(GameData.roll_loot_card(
-			big_boss and i == 0, Profile.mode, run_deck, stage_index, _rng))
+		var card: Dictionary = GameData.roll_loot_card(
+			big_boss and i == 0, Profile.mode, run_deck, stage_index, _rng)
+		# 在这里就判定镭射（而不是选走之后）：三选一的卡面本身就该能看出
+		# 「这三张里有一张是闪的」—— 那是选哪张的重要依据。
+		GameData.apply_foil(card, "boss" if big_boss else "loot")
+		loot_choices.append(card)
 	overlays.show_loot_select(loot_choices)
 
 
@@ -2348,6 +2352,10 @@ func _do_extract() -> void:
 	if daily and not Profile.daily_done_on(daily_day):
 		run_loot += GameData.DAILY_BONUS
 		Profile.mark_daily_done(daily_day)
+		# 每日首胜保底：今天第一把带出来的战利品里，至少一张是闪的。
+		# "每天一次、一定有" 才是让人愿意每天回来点一下的理由。
+		if run_loot_cards.size() > 0:
+			GameData.apply_foil(run_loot_cards[0], "daily")
 	var earned := run_loot
 	# 返水：撤离成功时本局金币 +50%
 	if run_augments.has("cashback"):

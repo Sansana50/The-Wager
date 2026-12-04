@@ -81,11 +81,12 @@ func _check_card_view() -> void:
 	root.add_child(panel)
 	var st: StyleBoxFlat = panel.get_meta("card_style")
 	_check(st != null and st.border_color == UiTheme.C_GOLD, "底牌卡面：金色边框")
-	# 镭射层：body 下唯一带 ShaderMaterial 的 ColorRect，样式必须锁死猫眼 7
+	# 镭射层：body 下唯一带 ShaderMaterial 的 ColorRect，样式必须锁死熔岩裂缝 9
+	# （2026-12-04 用户要求：彩蛋卡是唯一带熔岩裂缝的，猫眼留给随机掉落池）
 	var style_val := -1.0
 	var body: Control = panel.get_child(0)
 	for ch in body.get_children():
 		if ch is ColorRect and ch.material is ShaderMaterial:
 			style_val = float(ch.material.get_shader_parameter("style"))
-	_check(style_val == 7.0, "底牌卡面：镭射样式锁 7（猫眼）")
+	_check(style_val == 9.0, "底牌卡面：镭射样式锁 9（熔岩裂缝）")
 	host.queue_free()

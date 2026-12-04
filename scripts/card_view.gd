@@ -299,11 +299,24 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 
 	# ---- 层 1.5：镭射（加色，压在卡图上、文字下）----
 	# 强度：工坊参数（正式版默认 0.8 强度最大）；旧存档里 <0 表示跟全局开关
+	var inst_foil := GameData.card_foil(card)
+	var inst_seed := GameData.card_foil_seed(card)
 	var amt := foil_amount if foil_amount >= 0.0 else FoilStyles.param("strength", 0.8)
 	if amt < 0.0:
 		amt = Settings.foil_amount()
+	# 参数默认走工坊的全局值；实例自带镭射时换成这一份自己的随机参数
+	var foil_freq := FoilStyles.param("band_freq", 1.0)
+	var foil_speed := FoilStyles.param("band_speed", 0.18)
+	if inst_foil > 0:
+		var d := FoilStyles.derive(inst_seed, inst_foil)
+		amt = float(d["strength"])
+		foil_freq = float(d["freq"])
+		foil_speed = float(d["speed"])
 	if is_ace:
-		amt = maxf(amt, 0.35)   # 底牌永远带着镭射，全局关掉也不暗
+		amt = maxf(amt, 0.38)   # 底牌永远带着镭射，全局关掉也不暗
+		# 彩蛋固定熔岩裂缝 + 固定参数：它是唯一的那张，不该每次长得不一样
+		foil_freq = 1.0
+		foil_speed = 0.18
 	elif Settings.foil_amount() <= 0.001:
 		amt = 0.0               # 设置里关了镭射 → 普通卡全灭（彩蛋除外）
 	if amt > 0.001:
@@ -316,13 +329,19 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		fm.set_shader_parameter("strength", amt)
 		# 每张卡把色相错开一点，一排卡不会闪成同一色
 		fm.set_shader_parameter("hue_seed", float(GameData.card_uid(card) % 97) / 97.0)
-		# 样式：正式版所有卡平滑箔面(0)；底牌锁死猫眼(7)；force_style<0 时按卡 id 查工坊
-		var style_val: float = 7.0 if is_ace else (
-			float(force_style) if force_style >= 0
-			else float(FoilStyles.style_for(GameData.card_id(card))))
+		# 样式优先级：彩蛋(熔岩裂缝) > 本实例掉落的 > 显式指定 > 工坊给这类卡设的
+		var style_val: float
+		if is_ace:
+			style_val = float(FoilStyles.EGG_STYLE)
+		elif inst_foil > 0:
+			style_val = float(inst_foil)
+		elif force_style >= 0:
+			style_val = float(force_style)
+		else:
+			style_val = float(FoilStyles.style_for(GameData.card_id(card)))
 		fm.set_shader_parameter("style", style_val)
-		fm.set_shader_parameter("band_freq", FoilStyles.param("band_freq", 1.0))
-		fm.set_shader_parameter("band_speed", FoilStyles.param("band_speed", 0.18))
+		fm.set_shader_parameter("band_freq", foil_freq)
+		fm.set_shader_parameter("band_speed", foil_speed)
 		foil.material = fm
 		body.add_child(foil)
 		foil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

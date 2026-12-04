@@ -500,7 +500,8 @@ static func _cards_from(raw: Variant) -> Array:
 			continue
 		var d: Dictionary = item
 		var card := GameData.make_card(
-			str(d.get("id", "")), int(d.get("lv", 1)), str(d.get("affix", "")))
+			str(d.get("id", "")), int(d.get("lv", 1)), str(d.get("affix", "")),
+			int(d.get("foil", 0)), int(d.get("foil_seed", 0)))
 		var uid := int(d.get("uid", 0))
 		if uid > 0:
 			card["uid"] = uid
@@ -664,8 +665,9 @@ static func fuse(id: String, lv: int) -> Dictionary:
 			kept.append(c)
 	collection = kept
 
-	# 产物：高一级，没有词条，全新 uid
+	# 产物：高一级，没有词条，全新 uid。三换一值得一次镭射判定。
 	var fused := GameData.make_card(id, lv + 1, "")
+	GameData.apply_foil(fused, "fuse")
 	collection.append(fused)
 	save_now()
 	return fused
