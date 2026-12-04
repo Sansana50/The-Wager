@@ -142,7 +142,7 @@ func _init() -> void:
 	check(is_equal_approx(main.bankroll_ins_bar.value, 0.0),
 		"移出之后也保持干净（%.0f）" % main.bankroll_ins_bar.value)
 
-	print("== 梭哈：有概率的天赋不许剧透 ==")
+	print("== 梭哈：预览给确定值，梭哈留到结算 ==")
 	main._end_preview()
 	main.combat.aug_ids = ["all_or_nothing"]
 	main.selected_bet = 1
@@ -151,7 +151,9 @@ func _init() -> void:
 	await self.process_frame
 	await self.process_frame
 	hover(card_center(0))
-	check(not has_preview(), "梭哈天赋下悬停不显示「→ ×」：%s" % str(main.multiplier_label.text))
+	# 2026-12-04 用户改的要求：梭哈是独立的一次最终结算，不该因为它把预览整块掐掉。
+	# 预览里不掷骰（combat._previewing），所以拿到的是「不含梭哈」的确定值。
+	check(has_preview(), "梭哈天赋下照常显示「→ ×」：%s" % str(main.multiplier_label.text))
 	check(main._preview_index == 0, "梭哈天赋下仍然抬起/记录命中 #0")
 	main.combat.aug_ids = []
 	main._end_preview()
@@ -194,12 +196,41 @@ func _init() -> void:
 	await self.process_frame
 	await self.process_frame
 	hover(card_center(0))
-	check(main.multiplier_label.text == "×1.0",
-		"梭哈下倍率不写增量：%s" % main.multiplier_label.text)
-	check(not str(main.end_turn_button.text).contains("→"),
-		"梭哈下收手不写增量：%s" % main.end_turn_button.text)
+	check("→ ×" in str(main.multiplier_label.text),
+		"梭哈下倍率照常写增量：%s" % main.multiplier_label.text)
+	check(str(main.end_turn_button.text).contains("→"),
+		"梭哈下收手照常写增量：%s" % main.end_turn_button.text)
 	check(main.bankroll_ins_bar.value > 0.0,
 		"梭哈下保险仍照常预览（蓝段 %.0f）" % main.bankroll_ins_bar.value)
+	main.combat.aug_ids = []
+	main._end_preview()
+
+	print("== 预览不产生副作用（读心 / 梭哈）==")
+	main._end_preview()
+	main.combat.aug_ids = ["mind_reading"]
+	main.combat.mind_used = false
+	main.combat.player.chips = 9
+	main.selected_bet = 1
+	hover(card_center(0))
+	main._end_preview()
+	hover(card_center(1))
+	# 预览走的是 _apply_card_effects，而读心的「已用」标记就在那条路径上。
+	# 不隔离的话悬停一下就把「每场第一张」用掉了 —— 用户报的「读心不生效」就是这个。
+	check(not main.combat.mind_used, "悬停两张牌后读心仍未被消费")
+	main.combat.aug_ids = []
+	main._end_preview()
+
+	# 梭哈在预览里不掷骰，所以同一次悬停重复多少次都该是同一个数
+	main.combat.aug_ids = ["all_or_nothing"]
+	main.combat.player.chips = 9
+	main.selected_bet = 1
+	var seen_texts := {}
+	for i in 8:
+		main._end_preview()
+		hover(card_center(0))
+		seen_texts[str(main.multiplier_label.text)] = true
+	check(seen_texts.size() == 1,
+		"梭哈下预览 8 次都是同一个值（%s）" % str(seen_texts.keys()))
 	main.combat.aug_ids = []
 	main._end_preview()
 

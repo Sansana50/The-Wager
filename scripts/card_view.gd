@@ -90,7 +90,7 @@ const CardArt = preload("res://scripts/card_art.gd")
 const Settings = preload("res://scripts/settings.gd")
 # 卡面镭射强度（设置里的 关/低/中/高 会写这里：0 / 0.30 / 0.55 / 0.85）
 static var foil_amount := -1.0            # <0 = 跟随 FoilStyles 的 strength / Settings 开关
-static var force_style := 0               # >=0 时所有卡强制该样式；<0 时按 FoilStyles 逐卡指定（工坊用）
+static var force_style := -1              # >=0 时所有卡强制该样式（工坊预览）；<0 时按卡自己的属性
 
 ## 卡面装饰（稀有度色带 / 流派纹样 / 等级水印）。
 ## 0 = 关（老样子），按 CardArt 的位标志组合：1 色带、3 色带+纹样、7 全开。
@@ -319,6 +319,12 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		foil_speed = 0.18
 	elif Settings.foil_amount() <= 0.001:
 		amt = 0.0               # 设置里关了镭射 → 普通卡全灭（彩蛋除外）
+	# 默认的「平滑箔面」不再画：普通卡就该是干净的卡面。
+	# 现在只有四种情况有镭射层 —— 彩蛋 / 这张卡自己掉了镭射 /
+	# 工坊给这一类卡显式设了非 0 样式 / 调用方用 force_style 指定（工坊预览）。
+	if not (is_ace or inst_foil > 0 or force_style >= 0
+			or FoilStyles.style_for(GameData.card_id(card)) > 0):
+		amt = 0.0
 	if amt > 0.001:
 		var foil := ColorRect.new()
 		foil.mouse_filter = Control.MOUSE_FILTER_IGNORE

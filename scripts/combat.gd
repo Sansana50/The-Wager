@@ -58,6 +58,9 @@ var awaiting_overflow := false
 var _pending_skip_cash := false
 var pawn_used := 0                # 典当：本场已经当掉几张
 var mind_used := false            # 读心：本场第一张牌已经结算过
+# 预览中为 true：_apply_card_effects 被 preview_play 借用算「打完之后」的数，
+# 这时候不能产生任何真实副作用 —— 读心不能被消费、梭哈不能掷骰（那会打乱 RNG 序列）。
+var _previewing := false
 var first_round_double := false
 var stage_index := 0        # 这一场属于第几个阶段（0 基），深口袋按它算
 
@@ -725,13 +728,18 @@ func _apply_card_effects(side: Gambler, card: Dictionary, bet: int) -> void:
 		gain = gain * 2
 	if affix != "":
 		gain = _apply_affix_gain(side, card, affix, gain)
-	if side == player and _has_aug("all_or_nothing") and rng.randf() < 0.7:
+	# 梭哈是「最终结算」才掷的东西：预览不给结果，也不掷骰
+	# （预览里掷会白白吃掉一次 RNG，让实际那手变得不可复现）。
+	if side == player and _has_aug("all_or_nothing") and not _previewing and rng.randf() < 0.7:
 		gain *= 2
 		message.emit("梭哈：这次涨幅 ×2。")
+	# 读心是确定的（每场第一张），预览里照算进去；但「已用」这个标记要由
+	# preview_play 自己恢复，否则悬停一下就把它消费了 —— 这是「读心不生效」的根因。
 	if side == player and _has_aug("mind_reading") and not mind_used:
 		gain += 2
 		mind_used = true
-		message.emit("读心：额外 +2 倍率。")
+		if not _previewing:
+			message.emit("读心：额外 +2 倍率。")
 	side.multiplier += float(gain)
 
 	match card_id:
@@ -975,7 +983,12 @@ func preview_play(index: int, bet: int) -> Dictionary:
 	else:
 		player.chips -= bet
 	player.bets_this_turn += 1
+	# 预览期间禁止副作用：读心不能被消费、梭哈不能掷骰
+	var mind_was := mind_used
+	_previewing = true
 	_apply_card_effects(player, card, bet)
+	_previewing = false
+	mind_used = mind_was
 
 	var after := _snapshot_player()
 	var damage_after := player.expected_cash(player_cash)

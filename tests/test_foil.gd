@@ -9,6 +9,8 @@ extends SceneTree
 const GameData = preload("res://scripts/game_data.gd")
 const FoilStyles = preload("res://scripts/foil_styles.gd")
 const Profile = preload("res://scripts/profile.gd")
+const Settings = preload("res://scripts/settings.gd")
+const CardView = preload("res://scripts/card_view.gd")
 
 var fails := 0
 
@@ -23,6 +25,9 @@ func check(cond: bool, msg: String) -> void:
 
 func _init() -> void:
 	Profile.disable_persistence()
+	Settings.lock_disk()
+	# 锁盘：不读玩家工坊配置，否则 press 这类被设过样式的卡会影响「普通卡无层」的判定
+	FoilStyles.lock_disk()
 
 	print("== 掉率按来源分档 ==")
 	# 每档 6000 样本，允许 ±25% 相对误差（随机抽样的正常波动）
@@ -82,6 +87,36 @@ func _init() -> void:
 	var fused := Profile.fuse("press", 1)
 	check(not fused.is_empty() and (fused as Dictionary).has("foil"),
 		"合成产物带 foil 字段")
+
+	print("== 卡面镭射层：普通卡干净，掉落的才有 ==")
+	var host := Control.new()
+	root.add_child(host)
+	var cv = CardView.new(host)
+	var layer_count := func(v: Control) -> int:
+		var n := 0
+		for ch in v.get_child(0).get_children():
+			if ch is ColorRect and ch.material is ShaderMaterial:
+				n += 1
+		return n
+	var plain_v: Control = cv.make_card(GameData.make_card("press", 1, ""),
+		func() -> void: pass)
+	host.add_child(plain_v)
+	for i in 2:
+		await process_frame
+	check(int(layer_count.call(plain_v)) == 0,
+		"普通卡没有镭射层（出厂那层「平滑箔面」已移除）")
+	var shiny_v: Control = cv.make_card(GameData.make_card("press", 1, "", 4, 777),
+		func() -> void: pass)
+	host.add_child(shiny_v)
+	for i in 2:
+		await process_frame
+	check(int(layer_count.call(shiny_v)) == 1, "掉了镭射的卡有 1 层")
+	var ace_v: Control = cv.make_card(GameData.make_card("ace", 3, ""),
+		func() -> void: pass)
+	host.add_child(ace_v)
+	for i in 2:
+		await process_frame
+	check(int(layer_count.call(ace_v)) == 1, "彩蛋卡有 1 层")
 
 	print("")
 	if fails == 0:

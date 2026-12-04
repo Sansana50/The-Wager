@@ -1774,18 +1774,9 @@ func _show_preview(index: int) -> void:
 		bet_ui.rebuild()
 	var b: Dictionary = p["before"]
 	var a: Dictionary = p["after"]
-	# 梭哈（all_or_nothing）：每张牌 70% 概率让本次倍率涨幅 ×2 —— 结果不确定，
-	# 悬停不能替玩家把这一下的数值算出来（2026-12-02 用户只要求去掉这类剧透）。
-	# 只关「倍率/收手」这两项；筹码/保险是确定的，照常显示，别把整张预览都掐掉。
-	if _preview_has_random_aug():
-		if int(a["chips"]) != int(b["chips"]):
-			chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
-			_pulse(chips_label)
-		if int(a["insurance"]) != int(b["insurance"]):
-			_set_bar_text(bankroll_bar_text, int(a["bankroll"]), int(a["insurance"]),
-				combat.player.max_bankroll, bankroll_ins_bar)
-		return
-
+	# 梭哈（all_or_nothing）在预览里不掷骰（见 combat._previewing）：这里显示的是
+	# 「不含梭哈」的确定值，那一次 ×2 在出牌结算时才叠上去。2026-12-04 用户的要求 ——
+	# 梭哈是独立的一次最终结算，不该因为它把整张数值预览掐掉。
 	multiplier_label.text = "×%.1f → ×%.1f" % [b["multiplier"], a["multiplier"]]
 	_pulse(multiplier_label)
 	end_turn_button.text = "收手 %d → %d" % [p["damage_before"], p["damage_after"]]
