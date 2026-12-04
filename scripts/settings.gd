@@ -15,6 +15,11 @@ static var PATH := "user://settings.cfg"
 # 演出速度：乘在「重复性演出」上（骰子 / 飞卡 / 飘字 / 落位 / 爆牌暂停）。
 # 一次性演出（收手结算 / 撤离点 / 破产）不吃这个系数 —— 那是节奏点，加速就没意义了。
 const SPEEDS := {"slow": 1.45, "normal": 1.0, "fast": 0.62}
+
+# 手柄布局。auto = 按设备名猜；猜不准时玩家自己选（设备名常常显示成
+# "XInput Controller" 之类，看不出是 Xbox 还是 Switch 手柄）。
+const PAD_LAYOUTS := ["auto", "standard", "nintendo"]
+const PAD_LAYOUT_NAMES := {"auto": "自动识别", "standard": "Xbox", "nintendo": "Switch"}
 const SPEED_NAMES := {"slow": "慢", "normal": "正常", "fast": "快"}
 
 const DICE_MODES := ["always", "risky", "off"]
@@ -53,6 +58,7 @@ const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
 # 精简日志保留哪些行（按关键字）
 const LOG_KEYWORDS := ["爆", "撤离", "破产", "天赋", "腐蚀", "降级", "Boss"]
 
+static var pad_layout := "auto"
 static var speed := "slow"
 static var dice := "always"
 static var log_detail := "all"
@@ -122,6 +128,8 @@ static func load_from_disk(force := false) -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return
+	pad_layout = _pick(str(cfg.get_value("feel", "pad_layout", pad_layout)),
+		PAD_LAYOUTS, pad_layout)
 	speed = _pick(str(cfg.get_value("feel", "speed", speed)), SPEEDS.keys(), speed)
 	dice = _pick(str(cfg.get_value("feel", "dice", dice)), DICE_MODES, dice)
 	log_detail = _pick(str(cfg.get_value("feel", "log", log_detail)), LOG_MODES, log_detail)
@@ -146,6 +154,7 @@ static func save_to_disk() -> void:
 	if _disk_locked:
 		return
 	var cfg := ConfigFile.new()
+	cfg.set_value("feel", "pad_layout", pad_layout)
 	cfg.set_value("feel", "speed", speed)
 	cfg.set_value("feel", "dice", dice)
 	cfg.set_value("feel", "log", log_detail)

@@ -9,13 +9,16 @@ extends SceneTree
 # 窗口模式 3 个设备、headless 0 个，所以别用 --headless 跑这个）。
 
 const Pad = preload("res://scripts/pad.gd")
+const Settings = preload("res://scripts/settings.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 
 var info_label: Label
 var key_label: Label
 var act_label: Label
 var hist_label: Label
+var accept_label: Label
 var history: Array[String] = []
+var seen_accept := false
 
 
 # SceneTree 脚本自己收不到 _input，挂一个 Node 拿
@@ -67,6 +70,9 @@ func _build() -> void:
 	key_label = _line(vb, 26, UiTheme.C_GOLD_HI)
 	act_label = _line(vb, 22, Color(0.55, 0.9, 0.65))
 
+	accept_label = _line(vb, 18, Color(0.85, 0.55, 0.45))
+	accept_label.text = "确认键（A / button 0 / START）：还没收到 —— 请专门按一下"
+
 	var sep := Label.new()
 	sep.text = "———— 最近 10 个事件 ————"
 	sep.add_theme_font_size_override("font_size", 15)
@@ -91,8 +97,33 @@ func _build() -> void:
 		if i == 0:
 			b.call_deferred("grab_focus")
 
+	# 布局切换：设备名常常是 "XInput Controller"，看不出是 Xbox 还是 Switch 手柄。
+	# A / B 对调时，玩家按 A 会变成「取消」——看起来就是「A 键没反应、选不了牌」。
+	var lay_row := HBoxContainer.new()
+	lay_row.add_theme_constant_override("separation", 14)
+	vb.add_child(lay_row)
+	var lay_tip := Label.new()
+	lay_tip.text = "布局："
+	lay_tip.add_theme_font_size_override("font_size", 16)
+	lay_tip.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	lay_row.add_child(lay_tip)
+	for pair in [["Xbox（A 在下）", "standard"], ["Switch（A 在右）", "nintendo"]]:
+		var lb := Button.new()
+		lb.text = str(pair[0])
+		lb.custom_minimum_size = Vector2(190, 40)
+		lb.pressed.connect(func() -> void:
+			Settings.pad_layout = str(pair[1])
+			Settings.save_to_disk()
+			Pad.register(str(pair[1]))
+			seen_accept = false
+			accept_label.add_theme_color_override("font_color", Color(0.85, 0.55, 0.45))
+			accept_label.text = "已切到「%s」—— 现在按一下手柄上标 A 的那颗（%s）" % [
+				str(pair[0]),
+				"右边" if str(pair[1]) == "nintendo" else "下边"])
+		lay_row.add_child(lb)
+
 	var foot := Label.new()
-	foot.text = "方向键/左摇杆应该能在这三个按钮之间移动；确认键触发按钮；ESC 退出。"
+	foot.text = "方向键/左摇杆应该能在这三个按钮之间移动；确认键触发按钮；ESC 退出。\n如果按 A 没反应，先试上面两个布局按钮 —— 通常就是布局选错了。"
 	foot.add_theme_font_size_override("font_size", 14)
 	foot.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	vb.add_child(foot)
@@ -135,6 +166,13 @@ func _on_event(event: InputEvent) -> void:
 		if not b.pressed:
 			return
 		key_label.text = "按键：button_index = %d   device = %d" % [b.button_index, b.device]
+		if b.button_index == JOY_BUTTON_A:
+			seen_accept = true
+			accept_label.add_theme_color_override("font_color", Color(0.5, 0.9, 0.6))
+			accept_label.text = "确认键（A / button 0）：收到了 ✓ —— 按下去应该能选牌"
+		elif b.button_index == JOY_BUTTON_START:
+			accept_label.add_theme_color_override("font_color", Color(0.5, 0.9, 0.6))
+			accept_label.text = "START 收到了 ✓ —— 它现在也能当确认键用"
 		var a := Pad.handle_event(event)
 		act_label.text = "映射动作：%s" % (str(a) if a != &"" else "（未映射 —— 这个键没有功能）")
 		_push("按钮 %d → %s" % [b.button_index, str(a) if a != &"" else "无"])

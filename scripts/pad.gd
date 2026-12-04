@@ -13,6 +13,8 @@ extends RefCounted
 # 映射进内置 ui_* 之后，所有 Button 的焦点导航自动可用（菜单/卡店/设置/面板），
 # 战斗里没有焦点控件时由 main.gd 的 _unhandled_input 处理。
 
+const Settings = preload("res://scripts/settings.gd")
+
 const LAYOUT_NINTENDO := "nintendo"
 const LAYOUT_STANDARD := "standard"
 
@@ -50,7 +52,15 @@ static func detect_layout() -> String:
 
 # force_layout 传空串 = 自动检测；测试里可以显式指定。
 static func register(force_layout := "") -> void:
-	_layout = str(force_layout) if str(force_layout) != "" else detect_layout()
+	# 优先级：显式指定 > 玩家在设置里手选 > 按设备名自动猜。
+	# 设备名常常是 "XInput Controller" 这种，看不出 Xbox 还是 Switch，
+	# 猜错时 A/B 会对调 —— 玩家会以为「A 键没反应」。
+	if str(force_layout) != "":
+		_layout = str(force_layout)
+	elif Settings.pad_layout != "auto":
+		_layout = Settings.pad_layout
+	else:
+		_layout = detect_layout()
 	_registered = true
 	# 自定义动作（不覆盖内置 ui_*）
 	for a in [&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet", &"pad_deck"]:
@@ -70,6 +80,10 @@ static func register(force_layout := "") -> void:
 		accept = JOY_BUTTON_B   # 物理 A（右）
 		cancel = JOY_BUTTON_A   # 物理 B（下）
 	_bind(&"ui_accept", accept)
+	# START（三横线 / Menu）也当确认：有些手柄的 A 键在特定驱动下不产生
+	# 手柄事件（自检里能看到其它键都有、唯独 button 0 没有），留个备用键，
+	# 否则那种手柄根本选不了牌。
+	_bind(&"ui_accept", JOY_BUTTON_START)
 	_bind(&"ui_cancel", cancel)
 	# 方向：十字键 + 左摇杆（轴 0/1）
 	_bind(&"ui_left", JOY_BUTTON_DPAD_LEFT)

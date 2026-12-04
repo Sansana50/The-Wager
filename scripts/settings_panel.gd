@@ -11,6 +11,7 @@ const Settings = preload("res://scripts/settings.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Audio = preload("res://scripts/audio.gd")
+const Pad = preload("res://scripts/pad.gd")
 const ToggleSwitch = preload("res://scripts/toggle_switch.gd")
 
 var on_close := Callable()
@@ -112,6 +113,14 @@ func _build() -> void:
 	list.add_theme_constant_override("separation", 12)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
+
+	_section("手柄")
+	_segment("手柄布局", "按手柄上的 A（右边那颗）能不能当确认。选错了 A / B 会对调，看起来就像「A 键没反应」。",
+		Settings.PAD_LAYOUTS, Settings.PAD_LAYOUT_NAMES, Settings.pad_layout,
+		func(v: String) -> void:
+			Settings.pad_layout = v
+			Settings.save_to_disk()
+			Pad.register())
 
 	_section("操作手感")
 	_segment("演出速度", "骰子、飞卡、飘字、落位这些重复演出的快慢。（收手结算和撤离点不受影响）",
