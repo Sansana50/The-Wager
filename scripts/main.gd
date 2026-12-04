@@ -805,6 +805,22 @@ func _start_battle() -> void:
 
 	_refresh_ui()
 
+	# 触屏玩家第一次进战斗：把两段式说出来。
+	# 鼠标用户靠悬停就能看出「打之前 → 打之后」，触屏没有悬停 ——
+	# 不告诉他，他只会觉得「点一下没反应」。
+	# 用 deferred 而不是 here 里 await：_start_battle 必须是同步的，
+	# 一堆调用方（和测试）都依赖「调完就有 combat」。
+	if _touch_mode and juice != null and Profile.first_time("touch_hint"):
+		_touch_hint_deferred.call_deferred()
+
+
+func _touch_hint_deferred() -> void:
+	await get_tree().create_timer(0.5).timeout
+	if juice == null or not is_instance_valid(juice):
+		return
+	juice.pop_text("点一下选中，再点同一张打出",
+		get_viewport_rect().size * Vector2(0.5, 0.5), UiTheme.C_GOLD_HI, 26, -30.0, 2.6)
+
 
 # ------------------------------------------------------------
 #  局内设置（覆盖层，不切场景 —— 切了这场就没了）
@@ -1649,15 +1665,18 @@ func _flip_dealer(index: int, show_front: bool) -> void:
 
 # 和手牌抬起同一套做法：每帧轮询一次鼠标压着谁，不用 mouse_entered 信号
 # （信号在卡片被重建、被别的控件压住时都会漏，两套驱动一叠就打架）。
-func _update_dealer_hover(mouse: Vector2) -> void:
-	var hit := -1
+func _dealer_hit_at(mouse: Vector2) -> int:
 	for i in dealer_slots.size():
 		var slot := dealer_slots[i]["slot"] as Control
 		if slot == null or not is_instance_valid(slot):
 			continue
 		if slot.get_global_rect().has_point(mouse):
-			hit = i
-			break
+			return i
+	return -1
+
+
+func _update_dealer_hover(mouse: Vector2) -> void:
+	var hit := _dealer_hit_at(mouse)
 	if hit == _dealer_hover:
 		return
 	if _dealer_hover >= 0:
@@ -1665,6 +1684,24 @@ func _update_dealer_hover(mouse: Vector2) -> void:
 	_dealer_hover = hit
 	if hit >= 0:
 		_flip_dealer(hit, true)
+
+
+# 触屏没有悬停：点一下翻面、再点同一张收起。
+# 桌面走 _update_dealer_hover 的每帧轮询，触屏走这里 —— 两条路分开，
+# 否则「鼠标位置」只是最后一次触摸的残留，牌会一直翻着收不回去。
+func _touch_toggle_dealer(at: Vector2) -> bool:
+	var hit := _dealer_hit_at(at)
+	if hit < 0:
+		return false
+	if _dealer_hover == hit:
+		_flip_dealer(hit, false)
+		_dealer_hover = -1
+	else:
+		if _dealer_hover >= 0:
+			_flip_dealer(_dealer_hover, false)
+		_dealer_hover = hit
+		_flip_dealer(hit, true)
+	return true
 
 
 # ------------------------------------------------------------
@@ -1860,7 +1897,10 @@ func _process(_delta: float) -> void:
 	if _touch_mode and _touch_pending >= 0:
 		return
 	var mouse := get_global_mouse_position()
-	_update_dealer_hover(mouse)   # 庄家的牌背面朝上，悬停才翻面
+	# 触屏不拿「鼠标位置」驱动庄家牌翻面：那个位置只是最后一次触摸的残留，
+	# 会让牌一直翻着、第二次点也收不回去。触屏走 _unhandled_input 的点击切换。
+	if not _touch_mode:
+		_update_dealer_hover(mouse)   # 庄家的牌背面朝上，悬停才翻面
 	if _preview_forced or combat == null or hand_row == null:
 		return
 	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
@@ -2430,15 +2470,19 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# 触屏点选预览：点空白处收起，不会打出（点在手牌/按钮上的事件已被它们消费）
-	if _touch_mode and _touch_pending >= 0:
-		var touch := event as InputEventMouseButton
-		if touch and touch.button_index == MOUSE_BUTTON_LEFT and touch.pressed:
-			_touch_pending = -1
-			_end_preview()
-			_set_hand_lift(-1, Vector2.ZERO)
-			get_viewport().set_input_as_handled()
-			return
+	# 触屏：没有悬停 —— 点庄家牌 = 翻面/收起切换，点空白 = 取消手牌选中。
+	if _touch_mode:
+		var tap := event as InputEventMouseButton
+		if tap and tap.button_index == MOUSE_BUTTON_LEFT and tap.pressed:
+			if _touch_toggle_dealer(tap.position):
+				get_viewport().set_input_as_handled()
+				return
+			if _touch_pending >= 0:
+				_touch_pending = -1
+				_end_preview()
+				_set_hand_lift(-1, Vector2.ZERO)
+				get_viewport().set_input_as_handled()
+				return
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	if settings_panel != null and is_instance_valid(settings_panel):

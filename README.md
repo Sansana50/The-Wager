@@ -2,7 +2,7 @@
 
 **你和庄家在同一张牌桌上。他不冒风险，所以你必须冒。**
 
-> 已用 **Godot 4.7.2** 验证：49 个测试全部通过。
+> 已用 **Godot 4.7.2** 验证：55 个测试全部通过。
 > `build/` 里的 Windows 包已于 **2026-12-03** 用 `python tools/build_release.py` 重打（先跑 48 个测试再导出）；APK 仍是 11-27 的旧包，重导需先装 Android SDK + JDK 17（见「打包」一节）。
 
 ---
@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-04，**53 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋、手柄全覆盖都已上）。
+> 最后更新：2026-12-04，**55 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋、手柄全覆盖都已上）。
 
 ## 1. 基本盘
 
@@ -42,7 +42,7 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-307 个受版本控制的文件（含 95 个 `.uid`），其中 **40 个脚本**、**53 个测试**、**28 个工具**、**2 个 shader**。
+307 个受版本控制的文件（含 95 个 `.uid`），其中 **40 个脚本**、**55 个测试**、**29 个工具**、**2 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
@@ -75,9 +75,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 53 个测试
+### 55 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow` `test_touch_preview` `test_touch_dealer` `test_pad` `test_pad_menus` `test_foil` `test_cheat` `test_augment_audit` `test_deck_sort`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow` `test_touch_preview` `test_touch_dealer` `test_pad` `test_pad_menus` `test_foil` `test_cheat` `test_augment_audit` `test_deck_sort` `test_events_audit` `test_touch_dealer` `test_touch_dealer`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -109,6 +109,14 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 - 悬停查看（桌面）：`main._process()` 里 `_update_preview_at(get_global_mouse_position())`（单源轮询，**不要改回 `mouse_entered` 信号**，以前两套驱动打架出过三个 bug）。悬停显示「打之前的数 → 打之后的数」；**唯一例外是梭哈**（70% 概率本次涨幅 ×2）——有它在场只关倍率/收手两项，筹码/保险照常显示。押注卡的成功率也按悬停的那张牌实时算（加倍 +15% 爆率、觉察 −cut、读心首张必不爆都会变数字）。
 - 庄家手牌翻面（桌面）：同样在 `_process` 里 `_update_dealer_hover(mouse)`。
 - 触屏（`_touch_mode = DisplayServer.is_touchscreen_available()`）：**点一下选中预览、再点同一张才打出**，点空白取消；点庄家牌翻看、再点收起。第一下点击放在教学联锁之前，不会弹「先做这一步」。
+- 触屏（2026-12-05 补）：**点庄家牌翻面、再点同一张收起**。原来只有鼠标悬停那条路，
+  触屏点开之后就收不回去（README 写了这条行为但代码从没实现，`test_touch_dealer` 现在锁住）。
+  另外首次进战斗会飘一行「点一下选中，再点同一张打出」——触屏没有悬停，不说明白就是「点了没反应」。
+
+- 触屏（2026-12-05 补）：**点庄家牌翻面、再点同一张收起**。原来只有鼠标悬停那条路，
+  触屏点开之后就收不回去（README 写了这条行为但代码从没实现，`test_touch_dealer` 现在锁住）。
+  另外首次进战斗会飘一行「点一下选中，再点同一张打出」——触屏没有悬停，不说明白就是「点了没反应」。
+
 - 手柄（`scripts/pad.gd`，按设备名自动判断布局：Xbox 系=标准布局、Switch/任天堂系=任天堂布局，`InputMap` 动作由 `Pad.register()` 注册；插拔手柄自动重绑）：
 
 | 手柄 | 物理位置（Switch / Xbox 标准布局） | 作用 |
@@ -210,6 +218,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | Word/PDF 说明书 | `tools/build_doc.py` | 32 页，数字全部由 `tools/dump_content.gd` 从代码导出 |
 | 一键测试 / 出包 | `tools/run_tests.py` `tools/build_release.py` | `run_tests.py` 循环跑全部测试并按「退出码 / FAIL / SCRIPT ERROR」汇总；`build_release.py` 测试全绿后按预设导出，一条命令替代手敲 |
 | 天赋/卡联动审计 | `tools/audit_augments.py` `tests/test_augment_audit.gd` | 静态：每个天赋/卡 id 有没有被逻辑消费（定义了却没人读 = 静默不生效）；行为：38 天赋单独应用 + 38×36 逐对冒烟 |
+| 手机分辨率模拟 | `tools/shot_device.gd` | 按真机 stretch 规则（逻辑高度 720、宽度按屏幕比例外扩）渲染任意场景截图，用来核对 20:9 等异形屏下的排布；必须带窗口跑 |
 | 手柄自检 | `tools/pad_live_test.gd` + `手柄自检.bat` | 双击打开，按手柄任意键看「收到了什么 / 映射成哪个动作」；必须带窗口（headless 枚举不到手柄） |
 | 巡检三件套 | `tools/shot_screens.gd` `tools/inspect_bot.gd` `tools/check_card_wrap.gd` | `shot_screens`：截任意场景（`shot.gd` 只截得到战斗界面，主页/卡店/当铺这些走它）；`inspect_bot`：自动打完几整局，只报崩溃/卡死/数值异常，`-- --runs N --mode X --bet N`；`check_card_wrap`：量每个卡面尺寸下描述文案的折行，找出「末行只剩标点」的卡 |
 
@@ -608,7 +617,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 53 个测试（见「五十三个测试」一节的完整命令清单）
+├── tests/                  # 55 个测试（见「五十五个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 转档_下注_v1.md / 下注-转档_v1.docx/.pdf    # 29 页 B5 转档（现行）
 │   ├── 介绍手册_v1.md / 下注-介绍手册_v1.docx/.pdf # 9 页新手手册（现行）
