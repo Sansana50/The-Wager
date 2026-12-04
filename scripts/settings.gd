@@ -20,6 +20,16 @@ const SPEEDS := {"slow": 1.45, "normal": 1.0, "fast": 0.62}
 # "XInput Controller" 之类，看不出是 Xbox 还是 Switch 手柄）。
 const PAD_LAYOUTS := ["auto", "standard", "nintendo"]
 const PAD_LAYOUT_NAMES := {"auto": "自动识别", "standard": "Xbox", "nintendo": "Switch"}
+
+# 卡组页「收藏」的排序方式（2026-12-05）。等级是玩家最常找的那一维，做默认。
+const DECK_SORTS := ["level", "value", "tier", "archetype", "name"]
+const DECK_SORT_NAMES := {
+	"level": "等级",
+	"value": "价值",
+	"tier": "档位",
+	"archetype": "总类",
+	"name": "名称",
+}
 const SPEED_NAMES := {"slow": "慢", "normal": "正常", "fast": "快"}
 
 const DICE_MODES := ["always", "risky", "off"]
@@ -58,6 +68,7 @@ const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
 # 精简日志保留哪些行（按关键字）
 const LOG_KEYWORDS := ["爆", "撤离", "破产", "天赋", "腐蚀", "降级", "Boss"]
 
+static var deck_sort := "level"
 static var pad_layout := "auto"
 # 自定义确认键（-1 = 跟随布局）。有些手柄的 A 键在特定驱动下根本不产生
 # 手柄事件（自检里 B/X/Y/十字键全有、唯独 button 0 没有），那种手柄按什么
@@ -132,6 +143,8 @@ static func load_from_disk(force := false) -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return
+	deck_sort = _pick(str(cfg.get_value("feel", "deck_sort", deck_sort)),
+		DECK_SORTS, deck_sort)
 	pad_layout = _pick(str(cfg.get_value("feel", "pad_layout", pad_layout)),
 		PAD_LAYOUTS, pad_layout)
 	pad_accept_button = clampi(int(cfg.get_value("feel", "pad_accept_button",
@@ -160,6 +173,7 @@ static func save_to_disk() -> void:
 	if _disk_locked:
 		return
 	var cfg := ConfigFile.new()
+	cfg.set_value("feel", "deck_sort", deck_sort)
 	cfg.set_value("feel", "pad_layout", pad_layout)
 	cfg.set_value("feel", "pad_accept_button", pad_accept_button)
 	cfg.set_value("feel", "speed", speed)

@@ -22,6 +22,7 @@ var cap_label: Label
 var bank_label: Label
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
+var _sort_btns: Array = []
 
 
 func _refresh_bank() -> void:
@@ -131,7 +132,11 @@ func _rebuild() -> void:
 	hint_label.add_theme_font_size_override("font_size", 14)
 	vb.add_child(hint_label)
 
-	# ---- 收藏 ----
+	# ---- 收藏（带排序）----
+	var coll_row := HBoxContainer.new()
+	coll_row.add_theme_constant_override("separation", 8)
+	vb.add_child(coll_row)
+
 	var coll_label := Label.new()
 	if Profile.collection.is_empty():
 		coll_label.text = "收藏是空的 —— 回主页开一局，选一套起始卡组"
@@ -139,7 +144,36 @@ func _rebuild() -> void:
 		coll_label.text = "收藏（点开看完整卡面）　共 %d 张" % Profile.collection.size()
 	coll_label.add_theme_font_size_override("font_size", 16)
 	coll_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
-	vb.add_child(coll_label)
+	coll_row.add_child(coll_label)
+
+	var sort_spacer := Control.new()
+	sort_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coll_row.add_child(sort_spacer)
+
+	var sort_tip := Label.new()
+	sort_tip.text = "排序"
+	sort_tip.add_theme_font_size_override("font_size", 14)
+	sort_tip.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	coll_row.add_child(sort_tip)
+
+	# 排序只改「收藏」的显示顺序，不动 Profile.collection 本身 ——
+	# 详情/加入卡组都是按下标取卡，所以 _refresh 里必须走排序后的索引表。
+	_sort_btns = []
+	for key in Settings.DECK_SORTS:
+		var sk := str(key)
+		var b := Button.new()
+		b.text = str(Settings.DECK_SORT_NAMES[sk])
+		b.custom_minimum_size = Vector2(62, 28)
+		b.add_theme_font_size_override("font_size", 14)
+		b.toggle_mode = true
+		b.button_pressed = (Settings.deck_sort == sk)
+		b.pressed.connect(func() -> void:
+			Settings.deck_sort = sk
+			Settings.save_to_disk()
+			_sync_sort_buttons()
+			_refresh())
+		coll_row.add_child(b)
+		_sort_btns.append(b)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -343,7 +377,9 @@ func _refresh() -> void:
 		grid.remove_child(child)
 		child.queue_free()
 	var full := Profile.active_deck.size() >= Profile.MAX_DECK
-	for i in Profile.collection.size():
+	# 按当前排序模式给出「collection 的下标序列」：排序只影响显示顺序，
+	# 传入 _open_detail / _add_card 的仍然是真实下标。
+	for i in _sorted_indices():
 		var card = Profile.collection[i]
 		var chip: Control = cards.make_card(card, _open_detail.bind(card, i, false), Callable(), CARD_SC,
 			GameData.desc_all_bets(card))
@@ -356,6 +392,72 @@ func _refresh() -> void:
 		elif full:
 			chip.modulate = Color(1, 1, 1, 0.45)           # 牌组满了
 		grid.add_child(chip)
+
+
+func _sync_sort_buttons() -> void:
+	for k in _sort_btns.size():
+		var b = _sort_btns[k]
+		if b != null and is_instance_valid(b):
+			b.button_pressed = (str(Settings.DECK_SORTS[k]) == Settings.deck_sort)
+
+
+# 流派的固定先后：压 → 守 → 穷 → 快；没有流派标签的排最后。
+const TAG_ORDER := {"压": 0, "守": 1, "穷": 2, "快": 3}
+
+
+func _tag_rank(card) -> int:
+	var tags: Array = GameData.card_tags(card)
+	if tags.is_empty():
+		return 99
+	return int(TAG_ORDER.get(str(tags[0]), 99))
+
+
+func _sorted_indices() -> Array:
+	var idx: Array = []
+	for i in Profile.collection.size():
+		idx.append(i)
+	var coll: Array = Profile.collection
+	var mode := Settings.deck_sort
+	idx.sort_custom(func(a: int, b: int) -> bool:
+		var ca = coll[a]
+		var cb = coll[b]
+		var la := GameData.card_lv(ca)
+		var lb := GameData.card_lv(cb)
+		var ta := GameData.card_tier(ca)
+		var tb := GameData.card_tier(cb)
+		match mode:
+			"level":
+				if la != lb:
+					return la > lb
+				if ta != tb:
+					return ta > tb
+				return GameData.card_name(ca) < GameData.card_name(cb)
+			"value":
+				var va := GameData.card_price(ca)
+				var vb := GameData.card_price(cb)
+				if va != vb:
+					return va > vb
+				if la != lb:
+					return la > lb
+				return GameData.card_name(ca) < GameData.card_name(cb)
+			"tier":
+				if ta != tb:
+					return ta > tb
+				if la != lb:
+					return la > lb
+				return GameData.card_name(ca) < GameData.card_name(cb)
+			"archetype":
+				var oa := _tag_rank(ca)
+				var ob := _tag_rank(cb)
+				if oa != ob:
+					return oa < ob
+				if ta != tb:
+					return ta > tb
+				return la > lb
+			_:
+				return GameData.card_name(ca) < GameData.card_name(cb)
+	)
+	return idx
 
 
 

@@ -10,7 +10,7 @@
 # 项目状态（交接用）
 
 > 这一节是**技术交接**，比下面那些叙述性章节先读。
-> 最后更新：2026-12-04，**52 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋、手柄全覆盖都已上）。
+> 最后更新：2026-12-04，**53 个测试全绿**（敌人 AI、每日挑战、三套难度基准牌组、五个新天赋、手柄全覆盖都已上）。
 
 ## 1. 基本盘
 
@@ -42,12 +42,12 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 
 ## 2. 目录与文件地图
 
-307 个受版本控制的文件（含 95 个 `.uid`），其中 **40 个脚本**、**52 个测试**、**28 个工具**、**2 个 shader**。
+307 个受版本控制的文件（含 95 个 `.uid`），其中 **40 个脚本**、**53 个测试**、**28 个工具**、**2 个 shader**。
 
 | 目录 | 负责什么 |
 |---|---|
 | `scripts/` | 全部游戏逻辑与界面（没有编辑器里搭的场景，见 3.2） |
-| `tests/` | 52 个 `SceneTree` 无头测试，一个文件一件事 |
+| `tests/` | 53 个 `SceneTree` 无头测试，一个文件一件事 |
 | `tools/` | 一次性 / 开发期脚本（Python 做图与文档、GDScript 导出内容） |
 | `docs/` | 设计文档 + `docs/img/` 里由游戏本体渲染出来的卡面图 |
 | `assets/enemies/` | 15 张敌人立绘（占位，`gen_enemy_art.py` 生成） |
@@ -75,9 +75,9 @@ P="C:/Users/Administrator/Documents/deepseek-harness/default-workspace/godot-m0"
 | `scripts/settings.gd` | ~300 | 9 项设置 + ConfigFile + `lock_disk()` |
 | `scripts/ui_theme.gd` | ~200 | 颜色常量、`make_font()`、`make_box()`、按钮/标签工厂 |
 
-### 52 个测试
+### 53 个测试
 
-`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow` `test_touch_preview` `test_touch_dealer` `test_pad` `test_pad_menus` `test_foil` `test_cheat` `test_augment_audit`
+`test_archetypes` `test_audio` `test_augments` `test_bugfix` `test_card_layout` `test_card_levels` `test_cards` `test_codex_search` `test_combat` `test_content` `test_desc_bet` `test_enemy_art` `test_enemy_strength` `test_events` `test_extract_flow` `test_face_lv` `test_fusion` `test_hidden_card` `test_invariants` `test_juice` `test_modes` `test_music` `test_preview` `test_resume_flow` `test_rewards` `test_run_save` `test_save` `test_save_guard` `test_scenes` `test_seed` `test_settings` `test_sfx` `test_stage` `test_stage_odds` `test_theme_var` `test_tutorial` `test_tutorial_play` `test_ui` `test_zones` `test_daily` `test_daily_flow` `test_enemy_ai` `test_bench_decks` `test_bench_odds` `test_augments_new` `test_hand_overflow` `test_touch_preview` `test_touch_dealer` `test_pad` `test_pad_menus` `test_foil` `test_cheat` `test_augment_audit` `test_deck_sort`
 
 ## 3. 架构决策（改东西前必须知道）
 
@@ -606,7 +606,7 @@ godot-m0/
 ├── assets/
 │   ├── audio/              # BGM（SecondDealing.mp3，不走导入管线，见「声音」一节）
 │   └── enemies/            # 15 张敌人占位立绘（<id>.png 300×400，真美术覆盖同名文件）
-├── tests/                  # 52 个测试（见「五十二个测试」一节的完整命令清单）
+├── tests/                  # 53 个测试（见「五十三个测试」一节的完整命令清单）
 ├── docs/                   # 设计文档（比代码更难重建的那一部分）
 │   ├── 转档_下注_v1.md / 下注-转档_v1.docx/.pdf    # 29 页 B5 转档（现行）
 │   ├── 介绍手册_v1.md / 下注-介绍手册_v1.docx/.pdf # 9 页新手手册（现行）
