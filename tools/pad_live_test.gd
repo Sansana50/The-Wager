@@ -1,0 +1,158 @@
+extends SceneTree
+
+# 手柄自检：双击 `手柄自检.bat` 打开，按手柄上的任何键，屏幕上直接显示
+# 「Godot 收到了什么 / 它被映射成哪个动作 / 下一步会发生什么」。
+#
+#   godot --path . --script res://tools/pad_live_test.gd
+#
+# 只在带窗口的模式下有意义（headless 枚举不到手柄：实测同一台机器
+# 窗口模式 3 个设备、headless 0 个，所以别用 --headless 跑这个）。
+
+const Pad = preload("res://scripts/pad.gd")
+const UiTheme = preload("res://scripts/ui_theme.gd")
+
+var info_label: Label
+var key_label: Label
+var act_label: Label
+var hist_label: Label
+var history: Array[String] = []
+
+
+# SceneTree 脚本自己收不到 _input，挂一个 Node 拿
+class Watcher extends Node:
+	var cb: Callable
+
+	func _input(event: InputEvent) -> void:
+		cb.call(event)
+
+
+func _initialize() -> void:
+	Pad.register()
+	_build()
+	var w := Watcher.new()
+	w.cb = _on_event
+	root.add_child(w)
+	_poll()
+
+
+func _build() -> void:
+	var bg := Control.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(bg)
+	UiTheme.add_background(bg)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 48)
+	bg.add_child(margin)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	margin.add_child(vb)
+
+	var title := Label.new()
+	title.text = "手 柄 自 检"
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", UiTheme.C_GOLD)
+	vb.add_child(title)
+
+	var hint := Label.new()
+	hint.text = "按手柄上的任意键。下面会显示 Godot 收到了什么、映射成哪个动作。"
+	hint.add_theme_font_size_override("font_size", 16)
+	hint.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	vb.add_child(hint)
+
+	info_label = _line(vb, 18, UiTheme.C_TEXT)
+	key_label = _line(vb, 26, UiTheme.C_GOLD_HI)
+	act_label = _line(vb, 22, Color(0.55, 0.9, 0.65))
+
+	var sep := Label.new()
+	sep.text = "———— 最近 10 个事件 ————"
+	sep.add_theme_font_size_override("font_size", 15)
+	sep.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	vb.add_child(sep)
+	hist_label = _line(vb, 15, Color(0.75, 0.75, 0.78))
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 10)
+	vb.add_child(gap)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	vb.add_child(row)
+	for i in 3:
+		var b := Button.new()
+		b.text = "按钮 %d" % (i + 1)
+		b.custom_minimum_size = Vector2(150, 46)
+		b.pressed.connect(func() -> void:
+			_push("【按到了按钮 %d】← 确认键 + 焦点导航是通的" % (i + 1)))
+		row.add_child(b)
+		if i == 0:
+			b.call_deferred("grab_focus")
+
+	var foot := Label.new()
+	foot.text = "方向键/左摇杆应该能在这三个按钮之间移动；确认键触发按钮；ESC 退出。"
+	foot.add_theme_font_size_override("font_size", 14)
+	foot.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	vb.add_child(foot)
+
+
+func _line(parent: Node, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(l)
+	return l
+
+
+func _push(s: String) -> void:
+	history.push_front("%s  %s" % [Time.get_time_string_from_system(), s])
+	if history.size() > 10:
+		history.resize(10)
+	hist_label.text = "\n".join(history)
+
+
+func _poll() -> void:
+	while true:
+		await process_frame
+		var pads := Input.get_connected_joypads()
+		var names: Array[String] = []
+		for id in pads:
+			names.append("#%d %s" % [int(id), Input.get_joy_name(int(id))])
+		info_label.text = "检测到手柄 %d 个：%s\n当前布局：%s%s" % [
+			pads.size(),
+			"、".join(names) if names.size() > 0 else "（没有 —— 手柄没被系统认出来）",
+			Pad.layout(),
+			"（按设备名自动识别）" if pads.size() > 0 else "",
+		]
+
+
+func _on_event(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var b := event as InputEventJoypadButton
+		if not b.pressed:
+			return
+		key_label.text = "按键：button_index = %d   device = %d" % [b.button_index, b.device]
+		var a := Pad.handle_event(event)
+		act_label.text = "映射动作：%s" % (str(a) if a != &"" else "（未映射 —— 这个键没有功能）")
+		_push("按钮 %d → %s" % [b.button_index, str(a) if a != &"" else "无"])
+		return
+	if event is InputEventJoypadMotion:
+		var m := event as InputEventJoypadMotion
+		if absf(m.axis_value) < 0.35:
+			return   # 摇杆回弹不刷屏
+		key_label.text = "轴：axis = %d   value = %.2f   device = %d" % [
+			m.axis, m.axis_value, m.device]
+		var a2 := Pad.handle_event(event)
+		act_label.text = "映射动作：%s" % (str(a2) if a2 != &"" else "（摇杆没越过节流/死区）")
+		return
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if not k.pressed:
+			return
+		if k.keycode == KEY_ESCAPE:
+			quit(0)
+		key_label.text = "键盘：%s" % OS.get_keycode_string(k.keycode)
+		act_label.text = "映射动作：—（这是键盘事件）"

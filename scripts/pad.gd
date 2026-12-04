@@ -98,6 +98,11 @@ static func _bind(action: StringName, button: int) -> void:
 		InputMap.add_action(action)
 	var ev := InputEventJoypadButton.new()
 	ev.button_index = button
+	# device 必须显式设 -1（= 任意设备）。InputEventJoypadButton 新建时 device 是 0，
+	# 不设的话这个动作只认「0 号手柄」—— 而一台机器上常有多个手柄设备
+	# （本机实测 3 个：XInput Controller + 两个 XBOX 360 兼容层），
+	# 玩家的物理手柄一旦落在 1/2 号，所有按键就都匹配不上，表现就是「手柄没反应」。
+	ev.device = -1
 	if not InputMap.action_has_event(action, ev):
 		InputMap.action_add_event(action, ev)
 
@@ -106,6 +111,7 @@ static func _bind_axis(action: StringName, axis: int, value: float) -> void:
 	var ev := InputEventJoypadMotion.new()
 	ev.axis = axis
 	ev.axis_value = value
+	ev.device = -1   # 同上：摇杆也要对任意设备生效
 	if not InputMap.action_has_event(action, ev):
 		InputMap.action_add_event(action, ev)
 

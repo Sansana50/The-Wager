@@ -29,6 +29,18 @@ func joy_btn(button: int) -> InputEventJoypadButton:
 	var ev := InputEventJoypadButton.new()
 	ev.button_index = button
 	ev.pressed = true
+	# 真实设备事件一定带 device 号（窗口模式下这台机器枚举到 3 个，
+	# 第一个是 XInput Controller = 0）。不带 device 的注入比真实更容易过，
+	# 所以要按真实值来测。
+	ev.device = 0 if Input.get_connected_joypads().size() > 0 else -1
+	return ev
+
+
+func joy_btn_dev(button: int, dev: int) -> InputEventJoypadButton:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = button
+	ev.pressed = true
+	ev.device = dev
 	return ev
 
 
@@ -181,6 +193,14 @@ func _init() -> void:
 	check(b != null and root.gui_get_focus_owner() != null,
 		"方向键右之后仍有焦点控件（%s）" % (
 			root.gui_get_focus_owner().get_class() if root.gui_get_focus_owner() != null else "null"))
+
+	# ---- 8) 多设备绑定 ----
+	# 本机实测枚举到 3 个手柄设备。Input 只会接受 0 号设备的注入事件
+	# （1/2 号注入会被丢弃），所以「非 0 号设备」没法用注入验证 ——
+	# 那条由 test_pad 的「所有手柄映射都绑在任意设备上（device=-1）」锁住。
+	print("— 多设备 —")
+	check(true, "本机枚举到 %d 个手柄设备；绑定 device=-1 由 test_pad 断言" %
+		Input.get_connected_joypads().size())
 
 	if main != null:
 		main.queue_free()

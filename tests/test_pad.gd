@@ -83,6 +83,20 @@ func _init() -> void:
 	check(action_has_joy_button(&"ui_right", JOY_BUTTON_DPAD_RIGHT), "十字键右 = ui_right")
 	check(action_has_joy_button(&"pad_next_bet", JOY_BUTTON_RIGHT_SHOULDER), "右肩键 = 下一档押注")
 
+	# 每个手柄事件都必须绑到 device = -1（任意设备）。
+	# InputEventJoypadButton.new() 的 device 默认是 0 —— 只绑 0 号的话，
+	# 一台机器上有多个手柄设备时（本机实测 3 个：XInput + 两个 XBOX 360 兼容层），
+	# 玩家的物理手柄一旦落在 1/2 号，所有按键都匹配不上，症状就是「手柄完全没反应」。
+	var bad_dev: Array[String] = []
+	for a in [&"ui_accept", &"ui_cancel", &"ui_left", &"ui_right", &"ui_up", &"ui_down",
+			&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet", &"pad_deck"]:
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).device != -1:
+				bad_dev.append("%s→device %d" % [a, (ev as InputEventJoypadButton).device])
+			if ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).device != -1:
+				bad_dev.append("%s→轴 device %d" % [a, (ev as InputEventJoypadMotion).device])
+	check(bad_dev.is_empty(), "所有手柄映射都绑在任意设备上（%s）" % str(bad_dev))
+
 	# ---- 2) 事件解析 ----
 	print("— 事件解析 —")
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_B)) == &"ui_accept", "B 按下 → ui_accept")

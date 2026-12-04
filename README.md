@@ -125,6 +125,10 @@ Godot 的 `JOY_BUTTON_*` 按 Xbox 物理位置命名（A=下、B=右、X=左、Y
 
 **卡片类面板也要能手柄选**（2026-12-04）。模式桌、起始牌组、天赋三选一、战利品、手牌超上限丢牌这五处是 `PanelContainer + gui_input` 的「卡片」，不是 `Button` —— 它们原本只有鼠标能点（`focus_mode` 是默认的 `NONE`，方向键直接跳过），手柄从开局第一屏就卡死。现在每张卡都进焦点链（`_make_focusable()`：`FOCUS_ALL` + 焦点描金边 + 面板弹出自动抓第一张），`gui_input` 里认 `ui_accept` 等价于点击。战利品的卡有翻牌动画（开局 `visible = false`），焦点挂在外面那层 `box` 上。
 
+**绑定必须写 `device = -1`**（2026-12-04 第二个手 bug，比上面那个更致命）。`InputEventJoypadButton.new()` 的 `device` 默认是 **0**，`_bind()` 里不显式覆盖，动作就只认 0 号手柄。一台机器上有多手柄设备很常见（本机实测 3 个：`XInput Controller` + 两个 `Controller (XBOX 360 For Windows)`），玩家的物理手柄一旦落在 1/2 号，**所有按键都匹配不上**——症状和「手柄没插」一模一样。`pad.gd` 的 `_bind()` / `_bind_axis()` 现在都显式写 `device = -1`，`test_pad` 有一条断言锁住它（检查 `ui_*` / `pad_*` 里每个 joypad 事件的 device）。
+
+**手柄自检**：双击 `手柄自检.bat`（或 `godot --path . --script res://tools/pad_live_test.gd`）打开一个诊断窗口，按手柄上任何键，屏幕上直接显示「Godot 收到哪个 button / 被映射成哪个动作」。**必须带窗口跑**——headless 枚举不到手柄（同一台机器：窗口模式 3 个设备、headless 0 个），所以别用 `--headless` 跑这个，也别用 headless 结果判断「手柄有没有被认出来」。
+
 **二级场景有默认焦点**：卡组 / 卡店 / 合成 / 当铺 / 图鉴 / 设置一进来，`UiTheme.focus_first(self)` 就把焦点交给第一个可点控件；主页的「牌库」「教学局」二级面板打开时抓面板内第一个按钮，关掉时还回打开前那个（不然焦点悬空，方向键又「没反应」）。
 
 ### 3.5 存档：5 个 `user://` 文件 + 无痕模式
@@ -180,6 +184,7 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | 隐藏卡「底牌」 | `ace_shot.gd` | 零爆牌击败庄家·本尊掉落，图鉴不显示 |
 | Word/PDF 说明书 | `tools/build_doc.py` | 32 页，数字全部由 `tools/dump_content.gd` 从代码导出 |
 | 一键测试 / 出包 | `tools/run_tests.py` `tools/build_release.py` | `run_tests.py` 循环跑全部测试并按「退出码 / FAIL / SCRIPT ERROR」汇总；`build_release.py` 测试全绿后按预设导出，一条命令替代手敲 |
+| 手柄自检 | `tools/pad_live_test.gd` + `手柄自检.bat` | 双击打开，按手柄任意键看「收到了什么 / 映射成哪个动作」；必须带窗口（headless 枚举不到手柄） |
 | 巡检三件套 | `tools/shot_screens.gd` `tools/inspect_bot.gd` `tools/check_card_wrap.gd` | `shot_screens`：截任意场景（`shot.gd` 只截得到战斗界面，主页/卡店/当铺这些走它）；`inspect_bot`：自动打完几整局，只报崩溃/卡死/数值异常，`-- --runs N --mode X --bet N`；`check_card_wrap`：量每个卡面尺寸下描述文案的折行，找出「末行只剩标点」的卡 |
 
 ### 文档
@@ -216,6 +221,8 @@ echo "$out" | grep -c "SCRIPT ERROR" # 必须为 0
 | `main.gd` 仍 2185 行 | 已瘦身六轮（`ab239f4` `2059b16`，`b1af20e` 骰子 → `scripts/dice_overlay.gd`，日志 → `scripts/log_view.gd`，押注行 → `scripts/bet_row.gd`，牌桌 HUD → `scripts/table_hud.gd`），牌桌/手牌交互仍可拆 |
 | 战利品翻牌时快速点掉面板，控制台刷 `Lambda capture ... was freed` | **2026-12-04 已修**：翻牌 tween 建在 `m.create_tween()`（绑 main）上，面板被 `clear()` 之后回调仍会跑到已释放的卡上。改成 `box.create_tween()` / `gold.create_tween()` 绑到会一起消失的节点，节点一释放 tween 自动失效。玩家快速点选就能触发，是真实竞态不是测试噪音 |
 | 卡面描述末行的「。」被甩成单独一行 | **2026-12-04 已修**：中文没有标点禁则，Label 换行时会把句号挤到下一行（当铺尺寸 11/108 张、卡店与手牌各 9/108 张）。`card_view.gd` 新增 `face_desc()`，渲染时剥掉句尾「。」；`GameData` 里的原文不动（图鉴/日志照旧带句号） |
+| 手柄映射只认 0 号设备 | **2026-12-04 已修**：`InputEventJoypadButton.new()` 的 device 默认 0，`_bind()` 没覆盖 → 动作只绑 0 号手柄。本机枚举到 3 个设备，物理手柄落在 1/2 号时全部按键失效。改成显式 `device = -1`（任意设备），`test_pad` 加断言 |
+| headless 下看不到手柄 | **不是 bug，是环境限制**：同一台机器窗口模式枚举到 3 个手柄，`--headless` 下是 0 个。所以手柄相关的手工验证和自检工具都必须带窗口跑；headless 测试里只能验证映射表，验证不了真实设备 |
 | 教学横幅（z 240）压住战斗日志行 | **2026-12-04 已修**：第三课庄家区更高，日志行落到横幅的 216~274 区间，左边露出半截「你 押」。教学局直接隐藏 `log_line`（台词都在横幅上） |
 | `_process` 里有调试 `print` | **已完成清理**，若再看到 `DBGHIT` 说明有人又加了没删 |
 
