@@ -61,21 +61,28 @@ func _capture() -> void:
 
 
 func _build() -> void:
-	var center := CenterContainer.new()
-	add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 左对齐版式：标题压左上、菜单竖排靠左、状态压在菜单上方。
+	# 居中是「一个弹窗」的排法，街机主界面更像「一块招牌 + 一列投币口」——
+	# 视线从上往下走，不用在屏幕中间来回找。
+	var outer := MarginContainer.new()
+	add_child(outer)
+	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# 这层只是排版用的，不该吃掉鼠标事件 —— 否则盖在上面的小齿轮就点不动了
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer.add_theme_constant_override("margin_left", 112)
+	outer.add_theme_constant_override("margin_right", 60)
+	outer.add_theme_constant_override("margin_top", 66)
+	outer.add_theme_constant_override("margin_bottom", 56)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 16)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	center.add_child(vb)
+	vb.add_theme_constant_override("separation", 14)
+	vb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	outer.add_child(vb)
 
 	var title := Label.new()
 	title.text = "下 注"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 64)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.add_theme_font_size_override("font_size", 72)
 	title.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
 	title.add_theme_constant_override("outline_size", 14)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
@@ -84,46 +91,16 @@ func _build() -> void:
 
 	var sub := Label.new()
 	sub.text = "你和庄家的同一张牌桌。他不冒风险，所以你必须冒。"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	sub.add_theme_font_size_override("font_size", 16)
 	sub.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	vb.add_child(sub)
 
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 26)
+	gap.custom_minimum_size = Vector2(0, 76)
 	vb.add_child(gap)
 
-	var bank_label := Label.new()
-	bank_label.text = "银行 %d　｜　入场费：新手免费 / 普通 %d / 困难 %d" % [
-		Profile.bank,
-		GameData.mode_fee(GameData.MODE_NORMAL),
-		GameData.mode_fee(GameData.MODE_HARD),
-	]
-	bank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bank_label.add_theme_font_size_override("font_size", 16)
-	bank_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
-	vb.add_child(bank_label)
-
-	# 街机式的「成绩单」贴在主页：最高分是靶子，连胜是悬着的那口气。
-	# 没有玩家会为了刷一个看不见的分数再来一局。
-	if Profile.best_score > 0 or Profile.streak > 0:
-		var score_label := Label.new()
-		var parts: Array[String] = []
-		if Profile.best_score > 0:
-			parts.append("最高分 %d" % Profile.best_score)
-		if Profile.streak > 0:
-			parts.append("连胜 %d" % Profile.streak)
-		score_label.text = "　·　".join(parts)
-		score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		score_label.add_theme_font_size_override("font_size", 18)
-		score_label.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
-		vb.add_child(score_label)
-
-	var gap2 := Control.new()
-	gap2.custom_minimum_size = Vector2(0, 8)
-	vb.add_child(gap2)
-
-	var start_btn := _make_button("开 始 游 戏", 280, 56)
+	var start_btn := _make_button("开 始 游 戏", 300, 58, Control.SIZE_SHRINK_BEGIN)
 	start_btn.add_theme_font_size_override("font_size", 22)
 	start_btn.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#3A2F14"), UiTheme.C_GOLD_DIM, 12, 2))
 	start_btn.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#54431A"), UiTheme.C_GOLD, 12, 2))
@@ -136,7 +113,7 @@ func _build() -> void:
 	# 只有真的有一局在跑时才出现 —— 没局可续还摆个灰按钮只会骗人去点。
 	if Profile.has_run():
 		var rs: Dictionary = Profile.run
-		var resume_btn := _make_button("继 续 上 一 局", 280, 44)
+		var resume_btn := _make_button("继 续 上 一 局", 300, 46, Control.SIZE_SHRINK_BEGIN)
 		resume_btn.add_theme_color_override("font_color", Color("#FFE9AE"))
 		resume_btn.tooltip_text = "第 %d 阶段 · 第 %d 场 · 本金 %d" % [
 			int(rs.get("stage", 1)) + 1,
@@ -147,7 +124,7 @@ func _build() -> void:
 		vb.add_child(resume_btn)
 
 	# 每日挑战：同一天所有人同一副牌序。当天打过还能再打，只是不再重复给奖励。
-	var daily_btn := _make_button(_daily_button_text(), 280, 48)
+	var daily_btn := _make_button(_daily_button_text(), 300, 50, Control.SIZE_SHRINK_BEGIN)
 	daily_btn.add_theme_font_size_override("font_size", 18)
 	daily_btn.add_theme_color_override("font_color", Color("#FFE9AE"))
 	daily_btn.add_theme_color_override("font_hover_color", Color("#FFF4CC"))
@@ -161,7 +138,7 @@ func _build() -> void:
 	# 教学局：不进正式进度，不赌存档，只把规则走一遍。
 	# 两节课收在二级菜单里 —— 主页要的是「开始 / 续跑 / 教学 / 库房」四级跳，
 	# 并排摆两个教学按钮会让主按钮和进阶按钮争同一层注意力。
-	var tut_btn := _make_button("教 学 局", 280, 44)
+	var tut_btn := _make_button("教 学 局", 300, 46, Control.SIZE_SHRINK_BEGIN)
 	tut_btn.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	tut_btn.tooltip_text = "两节短课，每节只打一场。不用担心输 —— 教学局不扣钱也不丢牌组"
 	tut_btn.pressed.connect(_open_tutorial_menu)
@@ -172,21 +149,58 @@ func _build() -> void:
 	# 同一层注意力（2026-12-02 用户反馈「按钮太多了」）。
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	vb.add_child(row)
 
-	var vault_btn := _make_button("牌 库", 133, 46)
+	var vault_btn := _make_button("牌 库", 140, 46, Control.SIZE_SHRINK_BEGIN)
 	vault_btn.tooltip_text = "卡组 · 卡店 · 合成 · 当铺"
 	vault_btn.pressed.connect(_open_vault_menu)
 	row.add_child(vault_btn)
 
-	var codex_btn := _make_button("图 鉴", 133, 46)
+	var codex_btn := _make_button("图 鉴", 140, 46, Control.SIZE_SHRINK_BEGIN)
 	codex_btn.pressed.connect(_open_codex)
 	row.add_child(codex_btn)
 
-	var quit_btn := _make_button("退 出", 133, 46)
+	var quit_btn := _make_button("退 出", 140, 46, Control.SIZE_SHRINK_BEGIN)
 	quit_btn.pressed.connect(_quit_game)
 	row.add_child(quit_btn)
+
+	# ---- 底部状态栏：银行 + 街机成绩单 ----
+	# 用一段可伸展的空行把状态压到左下角。左对齐的版式如果没有这个，
+	# 1080p 下整屏会有八成是空的，重心全堆在左上。
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(spacer)
+
+	var status := HBoxContainer.new()
+	status.add_theme_constant_override("separation", 30)
+	status.alignment = BoxContainer.ALIGNMENT_BEGIN
+	vb.add_child(status)
+
+	var bank_label := Label.new()
+	bank_label.text = "银行 %d　｜　入场费：新手免费 / 普通 %d / 困难 %d" % [
+		Profile.bank,
+		GameData.mode_fee(GameData.MODE_NORMAL),
+		GameData.mode_fee(GameData.MODE_HARD),
+	]
+	bank_label.add_theme_font_size_override("font_size", 16)
+	bank_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	status.add_child(bank_label)
+
+	# 街机式的「成绩单」：最高分是靶子，连胜是悬着的那口气。
+	# 没有玩家会为了刷一个看不见的分数再来一局。
+	if Profile.best_score > 0 or Profile.streak > 0:
+		var parts: Array[String] = []
+		if Profile.best_score > 0:
+			parts.append("最高分 %d" % Profile.best_score)
+		if Profile.streak > 0:
+			parts.append("连胜 %d" % Profile.streak)
+		var score_label := Label.new()
+		score_label.text = "　·　".join(parts)
+		score_label.add_theme_font_size_override("font_size", 18)
+		score_label.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
+		status.add_child(score_label)
 
 	# ---- 右上角的小齿轮（最后加，保证在最上层）----
 	var gear := Button.new()
@@ -205,11 +219,12 @@ func _build() -> void:
 	start_btn.grab_focus()
 
 
-func _make_button(text: String, w: int, h: int) -> Button:
+func _make_button(text: String, w: int, h: int,
+		align := Control.SIZE_SHRINK_CENTER) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(w, h)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.size_flags_horizontal = align
 	b.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#131C18"), Color("#2C4438"), 10, 1))
 	b.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#1A2A22"), UiTheme.C_GOLD_DIM, 10, 1))
 	b.add_theme_stylebox_override("pressed", UiTheme.make_box(Color("#1E332A"), UiTheme.C_GOLD, 10, 1))
