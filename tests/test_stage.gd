@@ -17,8 +17,9 @@ func check(cond: bool, msg: String) -> void:
 
 
 func _init() -> void:
-	print("== 阶段结构（一局 3 阶段，每阶段 3/5/7 场）==")
-	check(GameData.RUN_STAGES == 3, "一局 3 个阶段")
+	print("== 阶段结构（无尽，每阶段 3/5/7 场）==")
+	# RUN_STAGES 现在只是「大 Boss 的编排周期 + 新手场 Boss 门槛」，不再是总阶段数
+	check(GameData.RUN_STAGES == 3, "基础周期是 3（大 Boss 每 3 阶段一次）")
 	for entry in [["rookie", 3], ["normal", 5], ["hard", 7]]:
 		var mid := str(entry[0])
 		check(GameData.mode_stages(mid) == int(entry[1]),
@@ -93,6 +94,31 @@ func _init() -> void:
 	print("    阶段 3 打满 = %d 金币（%.1f 倍）" % [stage3_loot, float(stage3_loot) / float(stage1_loot)])
 	check(stage2_loot > stage1_loot, "阶段 2 比阶段 1 赚得多")
 	check(stage3_loot > stage2_loot, "阶段 3 比阶段 2 赚得多")
+
+	print("== 阶段真无尽：深阶段照样能编排 ==")
+	for deep in [5, 8, 12]:
+		var st: Array = GameData.pick_stage(deep, "normal")
+		var tiers: Array = GameData.stage_tiers("normal", deep)
+		var n_mid := GameData.mode_stages("normal")
+		check(st.size() == n_mid and tiers.size() == n_mid,
+			"阶段 %d 仍是 %d 场" % [deep + 1, st.size()])
+		var deep_loot := _stage_loot(deep)
+		check(deep_loot > stage3_loot,
+			"阶段 %d 的收入高于阶段 3（%d > %d）" % [deep + 1, deep_loot, stage3_loot])
+	# 敌人本体也一直变厚，没有封顶
+	var opp0 := GameData.OPPONENTS[0]
+	var b5 := int(GameData.scale_opponent(opp0, 5)["bankroll"])
+	var b6 := int(GameData.scale_opponent(opp0, 6)["bankroll"])
+	check(b6 > b5, "阶段 7 的敌人比阶段 6 更厚（%d > %d）" % [b6, b5])
+
+	print("== 大 Boss 是周期，不是终点 ==")
+	var n2 := GameData.mode_stages("normal")
+	for st2 in [2, 5, 8]:
+		check(GameData.boss_kind("normal", st2, n2 - 1) == "bigboss",
+			"阶段 %d 末尾是大 Boss" % (st2 + 1))
+	for st3 in [3, 4, 6, 7]:
+		check(GameData.boss_kind("normal", st3, n2 - 1) != "bigboss",
+			"阶段 %d 末尾不是大 Boss" % (st3 + 1))
 
 	if fails == 0:
 		print("\nALL PASS")

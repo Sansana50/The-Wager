@@ -2327,11 +2327,10 @@ func _on_augment_clicked(id: String) -> void:
 
 
 func _continue_run() -> void:
-	# 一局只有 3 个阶段：第 3 阶段末尾的撤离点之后没有「继续」
+	# 阶段无尽：只要玩家还敢往下走，就一直开。敌人按阶段加厚
+	# （scale_opponent 每阶段 +28% 本金、每 3 阶段 +1 筹码；伤害 +6%/阶段），
+	# 所以「什么时候收手」永远是玩家的判断，不是流程替他决定。
 	var starts_new_stage := fight_index >= stage_fights.size()
-	if starts_new_stage and stage_index + 1 >= GameData.RUN_STAGES:
-		_do_extract()
-		return
 	_continues += 1
 	# 天赋只在「新阶段开始」时给，整局数量由难度档位定
 	if starts_new_stage and used_augments.size() < GameData.mode_augments(Profile.mode):

@@ -1770,7 +1770,7 @@ const MODES := {
 		"hp": 100,
 		"heal": 0.0,
 		"stages": 3,
-		"desc": "输了只是这一局白打，牌组还在。\n3 场一个阶段、一局 3 个阶段，前两阶段没有 Boss，最后才一个小 Boss。\n没有战后回血 —— 一个阶段打完才回满。",
+		"desc": "输了只是这一局白打，牌组还在。\n3 场一个阶段，阶段无尽；前两个阶段没有 Boss，从第 3 阶段起才有小 Boss。\n没有战后回血 —— 一个阶段打完才回满。",
 	},
 	"normal": {
 		"name": "普通场",
@@ -1788,7 +1788,7 @@ const MODES := {
 		"hp": 200,
 		"heal": 0.0,
 		"stages": 5,
-		"desc": "主战场。输了，带进来的这副牌组就留在庄家手里。\n5 场一个阶段、一局 3 个阶段；每阶段第 3 场小 Boss，第 3 阶段第 5 场大 Boss。\n打完一个阶段才回满血。",
+		"desc": "主战场。输了，带进来的这副牌组就留在庄家手里。\n5 场一个阶段，阶段无尽；每阶段第 3 场小 Boss，每 3 个阶段末尾来一次大 Boss。\n打完一个阶段才回满血。",
 	},
 	"hard": {
 		"name": "困难场",
@@ -1806,7 +1806,7 @@ const MODES := {
 		"hp": 280,
 		"heal": 0.0,
 		"stages": 7,
-		"desc": "7 场一个阶段、一局 3 个阶段；每阶段第 3 场小 Boss，每阶段末尾第 7 场大 Boss。\n打完一个阶段才回满血。",
+		"desc": "7 场一个阶段，阶段无尽；每阶段第 3 场小 Boss，每阶段末尾第 7 场大 Boss。\n打完一个阶段才回满血。",
 	},
 }
 
@@ -1933,12 +1933,13 @@ const GLOSSARY := [
 
 
 # ---------------- 阶段结构 ----------------
-# 一局 3 个阶段，每个阶段末尾（打掉 Boss）是撤离点。
-# 每阶段几场由难度决定：新手 3 场、普通 5 场、困难 7 场。
-# Boss 分布：
-#   新手 —— 前两个阶段没有 Boss，第 3 阶段末尾才有一个小 Boss
-#   普通 —— 前两个阶段末尾各一个小 Boss，第 3 阶段末尾是大 Boss
-#   困难 —— 每个阶段第 3 场小 Boss、末尾（第 7 场）大 Boss
+# 阶段**无尽**：每阶段末尾（打完最后一场）都是撤离点，玩家想走就走、想继续就继续。
+# 敌人按阶段加厚（见 scale_opponent / dealer.damage_mult），没有天花板。
+#
+# RUN_STAGES 现在只剩两个用途，**不再是「一局几个阶段」**：
+#   1. 大 Boss 的编排周期（普通场每 3 个阶段来一次，见 boss_kind）
+#   2. 新手场「前两个阶段没有 Boss」的那个门槛
+# 每阶段几场由难度决定：新手 3 / 普通 5 / 困难 7。
 const RUN_STAGES := 3
 
 
@@ -1948,15 +1949,16 @@ static func boss_kind(mode_id: String, stage_index: int, fight_index: int) -> St
 		return ""
 	match mode_id:
 		MODE_ROOKIE:
-			# 新手场：前两个阶段没有 Boss，最后阶段第 3 场才是小 Boss
+			# 新手场：前两个阶段没有 Boss，从第 3 阶段起每阶段第 3 场一个小 Boss
 			return "miniboss" if stage_index >= 2 and fight_index == 2 else ""
 		MODE_NORMAL:
-			# 普通场：每阶段第 3 场小 Boss；最后阶段第 5 场大 Boss
+			# 普通场：每阶段第 3 场小 Boss；大 Boss 每 RUN_STAGES 个阶段来一次
+			# （阶段 3、6、9…）。阶段是无尽的，所以大 Boss 也是个周期，不是终点。
 			if fight_index == 2:
 				return "miniboss"
-			return "bigboss" if stage_index >= 2 and fight_index == n - 1 else ""
+			return "bigboss" if (stage_index + 1) % RUN_STAGES == 0 and fight_index == n - 1 else ""
 		_:
-			# 困难场：每阶段第 3 场小 Boss，最后一个阶段末还有大 Boss
+			# 困难场：每阶段第 3 场小 Boss，每阶段末尾（第 7 场）都是大 Boss
 			if fight_index == 2:
 				return "miniboss"
 			return "bigboss" if fight_index == n - 1 else ""

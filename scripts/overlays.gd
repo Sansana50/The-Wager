@@ -198,8 +198,10 @@ func _make_mode_widget(id: String, first := false) -> Control:
 	# 四条硬指标 —— 三档的差别全在这里，玩家不用猜
 	var facts: Array[String] = [
 		"输了：%s" % ("只丢战利品，牌组还在" if not GameData.mode_loses_deck(id) else "牌组一起没"),
-		"每阶段 %d 场 · 一局 %d 阶段 · 血量 %d" % [
-			GameData.mode_stages(id), GameData.RUN_STAGES, GameData.mode_hp(id)],
+		# 阶段是无尽的：每过一阶段敌人更厚（+28% 本金 / +6% 伤害），
+		# 什么时候收手由玩家决定 —— 所以这里不写「一局几阶段」。
+		"每阶段 %d 场 · 阶段无尽 · 血量 %d" % [
+			GameData.mode_stages(id), GameData.mode_hp(id)],
 		"金币：×%.1f" % float(prof["gold_mult"]),
 		"天赋：%d 个" % int(prof["augments"]),
 	]
@@ -615,7 +617,6 @@ func show_extract() -> void:
 	_begin()
 
 	var starts_new_stage: bool = m.fight_index >= m.stage_fights.size()
-	var last_stage: bool = starts_new_stage and m.stage_index + 1 >= GameData.RUN_STAGES
 	var next_hint := "继续 → 阶段 %d" % (m.stage_index + 2) if starts_new_stage else "继续 → 下一场"
 	var kind: String = GameData.boss_kind(Profile.mode, m.stage_index, m.fight_index - 1)
 	# 每阶段结束都能进撤离点：前两个阶段没有 Boss，文案就写「打完了本阶段全部场」。
@@ -647,12 +648,13 @@ func show_extract() -> void:
 	# 手柄/键盘：撤离面板默认焦点在「收手离场」，方向键可切到「继续」
 	leave.grab_focus()
 
-	if not last_stage:
-		var push := Button.new()
-		push.text = next_hint
-		push.custom_minimum_size = Vector2(190, 54)
-		push.pressed.connect(m._continue_run)
-		row.add_child(push)
+	# 阶段无尽：撤离点永远给「继续」这个选项。敌人每阶段更厚，
+	# 所以「见好就收」的判断留给玩家，不靠流程强制结尾。
+	var push := Button.new()
+	push.text = next_hint
+	push.custom_minimum_size = Vector2(190, 54)
+	push.pressed.connect(m._continue_run)
+	row.add_child(push)
 
 
 func extract_note() -> String:

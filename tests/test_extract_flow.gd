@@ -215,6 +215,26 @@ func _init() -> void:
 		"没有卡在空白状态（combat 或天赋面板二选一）")
 	check(main.stage_index == 0 and main.fight_index == 0, "是全新的一局（阶段 0 场次 0）")
 
+	print("== 情形⑭：阶段无尽 —— 第 3 阶段之后还能「继续」 ==")
+	Settings.default_mode = "normal"
+	Profile.bank = 9999
+	Profile.active_deck = deck.duplicate()
+	Profile.collection = deck.duplicate()
+	main.run_augments = []
+	# 直接把局内状态摆到「阶段 6 打完」：以前这里会被强制结算
+	main.stage_index = 5
+	main.fight_index = main.stage_fights.size()
+	main.used_augments = []
+	for id in GameData.AUGMENTS:
+		main.used_augments.append(str(id))
+	main.overlays.show_extract()
+	main._continue_run()
+	await self.process_frame
+	await self.process_frame
+	check(main.stage_index == 6, "第 6 阶段之后的「继续」推进到第 7 阶段（实际第 %d）" %
+		(main.stage_index + 1))
+	check(main.combat != null, "并且真的开了下一场（不是被踢去结算）")
+
 	main.run_augments = []
 	print("")
 	if fails == 0:
