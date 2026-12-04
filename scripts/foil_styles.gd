@@ -184,6 +184,11 @@ static func load_now() -> void:
 	# 当成那个错误默认值压回来；玩家自己在工坊里调过的低值（<0.5）原样保留。
 	if float(_params.get("strength", 0.30)) > 0.5:
 		_params["strength"] = 0.30
+	# band_freq / band_speed 以前没有钳制，工坊滑到过 6.0 / 0.6 —— 光带密到 6 倍时
+	# 平滑箔面会被糊成一层均匀淡色，看上去就是「普通卡没有特效」。
+	# 钳回和 derive() 同一区间：超出这个范围的效果没有意义，只会吃掉对比度。
+	_params["band_freq"] = clampf(float(_params.get("band_freq", 1.0)), 0.4, 2.4)
+	_params["band_speed"] = clampf(float(_params.get("band_speed", 0.18)), 0.05, 0.50)
 
 
 static func save_now() -> void:

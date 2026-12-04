@@ -14,6 +14,15 @@ var _tut_layer: Control = null   # 教学局的二级菜单，同一时刻只允
 var _vault_layer: Control = null # 牌库的二级菜单
 var _focus_back: Control = null  # 打开二级面板前的焦点，关掉时还给它（手柄要有落点）
 
+# 秘籍 1：↑↑↓↓←→←→ABAB —— 在主页敲出来直接送一张彩蛋「底牌」。
+# 这是刻意的「作弊」，所以不做任何持久化校验，敲一次给一张。
+const CHEAT_ACE_SEQ := [
+	KEY_UP, KEY_UP, KEY_DOWN, KEY_DOWN,
+	KEY_LEFT, KEY_RIGHT, KEY_LEFT, KEY_RIGHT,
+	KEY_A, KEY_B, KEY_A, KEY_B,
+]
+var _cheat_pos := 0
+
 
 func _ready() -> void:
 	# 手柄：主页也要能用（方向键/A/B）。布局按设备名自动判断。
@@ -551,3 +560,45 @@ func _open_pawn() -> void:
 
 func _open_settings() -> void:
 	_go("res://settings.tscn")
+
+
+# 秘籍 1：↑↑↓↓←→←→ABAB
+# 只记录按键、不消费事件 —— 方向键同时还要用来在菜单按钮间移动焦点。
+func _input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	if k.keycode == CHEAT_ACE_SEQ[_cheat_pos]:
+		_cheat_pos += 1
+		if _cheat_pos >= CHEAT_ACE_SEQ.size():
+			_cheat_pos = 0
+			_grant_cheat_ace()
+			get_viewport().set_input_as_handled()
+		return
+	# 敲错了就从头数；如果是序列的第一个键，也算重新开始
+	_cheat_pos = 1 if k.keycode == CHEAT_ACE_SEQ[0] else 0
+
+
+func _grant_cheat_ace() -> void:
+	var card := GameData.make_card("ace", 3, "")
+	Profile.collection.append(card)
+	Profile.save_now()
+	Sfx.play("cash")
+
+	var lab := Label.new()
+	lab.text = "秘籍 1：获得「底牌」"
+	lab.add_theme_font_size_override("font_size", 36)
+	lab.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
+	lab.add_theme_constant_override("outline_size", 10)
+	lab.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	lab.offset_top = 150.0
+	lab.offset_left = -400.0
+	lab.offset_right = 400.0
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lab)
+	var tw := lab.create_tween()
+	tw.tween_interval(1.8)
+	tw.tween_property(lab, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(lab.queue_free)

@@ -301,10 +301,24 @@ func _begin_round() -> void:
 
 # 腐蚀：手上 / 牌库 / 弃牌堆里等级最高的一张，永久降 1 级（下限 Lv1）。
 # 同等级的有多张时随机挑一张。这一局内不会恢复 —— 撤离之后才复原。
+# 彩蛋「底牌」在不在这一场的四个区里（手牌 / 抽牌堆 / 弃牌堆 / limbo）。
+# 「押注永远成功」和「不会被腐蚀」都靠它判定。
+func carries_ace() -> bool:
+	if player == null:
+		return false
+	for zone in [player.hand, player.draw_pile, player.discard_pile, player.limbo]:
+		for card in zone:
+			if GameData.card_id(card) == "ace":
+				return true
+	return false
+
+
 func _corrode_player() -> void:
 	var best_lv := 1
 	for zone in [player.hand, player.draw_pile, player.discard_pile]:
 		for card in zone:
+			if GameData.card_id(card) == "ace":
+				continue   # 底牌永远不会被破坏：腐蚀绕着它走
 			best_lv = maxi(best_lv, GameData.card_lv(card))
 	if best_lv <= 1:
 		message.emit("%s 想腐蚀你的牌，但你的牌已经全是一级。" % dealer.display_name)
@@ -313,6 +327,8 @@ func _corrode_player() -> void:
 	var candidates: Array = []
 	for zone in [player.hand, player.draw_pile, player.discard_pile]:
 		for card in zone:
+			if GameData.card_id(card) == "ace":
+				continue
 			if GameData.card_lv(card) == best_lv:
 				candidates.append(card)
 	if candidates.is_empty():
@@ -590,6 +606,10 @@ func _resolve_bet(side: Gambler, card: Dictionary, bet: int) -> bool:
 		roll = forced_bet_roll
 		forced_bet_roll = -1.0
 	var would_bust := side.can_bust and roll < chance
+	# 彩蛋「底牌」：带着它押注永远成功。安静生效，不刷屏 —— 它是稳定状态，
+	# 不是一次性道具，每手都弹一句话会盖掉真正要看的信息。
+	if would_bust and side == player and carries_ace():
+		would_bust = false
 	if would_bust and side == player and _has_aug("mind_reading") and not mind_used:
 		would_bust = false
 		message.emit("读心：这张牌不会爆。")
