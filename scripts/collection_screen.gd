@@ -9,9 +9,12 @@ const CardView = preload("res://scripts/card_view.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const Settings = preload("res://scripts/settings.gd")
 
-# 卡组页的卡面尺寸。图鉴用 0.72，但卡组行要一行放下 9 张：
-# 9×144 + 间距 = 1360 > 可用 1236。所以取能放下的最大值 0.65（130 宽）。
-const CARD_SC := 0.65
+# 卡组页的卡面尺寸：上方当前卡组按窗口宽度自适应（0.66~0.88），下方收藏用更大更清晰的卡面。
+const CARD_SC := 0.85
+const DECK_SC_MIN := 0.66
+const DECK_SC_MAX := 0.88
+const COLL_SC_BASE := 0.85
+const COLL_SC_WIDE := 0.90
 
 var cards = null
 var grid: GridContainer
@@ -23,6 +26,7 @@ var bank_label: Label
 var overlay: PanelContainer
 var overlay_box: VBoxContainer
 var _sort_btns: Array = []
+var _last_layout_w := 0.0
 
 
 func _refresh_bank() -> void:
@@ -54,6 +58,7 @@ func _ready() -> void:
 		Profile.collection = starter.duplicate()
 		Profile.active_deck = starter.slice(0, 4).duplicate()
 	_rebuild()
+	resized.connect(_on_resized)
 	if "shotdetail" in args and Profile.collection.size() > 0:
 		_open_detail(Profile.collection[0], 0, false)
 	if "shot" in args or "shotdeck" in args or "shotdetail" in args:
@@ -124,7 +129,7 @@ func _rebuild() -> void:
 	vb.add_child(deck_label)
 
 	deck_row = HBoxContainer.new()
-	deck_row.add_theme_constant_override("separation", 6)
+	deck_row.add_theme_constant_override("separation", _deck_sep())
 	deck_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(deck_row)
 
@@ -181,9 +186,9 @@ func _rebuild() -> void:
 	vb.add_child(scroll)
 
 	grid = GridContainer.new()
-	grid.columns = 9
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = _coll_columns()
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 22)
 	# 不 EXPAND_FILL：GridContainer 拉满宽度后是从左边开始铺的，9 列铺不满时
 	# 右边会留一条空、左边贴着边 —— 看起来就是「只有右边空了」。
 	# 用一层居中的 HBox 包住，让整块网格居中，左右留白对称。
@@ -249,8 +254,12 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overlay_box.add_child(title)
 
-	# 完整卡面
-	overlay_box.add_child(cards.make_card(card, func() -> void: pass, Callable(), 1.0,
+	# 完整卡面（按窗口高度自适应放大，突出展示卡面细节且不顶出屏幕）
+	var vh := size.y
+	if vh < 100.0:
+		vh = get_viewport_rect().size.y
+	var detail_sc := clampf((maxf(vh, 720.0) - 320.0) / 280.0, 1.25, 1.65)
+	overlay_box.add_child(cards.make_card(card, func() -> void: pass, Callable(), detail_sc,
 		GameData.desc_all_bets(card)))
 
 	var info := Label.new()
@@ -359,18 +368,61 @@ func _open_detail(card, index: int, from_deck: bool) -> void:
 
 
 
+func _avail_width() -> float:
+	var w := size.x
+	if w < 100.0:
+		w = get_viewport_rect().size.x
+	return maxf(w, 1280.0)
+
+
+func _deck_sep() -> int:
+	return 14 if _avail_width() >= 1600.0 else 10
+
+
+func _deck_sc() -> float:
+	var avail := _avail_width() - 56.0
+	var sep := float(_deck_sep())
+	var max_w := (avail - 8.0 * sep) / 9.0
+	return clampf(max_w / float(CardView.CARD_W), DECK_SC_MIN, DECK_SC_MAX)
+
+
+func _coll_sc() -> float:
+	# 收藏区固定 5 列：按可用宽度把 5 张卡充分放大，留足 24px 间距
+	var avail := _avail_width() - 88.0
+	var max_w := (avail - 4.0 * 24.0) / 5.0
+	return clampf(max_w / float(CardView.CARD_W), 0.96, 1.24)
+
+
+func _coll_columns() -> int:
+	return 5
+
+
+func _on_resized() -> void:
+	var w := _avail_width()
+	if absf(w - _last_layout_w) < 24.0:
+		return
+	_last_layout_w = w
+	if deck_row != null:
+		deck_row.add_theme_constant_override("separation", _deck_sep())
+	if grid != null:
+		grid.columns = _coll_columns()
+	_refresh()
+
+
 # ------------------------------------------------------------
 #  刷新卡组行 / 提示
 # ------------------------------------------------------------
 func _refresh() -> void:
+	_last_layout_w = _avail_width()
 	_refresh_bank()
 	for child in deck_row.get_children():
 		deck_row.remove_child(child)
 		child.queue_free()
 
+	var d_sc := _deck_sc()
 	for i in Profile.active_deck.size():
 		var card = Profile.active_deck[i]
-		deck_row.add_child(cards.make_card(card, _open_detail.bind(card, i, true), Callable(), CARD_SC,
+		deck_row.add_child(cards.make_card(card, _open_detail.bind(card, i, true), Callable(), d_sc,
 			GameData.desc_all_bets(card)))
 
 	var n := Profile.active_deck.size()
@@ -386,11 +438,12 @@ func _refresh() -> void:
 		grid.remove_child(child)
 		child.queue_free()
 	var full := Profile.active_deck.size() >= Profile.MAX_DECK
+	var c_sc := _coll_sc()
 	# 按当前排序模式给出「collection 的下标序列」：排序只影响显示顺序，
 	# 传入 _open_detail / _add_card 的仍然是真实下标。
 	for i in _sorted_indices():
 		var card = Profile.collection[i]
-		var chip: Control = cards.make_card(card, _open_detail.bind(card, i, false), Callable(), CARD_SC,
+		var chip: Control = cards.make_card(card, _open_detail.bind(card, i, false), Callable(), c_sc,
 			GameData.desc_all_bets(card))
 		var used := Profile.in_active_deck(card)
 		var capped := Profile.same_name_count(GameData.card_id(card)) >= Profile.MAX_SAME_CARD

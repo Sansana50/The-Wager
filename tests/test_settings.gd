@@ -34,11 +34,12 @@ func _init() -> void:
 	check(is_equal_approx(Settings.bust_pause, 1.0), "爆牌暂停默认 1.0 秒")
 	check(Settings.fullscreen, "默认全屏")
 	check(Settings.window_size == "auto", "窗口大小默认跟随")
-	check(Settings.ui_scale == "large", "界面缩放默认大（1.2）")
-	check(Settings.ui_base == "fhd", "设计基准默认 1080p")
+	check(Settings.ui_scale == "normal", "界面缩放默认正常（1.0 点对点不模糊）")
+	check(Settings.ui_base == "auto", "设计基准默认自动")
 	check(is_equal_approx(Settings.sfx_volume, 0.55), "音效音量默认 0.55")
 	check(is_equal_approx(Settings.music_volume, 0.4), "音乐音量默认 0.40")
 	check(Settings.default_mode == GameData.MODE_ROOKIE, "默认难度是新手场")
+	check(Settings.theme == "salon", "界面主题默认黑金沙龙")
 
 	print("== 落盘 + 读回 ==")
 	Settings.speed = "fast"
@@ -51,6 +52,7 @@ func _init() -> void:
 	Settings.fullscreen = false
 	Settings.window_size = "fhd"
 	Settings.ui_base = "hd"
+	Settings.theme = "astrolabe"
 	Settings.save_to_disk()
 	check(FileAccess.file_exists(Settings.PATH), "文件写出来了")
 
@@ -162,8 +164,8 @@ func _init() -> void:
 	check(Settings.BASE_NAMES.get("fhd") == "1920×1080", "1080p 基准显示成「1920×1080」")
 	Settings.ui_base = "auto"
 	check(Settings.base_for(1280, 720) == Vector2i(1280, 720), "1280×720 用 720p 基准")
-	check(Settings.base_for(1920, 1080) == Vector2i(1280, 720), "1080p 还是 720p 基准（1.5 倍刚好）")
-	check(Settings.base_for(2560, 1440) == Vector2i(1920, 1080), "2560×1440 自动换 1080p 基准")
+	check(Settings.base_for(1920, 1080) == Vector2i(1920, 1080), "1920×1080 自动用 1080p 基准（1:1 锐利点对点）")
+	check(Settings.base_for(2560, 1440) == Vector2i(1920, 1080), "2560×1440 自动用 1080p 基准")
 	check(Settings.base_for(3840, 2160) == Vector2i(1920, 1080), "4K 也是 1080p 基准（2 倍，不会 3 倍）")
 	Settings.ui_base = "fhd"
 	check(Settings.base_for(1280, 720) == Vector2i(1920, 1080), "手动锁 1080p 基准后小窗口也照办")

@@ -82,18 +82,24 @@ static var fullscreen := true
 static var window_size := "auto"
 static var hover_preview := true
 static var bust_pause := 1.0
-static var ui_scale := "large"
-static var ui_base := "fhd"
+static var ui_scale := "normal"
+static var ui_base := "auto"
 
 # 卡面镭射：2D 加色层（学 Balatro），不是 3D。值直接是 shader 的 strength。
 # 正式版统一「开 = 平滑箔面」（强度/密度/流速由 FoilStyles 全局参数管）。
 # 强度是直接乘在加色层上的，0.8 会把深绿底冲到中灰（卡面平均亮度 50→92，
 # 整张卡糊成一片雾）。Balatro 的箔面本来就只有一两成强度 —— 早先的
 # 0.14/0.26/0.44 三档也是这个量级，改成二值开关时手滑写成了 0.8。
+const UiTheme = preload("res://scripts/ui_theme.gd")
+
+const THEME_MODES := ["salon", "astrolabe", "ukiyo"]
+const THEME_NAMES := {"salon": "黑金沙龙", "astrolabe": "哥特星盘", "ukiyo": "和风花札"}
+static var theme := "salon"
+
 const FOIL_MODES := {"off": 0.0, "on": 0.30}
 const FOIL_NAMES := {"off": "关", "on": "开"}
 const FOIL_ORDER := ["off", "on"]
-static var foil := "on"
+static var foil := "off"
 static var sfx := true
 static var sfx_volume := 0.55
 # 背景音乐默认比音效轻：BGM 是底噪，音效是反馈，不能反客为主
@@ -106,6 +112,7 @@ static var default_mode := GameData.MODE_ROOKIE
 # 只活在这一次运行里，不落盘、也不在设置面板上 —— 它是一次操作的结果，不是偏好。
 static var last_bet := 1
 
+const CONFIG_VERSION := 2
 static var _loaded := false
 # apply_display 的重入锁（见 apply_display 里的说明）
 static var _applying := false
@@ -129,6 +136,16 @@ static func ensure_loaded() -> void:
 	# （曾经因为这里直接 return，-- shotinfo 一直打印 window_size=auto / ui_scale=normal，
 	# 我把「改盘上的配置截图不变」误判成了「设置没生效」）。
 	for a in OS.get_cmdline_user_args():
+		if str(a) == "shotastrolabe":
+			_disk_locked = true
+			theme = "astrolabe"
+			apply_theme()
+			return
+		if str(a) == "shotukiyo":
+			_disk_locked = true
+			theme = "ukiyo"
+			apply_theme()
+			return
 		if str(a).begins_with("shot"):
 			_disk_locked = true
 			load_from_disk(true)
@@ -160,7 +177,18 @@ static func load_from_disk(force := false) -> void:
 		WINDOW_SIZES.keys(), window_size)
 	ui_scale = _pick(str(cfg.get_value("video", "ui_scale", ui_scale)), UI_SCALES.keys(), ui_scale)
 	ui_base = _pick(str(cfg.get_value("video", "ui_base", ui_base)), BASE_SIZES.keys(), ui_base)
+	# 迁移旧版默认发糊配置（旧版默认 large + fhd，导致窗口模式下发糊和 UI 重叠）
+	if int(cfg.get_value("video", "cfg_version", 1)) < CONFIG_VERSION:
+		ui_scale = "normal"
+		ui_base = "auto"
+		if not _disk_locked:
+			cfg.set_value("video", "ui_scale", ui_scale)
+			cfg.set_value("video", "ui_base", ui_base)
+			cfg.set_value("video", "cfg_version", CONFIG_VERSION)
+			cfg.save(PATH)
 	foil = _pick(str(cfg.get_value("video", "foil", foil)), FOIL_MODES.keys(), foil)
+	theme = _pick(str(cfg.get_value("video", "theme", theme)), THEME_MODES, theme)
+	apply_theme()
 	sfx = bool(cfg.get_value("audio", "sfx", sfx))
 	sfx_volume = clampf(float(cfg.get_value("audio", "volume", sfx_volume)), 0.0, 1.0)
 	music = bool(cfg.get_value("audio", "music", music))
@@ -186,7 +214,9 @@ static func save_to_disk() -> void:
 	cfg.set_value("video", "window_size", window_size)
 	cfg.set_value("video", "ui_scale", ui_scale)
 	cfg.set_value("video", "ui_base", ui_base)
+	cfg.set_value("video", "cfg_version", CONFIG_VERSION)
 	cfg.set_value("video", "foil", foil)
+	cfg.set_value("video", "theme", theme)
 	cfg.set_value("audio", "sfx", sfx)
 	cfg.set_value("audio", "volume", sfx_volume)
 	cfg.set_value("audio", "music", music)
@@ -197,7 +227,7 @@ static func save_to_disk() -> void:
 
 # 卡面镭射强度（0 = 关）。CardView.make_card() 每次建卡时读一次。
 static func foil_amount() -> float:
-	return float(FOIL_MODES.get(foil, 0.30))
+	return float(FOIL_MODES.get(foil, 0.0))
 
 
 # 「恢复默认」回到的是**当前作者机的口味**（2026-11-30 定版）：
@@ -212,11 +242,13 @@ static func reset_to_defaults() -> void:
 	bust_pause = 1.0
 	fullscreen = true
 	window_size = "auto"
-	ui_scale = "large"
-	ui_base = "fhd"
+	ui_scale = "normal"
+	ui_base = "auto"
 	# 键要落在 FOIL_MODES 里（只有 "off"/"on"）；曾经写成 "mid"，
 	# 靠 foil_amount() 的默认值兜出 0.40，重启又被校验回落成 "on" —— 表里不存在的键不要设。
-	foil = "on"
+	foil = "off"
+	theme = "salon"
+	apply_theme()
 	sfx = true
 	sfx_volume = 0.55
 	music = true
@@ -259,14 +291,14 @@ static func ui_factor() -> float:
 	return float(UI_SCALES.get(ui_scale, 1.0))
 
 
-# 窗口 ≥ 2 倍基准（也就是 2560×1440 以上）就换成 1080p 基准，一屏看得更多
+# 窗口 ≥ 1920×1080 时自动切到 1080p 基准（1080p 点对点 1:1、4K 整数 2x，杜绝 1.5x 非整数发糊）
 static func base_for(w: int, h: int) -> Vector2i:
 	if ui_base == "hd":
 		return BASE_SIZES["hd"]
 	if ui_base == "fhd":
 		return BASE_SIZES["fhd"]
-	var big := mini(w * 100 / 1280, h * 100 / 720) >= 200
-	return BASE_SIZES["fhd"] if big else BASE_SIZES["hd"]
+	var fhd := w >= 1920 and h >= 1080
+	return BASE_SIZES["fhd"] if fhd else BASE_SIZES["hd"]
 
 
 static func base_size() -> Vector2i:
@@ -276,7 +308,7 @@ static func base_size() -> Vector2i:
 	return base_for(win.x, win.y)
 
 
-static func apply_display() -> void:
+static func apply_display(force_window_preset := false) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	# 互斥：window_set_mode 会触发 root.size_changed，而 main/menu 把 size_changed
@@ -285,13 +317,21 @@ static func apply_display() -> void:
 	if _applying:
 		return
 	_applying = true
-	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
-	# 只在真的要变的时候调；模式没变还调一次，引擎仍会重排窗口
-	if DisplayServer.get_screen_count() > 0 and DisplayServer.window_get_mode() != want:
-		DisplayServer.window_set_mode(want)
-	# 窗口尺寸预设：全屏下没有意义（铺满桌面），只在窗口模式里设
+	var cur_mode := DisplayServer.window_get_mode() if DisplayServer.get_screen_count() > 0 else DisplayServer.WINDOW_MODE_WINDOWED
+	if fullscreen:
+		if DisplayServer.get_screen_count() > 0 and cur_mode != DisplayServer.WINDOW_MODE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	else:
+		# 保留 WINDOW_MODE_MAXIMIZED：进游戏/返回主页/调缩放时，绝不把玩家最大化的窗口缩回小窗口；
+		# 只有从全屏退出，或玩家主动点了固定窗口尺寸预设时，才切回 WINDOW_MODE_WINDOWED。
+		var is_maximized := cur_mode == DisplayServer.WINDOW_MODE_MAXIMIZED
+		var want_unmaximize := force_window_preset and window_size != "auto"
+		if DisplayServer.get_screen_count() > 0 and (cur_mode == DisplayServer.WINDOW_MODE_FULLSCREEN or (is_maximized and want_unmaximize)):
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			cur_mode = DisplayServer.WINDOW_MODE_WINDOWED
+	# 窗口尺寸预设：仅在非全屏且非最大化（或主动点预设）时调整窗口尺寸
 	var fixed := Vector2i.ZERO
-	if not fullscreen and window_size != "auto":
+	if not fullscreen and window_size != "auto" and cur_mode != DisplayServer.WINDOW_MODE_MAXIMIZED:
 		fixed = WINDOW_SIZES.get(window_size, Vector2i.ZERO)
 		if fixed != Vector2i.ZERO and DisplayServer.window_get_size() != fixed:
 			fixed = _place_window(fixed)
@@ -321,11 +361,28 @@ static func apply_scale(known := Vector2i.ZERO) -> void:
 	if tree is SceneTree:
 		var win: Window = (tree as SceneTree).root
 		if win != null:
-			if known == Vector2i.ZERO:
-				win.content_scale_size = base_size()
+			var factor := ui_factor()
+			var base: Vector2i
+			if ui_base == "auto":
+				# 自动模式：优先使用窗口实际物理像素（1:1 原生点对点，零模糊），
+				# 仅当窗口过小时才维持最小 720p 高度防 UI 重叠。
+				var phys := known if known != Vector2i.ZERO else win.size
+				if phys.x >= 1280 and phys.y >= 720:
+					base = phys
+				else:
+					base = base_for(phys.x, phys.y)
 			else:
-				win.content_scale_size = base_for(known.x, known.y)
-			win.content_scale_factor = ui_factor()
+				base = base_size() if known == Vector2i.ZERO else base_for(known.x, known.y)
+			win.content_scale_size = base
+			# 防 UI 重叠硬守卫：有效逻辑高度不得低于 720px
+			var max_safe_factor := maxf(0.5, float(base.y) / 720.0)
+			win.content_scale_factor = minf(factor, max_safe_factor)
+
+
+static func apply_theme() -> void:
+	UiTheme.set_theme(theme)
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.set_default_clear_color(UiTheme.c("clear_color", Color(0.024, 0.055, 0.043, 1.0)))
 
 
 static func _pick(value: String, keys: Array, fallback: String) -> String:

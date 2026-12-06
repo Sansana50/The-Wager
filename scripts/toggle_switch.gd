@@ -8,6 +8,8 @@ extends Control
 # checked/unchecked 贴图塞进主题也能做，但那样尺寸、描边、悬停全都不可控。
 # 这里 60 行换一个和主题完全同色的开关，点一下 0.12 秒滑过去。
 
+const UiTheme = preload("res://scripts/ui_theme.gd")
+
 signal toggled(on: bool)
 
 const TRACK_OFF := Color("#1B2823")
@@ -54,13 +56,19 @@ func _draw() -> void:
 	var w := size.x
 	var h := size.y
 	var r := h * 0.5
-	_box.bg_color = TRACK_OFF.lerp(TRACK_ON, _t)
-	_box.border_color = EDGE_OFF.lerp(EDGE_ON, _t)
+	var off_bg: Color = UiTheme.c("panel_card", TRACK_OFF).lightened(0.06)
+	var on_bg: Color = UiTheme.c("toggle_on_bg", TRACK_ON)
+	var off_edge: Color = UiTheme.c("panel_edge", EDGE_OFF)
+	var on_edge: Color = UiTheme.c("accent", EDGE_ON)
+	var off_knob: Color = UiTheme.c("text_dim", KNOB_OFF)
+	var on_knob: Color = UiTheme.c("accent_hi", KNOB_ON)
+	_box.bg_color = off_bg.lerp(on_bg, _t)
+	_box.border_color = off_edge.lerp(on_edge, _t)
 	draw_style_box(_box, Rect2(Vector2.ZERO, size))
 	var kr := r - 4.0
 	var kx := lerpf(r, w - r, _t)
 	draw_circle(Vector2(kx, r + 1.0), kr, KNOB_SHADOW, true, -1.0, true)
-	draw_circle(Vector2(kx, r), kr, KNOB_OFF.lerp(KNOB_ON, _t), true, -1.0, true)
+	draw_circle(Vector2(kx, r), kr, off_knob.lerp(on_knob, _t), true, -1.0, true)
 
 
 func _gui_input(event: InputEvent) -> void:

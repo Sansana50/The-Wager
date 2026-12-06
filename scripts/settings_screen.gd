@@ -10,10 +10,11 @@ const SettingsPanel = preload("res://scripts/settings_panel.gd")
 
 func _ready() -> void:
 	# 场景一进来就把焦点交给第一个可交互控件，手柄不用先瞎按一下
+	Settings.ensure_loaded()
+	Settings.apply_theme()
 	UiTheme.focus_first(self)
 	theme = UiTheme.build_theme()
 	UiTheme.add_background(self)
-	Settings.ensure_loaded()
 
 	var panel := SettingsPanel.new()
 	# 主页入口：没有「关闭」，返回主页就是直接回去（这里没有本局可丢）

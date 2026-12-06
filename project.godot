@@ -35,11 +35,15 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/dpi/allow_hidpi=true
 window/handheld/orientation=4
 window/vsync/vsync_mode=1
 
 [rendering]
 
+2d/snap/snap_2d_transforms_to_pixel=false
+2d/snap/snap_2d_vertices_to_pixel=false
+anti_aliasing/quality/msaa_2d=2
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 ; 切场景时旧场景先被释放、新场景还没画完，中间会露出「清屏色」。

@@ -50,15 +50,15 @@ func _init() -> void:
 	check(not seen.has(FoilStyles.EGG_STYLE), "熔岩裂缝不进随机池（彩蛋专属）")
 	check(seen.size() >= 10, "池子覆盖多款样式（%d 种）" % seen.size())
 
-	print("== 参数按种子派生 ==")
+	print("== 参数固定为最高强度 / 最高光带密度 / 速度 0.3 ==")
 	var a := FoilStyles.derive(4242)
-	var b := FoilStyles.derive(4242)
-	var c2 := FoilStyles.derive(777)
-	check(a["freq"] == b["freq"] and a["speed"] == b["speed"] and a["strength"] == b["strength"],
-		"同 seed 派生出同一套参数（卡面不会每帧变）")
-	check(absf(float(a["freq"]) - float(c2["freq"])) > 0.0001, "不同 seed 参数不同")
-	check(float(a["strength"]) <= 0.33, "强度不超过 0.33（再高卡面会糊）")
-	check(float(a["freq"]) >= 0.5 and float(a["freq"]) <= 2.3, "光带密度在合理范围")
+	var b := FoilStyles.derive(777)
+	check(is_equal_approx(float(a["strength"]), 0.8) and is_equal_approx(float(b["strength"]), 0.8),
+		"所有镭射强度固定为最高 0.8")
+	check(is_equal_approx(float(a["freq"]), 6.0) and is_equal_approx(float(b["freq"]), 6.0),
+		"所有光带密度固定为最高 6.0")
+	check(is_equal_approx(float(a["speed"]), 0.3) and is_equal_approx(float(b["speed"]), 0.3),
+		"所有流动速度固定为 0.3")
 
 	print("== 字段跟着卡实例走 ==")
 	var card := GameData.make_card("press", 2, "", 11, 424242)
@@ -98,6 +98,15 @@ func _init() -> void:
 			if ch is ColorRect and ch.material is ShaderMaterial:
 				n += 1
 		return n
+	check(Settings.foil == "off", "设置里的卡面镭射默认关闭")
+	var off_ace: Control = cv.make_card(GameData.make_card("ace", 3, ""),
+		func() -> void: pass)
+	host.add_child(off_ace)
+	for i in 2:
+		await process_frame
+	check(int(layer_count.call(off_ace)) == 0, "全局开关关闭时彩蛋卡也无镭射层")
+
+	Settings.foil = "on"
 	var plain_v: Control = cv.make_card(GameData.make_card("press", 1, ""),
 		func() -> void: pass)
 	host.add_child(plain_v)
@@ -111,6 +120,8 @@ func _init() -> void:
 	for i in 2:
 		await process_frame
 	check(int(layer_count.call(shiny_v)) == 1, "掉了镭射的卡有 1 层")
+	var top_child: Node = shiny_v.get_child(0).get_child(shiny_v.get_child(0).get_child_count() - 1)
+	check(top_child is ColorRect and top_child.material is ShaderMaterial, "镭射层覆盖在卡面最上方")
 	var ace_v: Control = cv.make_card(GameData.make_card("ace", 3, ""),
 		func() -> void: pass)
 	host.add_child(ace_v)

@@ -8,13 +8,13 @@ func _init() -> void:
 	var fs: int = label.get_theme_font_size("font_size")
 	var col: Color = label.get_theme_color("font_color")
 	assert(fs == 26, "Title 字号应为 26，实际 %d" % fs)
-	assert(abs(col.r - 227.0 / 255.0) < 0.02 and abs(col.g - 201.0 / 255.0) < 0.02, "Title 应为哑光金高光 E3C98F，实际 %s" % str(col))
+	assert(col.is_equal_approx(ui.C_GOLD_HI) and col.r > col.g and col.g > col.b, "Title 应为高光金 C_GOLD_HI，实际 %s" % str(col))
 	print("PASS style_title fs=%d col=%s" % [fs, col])
 
 	var sub := Label.new()
 	ui.style_subtitle(sub)
 	assert(sub.get_theme_font_size("font_size") == 19, "SubTitle 字号应为 19")
-	assert(abs(sub.get_theme_color("font_color").g - 162.0 / 255.0) < 0.02, "SubTitle 应为哑光金 C9A25B")
+	assert(sub.get_theme_color("font_color").is_equal_approx(ui.C_GOLD), "SubTitle 应为主金 C_GOLD")
 	print("PASS style_subtitle")
 
 	var dim := Label.new()
@@ -38,4 +38,22 @@ func _init() -> void:
 	assert(img.get_pixel(2, 2).a > 0.9, "圆内应不透明")
 	assert(img.get_pixel(24, 6).a > 0.9, "中心应不透明")
 	print("PASS gold_fill")
+
+	# 主题模板完整性与切换（黑金沙龙 vs 哥特星盘 vs 和风花札）
+	var presets = load("res://scripts/theme_presets.gd")
+	assert(presets.THEMES.has("salon") and presets.THEMES.has("astrolabe") and presets.THEMES.has("ukiyo"), "应同时注册 salon、astrolabe 与 ukiyo 主题")
+	for k in presets.SALON.keys():
+		assert(presets.ASTROLABE.has(k), "ASTROLABE 缺少主题键: %s" % str(k))
+		assert(presets.UKIYO.has(k), "UKIYO 缺少主题键: %s" % str(k))
+	ui.set_theme("astrolabe")
+	assert(ui.c("panel_bg") == presets.ASTROLABE["panel_bg"], "切换到哥特星盘后 panel_bg 应更新")
+	assert(str(ui.v("table_style")) == "astrolabe", "哥特星盘桌面风格应为 astrolabe")
+	ui.set_theme("ukiyo")
+	assert(ui.c("panel_bg") == presets.UKIYO["panel_bg"], "切换到和风花札后 panel_bg 应更新")
+	assert(str(ui.v("table_style")) == "ukiyo", "和风花札桌面风格应为 ukiyo")
+	assert(str(ui.v("card_style")) == "ukiyo", "和风花札卡面风格应为 ukiyo")
+	assert(str(ui.v("chip_shape")) == "seal", "和风花札押注形状应为 seal")
+	ui.set_theme("salon")
+	assert(str(ui.v("table_style")) == "salon", "切回黑金沙龙后桌面风格应为 salon")
+	print("PASS theme_presets astrolabe & ukiyo")
 	quit(0)

@@ -1,6 +1,7 @@
 extends Control
 
 const UiTheme = preload("res://scripts/ui_theme.gd")
+const Settings = preload("res://scripts/settings.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
@@ -50,6 +51,7 @@ var _detail_lv := 1
 
 
 func _ready() -> void:
+	Settings.ensure_loaded()
 	# 场景一进来就把焦点交给第一个可交互控件，手柄不用先瞎按一下
 	UiTheme.focus_first(self)
 	theme = UiTheme.build_theme()
@@ -108,14 +110,16 @@ func _build() -> void:
 	var back := Button.new()
 	back.text = "← 返回"
 	back.custom_minimum_size = Vector2(110, 40)
-	back.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#131C18"), Color("#2C4438"), 10, 1))
-	back.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#1A2A22"), UiTheme.C_GOLD_DIM, 10, 1))
+	back.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#0D1713"), Color("#2C4438"), 10, 1))
+	back.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#162921"), UiTheme.C_GOLD_HI, 10, 1))
 	back.add_theme_stylebox_override("pressed", UiTheme.make_box(Color("#1E332A"), UiTheme.C_GOLD, 10, 1))
+	back.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
 	back.pressed.connect(_back)
 	top.add_child(back)
 
 	var title := Label.new()
 	title.text = "图 鉴"
+	title.add_theme_font_override("font", UiTheme.make_font(true))
 	UiTheme.style_title(title)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	top.add_child(title)
@@ -124,30 +128,45 @@ func _build() -> void:
 	tabs.add_theme_constant_override("separation", 10)
 	root.add_child(tabs)
 
-	# 筛选行：卡牌页选流派、天赋页选类别。单独一行 —— 五个页签 + 搜索框
-	# 已经占满，再塞 chip 会把搜索框挤出屏幕。
+	# 筛选行：卡牌页选流派、天赋页选类别。
 	filter_row = HBoxContainer.new()
 	filter_row.add_theme_constant_override("separation", 8)
 	root.add_child(filter_row)
 
+	# 连体黑金胶囊页签底座
+	var tab_tray := PanelContainer.new()
+	var tray_sb := UiTheme.make_box(UiTheme.c("panel_deep", Color("#060E0B")), UiTheme.c("panel_edge", Color("#1F3D30")), 12, 1)
+	tray_sb.set_content_margin_all(4)
+	tab_tray.add_theme_stylebox_override("panel", tray_sb)
+	tabs.add_child(tab_tray)
+
+	var tab_hb := HBoxContainer.new()
+	tab_hb.add_theme_constant_override("separation", 4)
+	tab_tray.add_child(tab_hb)
+
 	var group := ButtonGroup.new()
 	var defs := [["cards", "卡牌"], ["augments", "天赋"], ["affixes", "词条"], ["enemies", "敌人"], ["glossary", "名词"]]
+	var t_norm := UiTheme.make_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 9, 0)
+	var t_hov := UiTheme.make_box(UiTheme.c("panel_card").lightened(0.08), Color(0.87, 0.71, 0.35, 0.35), 9, 1)
+	var t_on := UiTheme.make_box(Color(UiTheme.c("accent_lo").r, UiTheme.c("accent_lo").g, UiTheme.c("accent_lo").b, 0.45), UiTheme.c("accent", UiTheme.C_GOLD), 9, 1)
 	for i in defs.size():
 		var b := Button.new()
 		b.text = defs[i][1]
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2(110, 40)
-		b.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#101A16"), Color("#22352C"), 10, 1))
-		b.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#16241E"), UiTheme.C_GOLD_DIM, 10, 1))
-		b.add_theme_stylebox_override("pressed", UiTheme.make_box(Color("#1E2E26"), UiTheme.C_GOLD, 10, 1))
-		b.add_theme_stylebox_override("hover_pressed", UiTheme.make_box(Color("#1E2E26"), UiTheme.C_GOLD, 10, 1))
+		b.custom_minimum_size = Vector2(96, 34)
+		b.add_theme_font_override("font", UiTheme.make_font(true))
+		b.add_theme_font_size_override("font_size", 14)
+		b.add_theme_stylebox_override("normal", t_norm)
+		b.add_theme_stylebox_override("hover", t_hov)
+		b.add_theme_stylebox_override("pressed", t_on)
+		b.add_theme_stylebox_override("hover_pressed", t_on)
 		b.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 		b.add_theme_color_override("font_hover_color", UiTheme.C_TEXT)
-		b.add_theme_color_override("font_pressed_color", UiTheme.C_GOLD)
-		b.add_theme_color_override("font_hover_pressed_color", UiTheme.C_GOLD)
+		b.add_theme_color_override("font_pressed_color", UiTheme.C_GOLD_HI)
+		b.add_theme_color_override("font_hover_pressed_color", UiTheme.C_GOLD_HI)
 		b.pressed.connect(_render.bind(defs[i][0]))
-		tabs.add_child(b)
+		tab_hb.add_child(b)
 		tab_buttons[defs[i][0]] = b
 		if i == 0:
 			b.button_pressed = true
@@ -249,7 +268,8 @@ func _build_overlay() -> void:
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.02, 0.05, 0.04, 0.975)
+	var pd: Color = UiTheme.c("panel_deep", Color(0.02, 0.05, 0.04))
+	st.bg_color = Color(pd.r, pd.g, pd.b, 0.975)
 	overlay.add_theme_stylebox_override("panel", st)
 	overlay.visible = false
 
@@ -350,7 +370,7 @@ func _fill_detail() -> void:
 	var name_label := Label.new()
 	name_label.text = GameData.card_name(card)
 	name_label.add_theme_font_size_override("font_size", 32)
-	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	name_label.add_theme_color_override("font_color", UiTheme.c("text", UiTheme.C_TEXT))
 	right.add_child(name_label)
 
 	var sub := Label.new()
@@ -485,8 +505,8 @@ func _render(kind: String, animate := true) -> void:
 				var aug: Dictionary = GameData.AUGMENTS[aid]
 				if aug_filter != "" and str(aug["kind"]) != aug_filter:
 					continue
-				if not _match("%s %s %s %s" % [aid, aug["name"],
-						UiTheme.KIND_NAMES.get(aug["kind"], ""), aug["desc"]]):
+				if not _match("%s %s %s %s" % [aid, GameData.augment_name(str(aid)),
+						UiTheme.KIND_NAMES.get(aug["kind"], ""), GameData.augment_desc(str(aid))]):
 					continue
 				grid.add_child(cards.make_augment(
 					str(aid), _open_augment.bind(str(aid)), AUG_SC))
@@ -517,7 +537,7 @@ func _render(kind: String, animate := true) -> void:
 			grid.columns = 3
 			total = GameData.OPPONENTS.size()
 			for opp in GameData.OPPONENTS:
-				if not _match("%s %s %s" % [opp["name"], opp.get("rule", ""), opp["desc"]]):
+				if not _match("%s %s %s" % [GameData.opponent_name(opp), opp.get("rule", ""), opp["desc"]]):
 					continue
 				grid.add_child(_make_enemy_entry(opp))
 		"glossary":
@@ -572,7 +592,7 @@ func _make_entry(title: String, sub: String, desc: String, tint: Color) -> Contr
 	panel.custom_minimum_size = Vector2(380, 150)
 
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#131C18")
+	style.bg_color = UiTheme.c("panel_card", Color("#131C18"))
 	style.border_color = tint.darkened(0.25)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(12)
@@ -589,7 +609,7 @@ func _make_entry(title: String, sub: String, desc: String, tint: Color) -> Contr
 	var name_label := Label.new()
 	name_label.text = title
 	name_label.add_theme_font_size_override("font_size", 20)
-	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	name_label.add_theme_color_override("font_color", UiTheme.c("text", UiTheme.C_TEXT))
 	vb.add_child(name_label)
 
 	var sub_label := Label.new()
@@ -602,7 +622,7 @@ func _make_entry(title: String, sub: String, desc: String, tint: Color) -> Contr
 	var desc_label := Label.new()
 	desc_label.text = desc
 	desc_label.add_theme_font_size_override("font_size", 14)
-	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	desc_label.add_theme_color_override("font_color", UiTheme.c("text_dim", UiTheme.C_TEXT_DIM))
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_label.custom_minimum_size = Vector2(348, 0)
 	vb.add_child(desc_label)
@@ -617,7 +637,7 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#131C18")
+	style.bg_color = UiTheme.c("panel_card", Color("#131C18"))
 	style.border_color = tint.darkened(0.25)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(12)
@@ -644,9 +664,9 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 	row.add_child(vb)
 
 	var name_label := Label.new()
-	name_label.text = str(opp["name"])
+	name_label.text = GameData.opponent_name(opp)
 	name_label.add_theme_font_size_override("font_size", 20)
-	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	name_label.add_theme_color_override("font_color", UiTheme.c("text", UiTheme.C_TEXT))
 	vb.add_child(name_label)
 
 	var sub := "本金 %d　每张押 %d" % [opp["bankroll"], opp["bet"]]
@@ -661,7 +681,7 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 	var desc_label := Label.new()
 	desc_label.text = str(opp["desc"])
 	desc_label.add_theme_font_size_override("font_size", 14)
-	desc_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	desc_label.add_theme_color_override("font_color", UiTheme.c("text_dim", UiTheme.C_TEXT_DIM))
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_label.custom_minimum_size = Vector2(216, 0)
 	desc_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -674,7 +694,7 @@ func _make_enemy_entry(opp: Dictionary) -> Control:
 func _back() -> void:
 	# 返回主页：先黑幕淡出再切场景（见 menu.gd 的 _go）
 	var fade := ColorRect.new()
-	fade.color = Color(0.015, 0.04, 0.03)
+	fade.color = UiTheme.c("clear_color", Color(0.015, 0.04, 0.03))
 	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(fade)
@@ -686,7 +706,7 @@ func _back() -> void:
 
 func _fade_in() -> void:
 	var fade := ColorRect.new()
-	fade.color = Color(0.015, 0.04, 0.03)
+	fade.color = UiTheme.c("clear_color", Color(0.015, 0.04, 0.03))
 	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fade)
@@ -848,7 +868,7 @@ func _fill_aug_detail() -> void:
 	var name_label := Label.new()
 	name_label.text = str(aug["name"])
 	name_label.add_theme_font_size_override("font_size", 32)
-	name_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	name_label.add_theme_color_override("font_color", UiTheme.c("text", UiTheme.C_TEXT))
 	right.add_child(name_label)
 
 	var kind_label := Label.new()

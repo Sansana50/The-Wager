@@ -7,21 +7,24 @@ extends RefCounted
 
 const PATH := "user://foil_styles.cfg"
 
-# 样式表：和 shaders/card_foil_2d.gdshader 的 style 分支一一对应
+# 样式表（12 款高定实体珍藏卡工艺）：和 shaders/card_foil_2d.gdshader 的 style 分支一一对应
 const STYLES := [
-	"平滑箔面", "棱镜条带", "光谱扫", "雨幕", "星屑", "碎冰镭射", "雨滴涟漪", "猫眼",
-	"赛博扫描", "熔岩裂缝", "彩虹箔带", "金箔", "光变油墨", "镭射格", "附魔光效",
+	"鎏金拉丝", "星盘金蚀", "金箔撒砂", "碎钻冰晶",
+	"极光丝绒", "猫眼宝石", "珍珠棱镜", "流金星屑",
+	"绯红樱吹", "熔岩裂金", "秘银蚀刻", "紫晶幻彩",
+]
+
+const STYLE_TAGS := [
+	"沙龙", "星盘", "和风", "通用",
+	"通用", "宝石", "通用", "典藏",
+	"和风", "彩蛋", "典藏", "星盘",
 ]
 
 static var _map: Dictionary = {}        # card_id -> int style
-static var _params: Dictionary = {      # 全局参数（所有卡共用）
-	# 0.30 = 实测的「看得见箔面、又不吃对比度」上限。
-	# 加色层是直接乘上去的：0.8 会把卡面平均亮度从 48.7 抬到 90.6（+86%），
-	# 深绿底冲成中灰、字与底的层次被打散 —— 玩家看到的「糊」就是它。
-	# 0.30 只抬到 64.4（+32%），轮廓和文字仍然压得住。
-	"strength": 0.30,
-	"band_freq": 1.0,                   # 光带密度低（值越大光带越密）
-	"band_speed": 0.18,                 # 流动速度中下
+static var _params: Dictionary = {      # 全局参数（所有卡共用：最高强度、最高光带密度、速度 0.3）
+	"strength": 0.8,
+	"band_freq": 6.0,
+	"band_speed": 0.3,
 }
 static var _loaded := false
 static var _disk_locked := false
@@ -76,11 +79,11 @@ const DROP_RATES := {
 	"daily": 1.0,     # 每日挑战首胜保底
 }
 
-# 样式池。熔岩裂缝(9) 是彩蛋专属，不进池。
-const POOL_COMMON := [0, 1, 2, 3, 4, 6, 8, 10, 13]
-const POOL_RARE := [11, 12, 14]      # 金箔 / 光变油墨 / 附魔光效
-const RARE_WEIGHT := 0.20            # 稀有档占 20%
-const EGG_STYLE := 9                 # 熔岩裂缝：彩蛋卡专用
+# 样式池。熔岩裂金(9) 是彩蛋专属，不进池。
+const POOL_COMMON := [0, 1, 2, 3, 4, 5, 6, 7, 8]
+const POOL_RARE := [10, 11]                  # 秘银蚀刻 / 紫晶幻彩
+const RARE_WEIGHT := 0.22                    # 稀有档占 22%
+const EGG_STYLE := 9                         # 熔岩裂金：彩蛋卡专用
 
 
 static func roll(kind: String) -> Dictionary:
@@ -101,45 +104,38 @@ static func roll(kind: String) -> Dictionary:
 #   星屑 / 雨幕是点状线状，同样 0.30 在深色底上几乎看不见。
 # 所以按样式乘一个校准系数，让 15 款在「看得见但不糊」这个窗口里看起来一样重。
 const STYLE_GAIN := {
-	0: 1.00,   # 平滑箔面
-	1: 1.00,   # 棱镜条带
-	2: 1.00,   # 光谱扫
-	3: 1.30,   # 雨幕
-	4: 1.30,   # 星屑 —— 闪烁型（pow(sin,6)），静态截图多半正好抓在暗的那一瞬
-	5: 1.00,   # 碎冰镭射
-	6: 1.10,   # 雨滴涟漪
-	7: 1.00,   # 猫眼
-	8: 1.00,   # 赛博扫描
-	9: 1.00,   # 熔岩裂缝
-	10: 1.00,  # 彩虹箔带
-	11: 0.55,  # 金箔 —— 整片着色，压到一半
-	12: 0.60,  # 光变油墨
-	13: 1.00,  # 镭射格
-	14: 1.20,  # 附魔光效
+	0: 0.95,   # 鎏金拉丝
+	1: 1.00,   # 星盘金蚀
+	2: 0.85,   # 金箔撒砂
+	3: 1.00,   # 碎钻冰晶
+	4: 0.90,   # 极光丝绒
+	5: 1.00,   # 猫眼宝石
+	6: 0.92,   # 珍珠棱镜
+	7: 1.15,   # 流金星屑
+	8: 0.95,   # 绯红樱吹
+	9: 1.00,   # 熔岩裂金
+	10: 0.95,  # 秘银蚀刻
+	11: 0.95,  # 紫晶幻彩
 }
 
 
-# 强度上限也按样式分：整片着色的（金箔/光变油墨）0.22 就开始吃掉字底对比，
-# 而点状线状的（星屑/雨幕）加到 0.5 也只是一层微光，不会糊。
 const STYLE_CAP := {
-	11: 0.22,  # 金箔
-	12: 0.24,  # 光变油墨
+	2: 0.34,   # 金箔撒砂
 }
 const DEFAULT_CAP := 0.55
 
 
-# 从一个种子派生这一份卡自己的镭射参数 —— 同一款样式在两张卡上也不一样。
-# 强度上限比全局（0.30）还保守：加色层会把卡面平均亮度整体抬起来，
-# 超过这个值深绿底会冲成中灰、文字和底分不开（工坊里 0.30 的来历见 _params 注释）。
-static func derive(seed: int, style: int = -1) -> Dictionary:
-	var r := RandomNumberGenerator.new()
-	r.seed = seed
-	var gain := float(STYLE_GAIN.get(style, 1.0))
-	var cap := float(STYLE_CAP.get(style, DEFAULT_CAP))
+const MAX_STRENGTH := 0.8
+const MAX_FREQ := 6.0
+const FIXED_SPEED := 0.3
+
+
+# 所有镭射统一采用最高强度、最高光带密度、速度 0.3（不再随机分三档）。
+static func derive(_seed: int, _style: int = -1) -> Dictionary:
 	return {
-		"freq": lerpf(0.55, 2.20, r.randf()),
-		"speed": lerpf(0.06, 0.42, r.randf()),
-		"strength": clampf(lerpf(0.20, 0.32, r.randf()) * gain, 0.12, cap),
+		"freq": MAX_FREQ,
+		"speed": FIXED_SPEED,
+		"strength": MAX_STRENGTH,
 	}
 
 
@@ -151,7 +147,7 @@ static func set_param(key: String, value: float) -> void:
 
 static func reset_all() -> void:
 	_map.clear()
-	_params = {"strength": 0.30, "band_freq": 1.0, "band_speed": 0.18}
+	_params = {"strength": MAX_STRENGTH, "band_freq": MAX_FREQ, "band_speed": FIXED_SPEED}
 	save_now()
 
 

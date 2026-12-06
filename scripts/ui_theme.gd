@@ -13,25 +13,47 @@ extends RefCounted
 #  - 字号层级：Title 26 / SubTitle 19 / Body 15 / Dim 13
 # ============================================================
 
-const C_BG_TOP := Color("#143D2E")
-const C_BG_MID := Color("#0C261E")
-const C_BG_BOTTOM := Color("#060E0B")
-const C_PANEL := Color("#12241E")
-const C_PANEL_EDGE := Color("#1C2E26")
-const C_GOLD_HI := Color("#E3C98F")
-const C_GOLD := Color("#C9A25B")
-const C_GOLD_LO := Color("#7A5A2E")
+const Presets = preload("res://scripts/theme_presets.gd")
+
+static var active_theme_id: String = Presets.DEFAULT_ID
+
+
+static func set_theme(id: String) -> void:
+	active_theme_id = id if Presets.THEMES.has(id) else Presets.DEFAULT_ID
+
+
+static func current() -> Dictionary:
+	return Presets.get_preset(active_theme_id)
+
+
+static func c(key: String, fallback: Color = Color.WHITE) -> Color:
+	var cur := current()
+	return cur.get(key, fallback) as Color
+
+
+static func v(key: String, fallback = null):
+	return current().get(key, fallback)
+
+
+const C_BG_TOP := Color("#134B38")
+const C_BG_MID := Color("#09261D")
+const C_BG_BOTTOM := Color("#040D0A")
+const C_PANEL := Color("#0A1A14")
+const C_PANEL_EDGE := Color("#1F3D30")
+const C_GOLD_HI := Color("#F7E2A4")
+const C_GOLD := Color("#DFB45A")
+const C_GOLD_LO := Color("#8A6529")
 const C_GOLD_DIM := C_GOLD_LO
-const C_TEXT := Color("#EDE4CF")
-const C_TEXT_DIM := Color("#8F968C")
-const C_DEALER := Color("#D2685A")
-const C_DANGER := Color("#C0392B")
+const C_TEXT := Color("#F7F2E6")
+const C_TEXT_DIM := Color("#96ACA2")
+const C_DEALER := Color("#F05248")
+const C_DANGER := Color("#E03A2E")
 
 const KIND_COLORS := {
-	"rule": Color("#5B9BD5"),
-	"deck": Color("#B07CE8"),
-	"num": Color("#C9A25B"),
-	"meta": Color("#5FC08A"),
+	"rule": Color("#3D94F0"),
+	"deck": Color("#AC66F5"),
+	"num": Color("#DFB45A"),
+	"meta": Color("#32D486"),
 }
 
 const KIND_NAMES := {"rule": "规则", "deck": "牌组", "num": "数值", "meta": "收益"}
@@ -92,13 +114,26 @@ static func make_font(bold := false) -> SystemFont:
 	return font
 
 
+static func _adapt_color(col: Color, is_border: bool) -> Color:
+	if active_theme_id == Presets.DEFAULT_ID or col.a <= 0.001:
+		return col
+	# 自动将沙龙模板遗留的暗绿底色/边框映射到当前主题（如哥特星盘的深紫黑曜）
+	if col.g > col.r * 1.15 and col.g > col.b * 1.05 and col.g < (0.36 if is_border else 0.25):
+		var target := c("panel_edge", C_PANEL_EDGE) if is_border else (c("panel_deep", C_PANEL) if col.g < 0.075 else c("panel_card", C_PANEL))
+		return Color(target.r, target.g, target.b, col.a)
+	return col
+
+
 # 纯色盒（卡面边框等不需要投影的地方）
 static func make_box(bg: Color, border: Color, radius: int, border_w: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = bg
-	box.border_color = border
+	box.bg_color = _adapt_color(bg, false)
+	box.border_color = _adapt_color(border, true)
 	box.set_border_width_all(border_w)
 	box.set_corner_radius_all(radius)
+	box.corner_detail = clampi(radius, 12, 24)
+	box.anti_aliasing = true
+	box.anti_aliasing_size = 1.2
 	box.content_margin_left = 16.0
 	box.content_margin_right = 16.0
 	box.content_margin_top = 8.0
@@ -117,8 +152,8 @@ static func make_panel(
 ) -> RaisedBox:
 	var rb := RaisedBox.new()
 	var inner := StyleBoxFlat.new()
-	inner.bg_color = bg
-	inner.border_color = border
+	inner.bg_color = c("panel_bg", C_PANEL) if bg == C_PANEL else _adapt_color(bg, false)
+	inner.border_color = c("panel_edge", C_PANEL_EDGE) if border == C_PANEL_EDGE else _adapt_color(border, true)
 	inner.set_border_width_all(border_w)
 	inner.set_corner_radius_all(radius)
 	inner.content_margin_left = 16.0
@@ -143,8 +178,8 @@ static func make_btn_box(
 ) -> RaisedBox:
 	var rb := RaisedBox.new()
 	var inner := StyleBoxFlat.new()
-	inner.bg_color = bg
-	inner.border_color = border
+	inner.bg_color = c("panel_bg", C_PANEL) if bg == C_PANEL else _adapt_color(bg, false)
+	inner.border_color = c("panel_edge", C_PANEL_EDGE) if border == C_PANEL_EDGE else _adapt_color(border, true)
 	inner.set_border_width_all(border_w)
 	inner.set_corner_radius_all(radius)
 	inner.content_margin_left = 14.0
@@ -173,9 +208,9 @@ static func gold_fill() -> StyleBoxTexture:
 	var h := 12
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var grad := Gradient.new()
-	grad.set_color(0, C_GOLD_LO)
-	grad.set_color(0.55, C_GOLD)
-	grad.set_color(1, C_GOLD_HI)
+	grad.set_color(0, c("accent_lo", C_GOLD_LO))
+	grad.set_color(0.55, c("accent", C_GOLD))
+	grad.set_color(1, c("accent_hi", C_GOLD_HI))
 	var r := 4
 	var r2 := r * r
 	for y in h:
@@ -205,17 +240,27 @@ static func build_theme() -> Theme:
 	t.default_font = make_font()
 	t.default_font_size = 16
 
-	t.set_stylebox("normal", "Button", make_btn_box(Color("#1B2823"), C_GOLD_LO, 10, 1))
-	t.set_stylebox("hover", "Button", make_btn_box(Color("#254237"), C_GOLD, 10, 1, Color(C_GOLD, 0.45)))
-	t.set_stylebox("pressed", "Button", make_btn_box(Color("#2E4A2F"), C_GOLD_HI, 10, 1, Color(0, 0, 0, 0), 0))
-	t.set_stylebox("disabled", "Button", make_btn_box(Color("#121A16"), Color("#212C26"), 10, 1, Color(0, 0, 0, 0), 0))
+	var btn_bg := c("panel_card", Color("#1B2823")).lightened(0.05)
+	var btn_hov := btn_bg.lightened(0.08)
+	var btn_prs := btn_bg.lightened(0.03)
+	var btn_dis := c("panel_deep", Color("#121A16"))
+	var ac_lo := c("accent_lo", C_GOLD_LO)
+	var ac := c("accent", C_GOLD)
+	var ac_hi := c("accent_hi", C_GOLD_HI)
+	var p_edge := c("panel_edge", C_PANEL_EDGE)
+	var btn_r := int(v("btn_radius", 10))
+
+	t.set_stylebox("normal", "Button", make_btn_box(btn_bg, ac_lo, btn_r, 1))
+	t.set_stylebox("hover", "Button", make_btn_box(btn_hov, ac, btn_r, 1, Color(ac, 0.45)))
+	t.set_stylebox("pressed", "Button", make_btn_box(btn_prs, ac_hi, btn_r, 1, Color(0, 0, 0, 0), 0))
+	t.set_stylebox("disabled", "Button", make_btn_box(btn_dis, p_edge, btn_r, 1, Color(0, 0, 0, 0), 0))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_color("font_color", "Button", C_TEXT)
+	t.set_color("font_color", "Button", c("text", C_TEXT))
 	t.set_color("font_hover_color", "Button", Color("#FFF4D6"))
-	t.set_color("font_pressed_color", "Button", C_GOLD_HI)
+	t.set_color("font_pressed_color", "Button", ac_hi)
 	t.set_color("font_disabled_color", "Button", Color("#59615A"))
 
-	t.set_stylebox("background", "ProgressBar", make_box(Color("#0A1310"), Color("#24332C"), 8, 1))
+	t.set_stylebox("background", "ProgressBar", make_box(c("panel_deep", Color("#0A1310")), p_edge, 8, 1))
 	t.set_stylebox("fill", "ProgressBar", gold_fill())
 
 	t.set_color("font_color", "Label", C_TEXT)
@@ -251,47 +296,34 @@ static func build_theme() -> Theme:
 
 
 static func add_background(parent: Control) -> void:
-	# 1) 垂直渐变：三段色 + 32x512 纹理，去色带
+	# 1) 干净深邃的皇家祖母绿径向舞台光（去掉原先发灰发脏的白色噪点层与死黑暗角）
 	var bg := TextureRect.new()
 	var grad := Gradient.new()
-	grad.set_color(0, C_BG_TOP)
-	grad.set_color(0.45, C_BG_MID)
-	grad.set_color(1, C_BG_BOTTOM)
+	grad.offsets = PackedFloat32Array([0.0, 0.52, 1.0])
+	grad.colors = PackedColorArray([
+		c("bg_top", C_BG_TOP),
+		c("bg_mid", C_BG_MID),
+		c("bg_bottom", C_BG_BOTTOM),
+	])
 	var tex := GradientTexture2D.new()
 	tex.gradient = grad
-	tex.fill_from = Vector2(0.0, 0.0)
-	tex.fill_to = Vector2(0.0, 1.0)
-	tex.width = 32
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.34)
+	tex.fill_to = Vector2(1.05, 0.95)
+	tex.width = 512
 	tex.height = 512
 	bg.texture = tex
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# 2) 绒面噪点：低频 simplex，5% 透明度平铺
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	noise.frequency = 0.015
-	noise.seed = 17
-	var ntex := NoiseTexture2D.new()
-	ntex.noise = noise
-	ntex.width = 256
-	ntex.height = 256
-	ntex.seamless = true
-	var grain := TextureRect.new()
-	grain.texture = ntex
-	grain.modulate = Color(1, 1, 1, 0.045)
-	grain.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	grain.stretch_mode = TextureRect.STRETCH_TILE
-	parent.add_child(grain)
-	grain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	# 3) 径向暗角
+	# 2) 柔和干净的边缘聚拢暗角（不压灰中心区域）
 	var vig := TextureRect.new()
 	var vg := Gradient.new()
-	vg.set_color(0, Color(0, 0, 0, 0.0))
-	vg.set_color(1, Color(0, 0, 0, 0.75))
+	vg.offsets = PackedFloat32Array([0.0, 0.65, 1.0])
+	vg.colors = PackedColorArray([Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.08), Color(0, 0, 0, 0.45)])
 	var vtex := GradientTexture2D.new()
 	vtex.gradient = vg
 	vtex.fill = GradientTexture2D.FILL_RADIAL
@@ -302,6 +334,7 @@ static func add_background(parent: Control) -> void:
 	vig.texture = vtex
 	vig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	vig.stretch_mode = TextureRect.STRETCH_SCALE
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(vig)
 	vig.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -313,7 +346,7 @@ static func add_background(parent: Control) -> void:
 static func style_title(l: Label, size := 26) -> void:
 	l.add_theme_font_override("font", make_font(true))
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", C_GOLD_HI)
+	l.add_theme_color_override("font_color", c("accent_hi", C_GOLD_HI))
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 2)
@@ -323,7 +356,7 @@ static func style_title(l: Label, size := 26) -> void:
 static func style_subtitle(l: Label, size := 19) -> void:
 	l.add_theme_font_override("font", make_font(true))
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", C_GOLD)
+	l.add_theme_color_override("font_color", c("accent", C_GOLD))
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 1)
@@ -332,7 +365,7 @@ static func style_subtitle(l: Label, size := 19) -> void:
 
 static func style_dim(l: Label, size := 13) -> void:
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", C_TEXT_DIM)
+	l.add_theme_color_override("font_color", c("text_dim", C_TEXT_DIM))
 
 
 # 押注档位切换器：卡店 / 卡组页用来决定卡面描述按哪一档算真数字。
@@ -371,14 +404,14 @@ static func make_bet_picker(current: int, on_pick: Callable) -> Control:
 
 static func archetype_color(tags: Array) -> Color:
 	if tags.has("压"):
-		return Color("#D9553F")
+		return c("tag_press", Color("#F04E45"))
 	if tags.has("守"):
-		return Color("#4E86C7")
+		return c("tag_guard", Color("#3D94F0"))
 	if tags.has("穷"):
-		return Color("#9A6BD4")
+		return c("tag_poor", Color("#AC66F5"))
 	if tags.has("快"):
-		return Color("#4FAE7C")
-	return C_GOLD
+		return c("tag_tempo", Color("#32D486"))
+	return c("accent", C_GOLD)
 
 
 static func kind_color(kind: String) -> Color:

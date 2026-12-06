@@ -17,7 +17,7 @@ const CardView = preload("res://scripts/card_view.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
 # 合成行里那个「产物预览」的缩放
-const PREVIEW_SC := 0.46
+const PREVIEW_SC := 0.56
 
 var cards = null
 var list: VBoxContainer
@@ -84,11 +84,15 @@ func _build() -> void:
 	var back := Button.new()
 	back.text = "← 返回"
 	back.custom_minimum_size = Vector2(110, 40)
+	back.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#0D1713"), Color("#2C4438"), 10, 1))
+	back.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#162921"), UiTheme.C_GOLD_HI, 10, 1))
+	back.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
 	back.pressed.connect(_go_back)
 	top.add_child(back)
 
 	var title := Label.new()
 	title.text = "合 成"
+	title.add_theme_font_override("font", UiTheme.make_font(true))
 	UiTheme.style_title(title)
 	top.add_child(title)
 
@@ -96,17 +100,36 @@ func _build() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 
+	var bank_pill := PanelContainer.new()
+	var bp_sb := UiTheme.make_box(Color(0.027, 0.071, 0.055, 0.92), Color(0.67, 0.40, 0.96, 0.48), 99, 1)
+	bp_sb.content_margin_left = 14.0
+	bp_sb.content_margin_right = 16.0
+	bp_sb.content_margin_top = 6.0
+	bp_sb.content_margin_bottom = 6.0
+	bank_pill.add_theme_stylebox_override("panel", bp_sb)
+	top.add_child(bank_pill)
+
 	var bank_label := Label.new()
 	bank_label.text = "收藏 %d 张" % Profile.collection.size()
-	bank_label.add_theme_font_size_override("font_size", 16)
-	bank_label.add_theme_color_override("font_color", Color("#8FE3B0"))
-	top.add_child(bank_label)
+	bank_label.add_theme_font_override("font", UiTheme.make_font(true))
+	bank_label.add_theme_font_size_override("font_size", 15)
+	bank_label.add_theme_color_override("font_color", Color("#D2AEFF"))
+	bank_pill.add_child(bank_label)
+
+	var rule_box := PanelContainer.new()
+	var rb_sb := UiTheme.make_box(Color(0.025, 0.055, 0.044, 0.85), Color(0.14, 0.27, 0.21, 0.70), 10, 1)
+	rb_sb.content_margin_left = 14.0
+	rb_sb.content_margin_right = 14.0
+	rb_sb.content_margin_top = 8.0
+	rb_sb.content_margin_bottom = 8.0
+	rule_box.add_theme_stylebox_override("panel", rb_sb)
+	vb.add_child(rule_box)
 
 	var rule := Label.new()
-	rule.text = "%d 张「同名 + 同级」→ 1 张高一级。\n合成出来的卡没有词条 —— 等级管数值，词条管机制，两者不能混在一起。\n卡组里的牌不参与合成；想拿它们当素材，先去卡组页移出来。" % Profile.FUSE_COST
-	rule.add_theme_font_size_override("font_size", 14)
+	rule.text = "%d 张「同名 + 同级」→ 1 张高一级。合成出来的卡没有词条 —— 等级管数值，词条管机制，两者不能混在一起。\n卡组里的牌不参与合成；想拿它们当素材，先去卡组页移出来。" % Profile.FUSE_COST
+	rule.add_theme_font_size_override("font_size", 13)
 	rule.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
-	vb.add_child(rule)
+	rule_box.add_child(rule)
 
 	hint_label = Label.new()
 	hint_label.add_theme_font_size_override("font_size", 16)
@@ -168,62 +191,74 @@ func _row(g: Dictionary) -> Control:
 	var lv: int = int(g["lv"])
 	var have: int = int(g["have"])
 
+	var preview := GameData.make_card(id, lv + 1, "")
+	var tone := UiTheme.archetype_color(GameData.card_tags(preview))
+
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#101A16")
-	style.border_color = Color("#2C4438")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(10)
-	style.set_content_margin_all(10)
+	var style := UiTheme.make_box(Color(0.025, 0.055, 0.044, 0.92), Color(tone.r, tone.g, tone.b, 0.45), 14, 1)
+	style.set_content_margin_all(12)
 	panel.add_theme_stylebox_override("panel", style)
 
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 18)
+	hb.add_theme_constant_override("separation", 20)
 	panel.add_child(hb)
 
 	# 产物预览：玩家最关心的是「合出来是什么」
-	var preview := GameData.make_card(id, lv + 1, "")
 	hb.add_child(cards.make_card(preview, func() -> void: pass, Callable(), PREVIEW_SC))
 
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation", 6)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(info)
 
 	var name_label := Label.new()
-	name_label.text = "%s　%s → %s" % [
+	name_label.text = "%s　%s  →  %s" % [
 		GameData.card_name(id),
 		GameData.roman_level(lv),
 		GameData.roman_level(lv + 1),
 	]
-	UiTheme.style_subtitle(name_label)
+	name_label.add_theme_font_override("font", UiTheme.make_font(true))
+	name_label.add_theme_font_size_override("font_size", 20)
+	name_label.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
 	info.add_child(name_label)
 
 	var count_label := Label.new()
-	count_label.add_theme_font_size_override("font_size", 16)
-	count_label.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	count_label.add_theme_font_size_override("font_size", 15)
+	count_label.add_theme_color_override("font_color", UiTheme.C_TEXT)
 	var spare := have
-	count_label.text = "可用的同名同级卡 %d 张（需要 %d 张）" % [spare, Profile.FUSE_COST]
+	count_label.text = "可用同名同级卡 %d 张（消耗 %d 张）" % [spare, Profile.FUSE_COST]
 	info.add_child(count_label)
 
 	var affixes: int = Profile.fuse_affix_count(id, lv)
 	if affixes > 0:
 		var warn := Label.new()
-		warn.text = "其中 %d 张带词条 —— 合成会吃掉这些词条" % affixes
+		warn.text = "⚠ 其中 %d 张带词条 —— 合成会吃掉这些词条" % affixes
 		warn.add_theme_font_size_override("font_size", 14)
-		warn.add_theme_color_override("font_color", Color(0.95, 0.6, 0.45))
+		warn.add_theme_color_override("font_color", Color("#FF9E6B"))
 		info.add_child(warn)
 
 	var price := Label.new()
-	price.text = "产物的原价 %d 金币" % GameData.card_price(preview)
-	price.add_theme_font_size_override("font_size", 14)
-	price.add_theme_color_override("font_color", Color(0.6, 0.62, 0.56))
+	price.text = "产物原价 %d 金币" % GameData.card_price(preview)
+	price.add_theme_font_size_override("font_size", 13)
+	price.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
 	info.add_child(price)
 
 	var btn := Button.new()
 	btn.text = "合 成"
-	btn.custom_minimum_size = Vector2(140, 52)
+	btn.custom_minimum_size = Vector2(148, 50)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.add_theme_font_override("font", UiTheme.make_font(true))
+	btn.add_theme_font_size_override("font_size", 16)
+	var b_norm := UiTheme.make_box(Color("#3A2B12"), UiTheme.C_GOLD, 11, 2)
+	b_norm.shadow_color = Color("#1F1508")
+	b_norm.shadow_offset = Vector2(0, 3)
+	var b_hov := UiTheme.make_box(Color("#543E19"), UiTheme.C_GOLD_HI, 11, 2)
+	b_hov.shadow_color = Color("#1F1508")
+	b_hov.shadow_offset = Vector2(0, 3)
+	btn.add_theme_stylebox_override("normal", b_norm)
+	btn.add_theme_stylebox_override("hover", b_hov)
+	btn.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
 	btn.pressed.connect(_try_fuse.bind(id, lv))
 	hb.add_child(btn)
 
@@ -287,12 +322,26 @@ func _ask_confirm(id: String, lv: int, affixes: int) -> void:
 		confirm_box.remove_child(child)
 		child.queue_free()
 
+	var card_panel := PanelContainer.new()
+	var cp_sb := UiTheme.make_box(Color(0.030, 0.064, 0.052, 0.98), Color("#FF9E6B"), 18, 2)
+	cp_sb.set_content_margin_all(28)
+	cp_sb.shadow_color = Color(0, 0, 0, 0.65)
+	cp_sb.shadow_size = 24
+	card_panel.add_theme_stylebox_override("panel", cp_sb)
+	confirm_box.add_child(card_panel)
+
+	var c_vb := VBoxContainer.new()
+	c_vb.add_theme_constant_override("separation", 14)
+	c_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	card_panel.add_child(c_vb)
+
 	var title := Label.new()
-	title.text = "词条会消失"
+	title.text = "⚠ 词条会消失"
+	title.add_theme_font_override("font", UiTheme.make_font(true))
 	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", Color("#FF9E6B"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	confirm_box.add_child(title)
+	c_vb.add_child(title)
 
 	var body := Label.new()
 	body.text = "这次合成会消耗 %d 张带词条的同名牌，它们的词条全部消失。\n产出的是 %s %s，没有词条。" % [
@@ -300,25 +349,31 @@ func _ask_confirm(id: String, lv: int, affixes: int) -> void:
 		GameData.card_name(id),
 		GameData.roman_level(lv + 1),
 	]
-	body.add_theme_font_size_override("font_size", 16)
-	body.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	body.add_theme_font_size_override("font_size", 15)
+	body.add_theme_color_override("font_color", UiTheme.C_TEXT)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	confirm_box.add_child(body)
+	c_vb.add_child(body)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	confirm_box.add_child(row)
+	c_vb.add_child(row)
 
 	var yes := Button.new()
 	yes.text = "确认合成"
 	yes.custom_minimum_size = Vector2(160, 46)
+	yes.add_theme_font_override("font", UiTheme.make_font(true))
+	yes.add_theme_stylebox_override("normal", UiTheme.make_box(Color("#C53429"), Color("#F7E2A4"), 10, 2))
+	yes.add_theme_stylebox_override("hover", UiTheme.make_box(Color("#DB4236"), Color("#FFF4CC"), 10, 2))
+	yes.add_theme_color_override("font_color", Color("#FFF8E8"))
 	yes.pressed.connect(_do_fuse.bind(id, lv))
 	row.add_child(yes)
 
 	var no := Button.new()
 	no.text = "取消"
 	no.custom_minimum_size = Vector2(120, 46)
+	no.add_theme_stylebox_override("normal", UiTheme.make_box(Color(0.05, 0.09, 0.07, 0.90), UiTheme.C_PANEL_EDGE, 10, 1))
+	no.add_theme_stylebox_override("hover", UiTheme.make_box(Color(0.09, 0.16, 0.13, 0.95), UiTheme.C_GOLD_DIM, 10, 1))
 	no.pressed.connect(_close_confirm)
 	row.add_child(no)
 

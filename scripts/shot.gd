@@ -217,6 +217,12 @@ static func _capture(m) -> void:
 		m._refresh_bar()
 		m._play_card_at(0)
 		m._shot_delay = 1.62
+	elif "shotastrolabe" in args or "shotukiyo" in args:
+		if m.starter_choices.size() > 0:
+			m._on_deck_selected(0)
+		m._on_augment_clicked("iron_grip")
+		m._refresh_bar()
+		m._shot_delay = 0.65
 	elif "shotportraittip" in args:
 		# 悬停敌人头像 → 显示这个人的底细
 		if m.starter_choices.size() > 0:

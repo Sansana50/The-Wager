@@ -63,30 +63,26 @@ func _run() -> void:
 	_check(b2.b > b2.g and b2.g > b2.r, "Lv2 是蓝色（b 最大且 g>r）")
 	_check(p3.b > p3.r and p3.r > p3.g, "Lv3 是紫色（b 最大且 r>g）")
 
-	# ---- 2. 卡面：底色 = 等级色，罗马数字 / 档位 = 正文色 ----
+	# ---- 2. 卡面：底色 = 鲜艳流派色，罗马数字 = 等级高光色，档位 = 流派亮色 ----
+	var press_col: Color = UiTheme.archetype_color(GameData.card_tags(GameData.make_card("press", 1, "")))
 	for lv in [1, 2, 3]:
 		var card: Dictionary = GameData.make_card("press", lv, "")
 		var panel: Control = cv.make_card(card, Callable())
 		root.add_child(panel)
 		var style: StyleBoxFlat = panel.get_meta("card_style")
-		_check(style.border_color.is_equal_approx(GameData.lv_face_color(lv).darkened(0.1)),
-			"Lv%d 边框 = 等级色 darkened(0.1)" % lv)
-		# 卡图中心像素 = 等级色的 26% 亮度版（gradient 中段 45% 高度那档，
-		# 见 card_view.gd _art_texture：tint*0.26 + 0.03/0.04）
+		_check(style.border_color.is_equal_approx(press_col),
+			"Lv%d 边框 = 鲜艳流派色" % lv)
 		var art := panel.get_child(0).get_child(0) as TextureRect
 		var img: Image = art.texture.get_image()
-		var px := img.get_pixelv(Vector2i(img.get_width() / 2, int(img.get_height() * 0.45)))
-		var want: Color = GameData.lv_face_color(lv)
-		want = Color(want.r * 0.26 + 0.03, want.g * 0.26 + 0.04, want.b * 0.26 + 0.03, 1.0)
-		var dist := Vector3(px.r - want.r, px.g - want.g, px.b - want.b).length()
-		_check(dist < 0.05, "Lv%d 卡图中心像素 ≈ 等级色（dist=%.3f）" % [lv, dist])
-		# 罗马数字与档位都跟卡名同色
+		var px := img.get_pixelv(Vector2i(img.get_width() / 2, int(img.get_height() * 0.34)))
+		_check(px.r > px.g * 1.6 and px.r > px.b * 1.6, "Lv%d 压系卡图中心保持鲜艳宝石红主色（r=%.2f,g=%.2f,b=%.2f）" % [lv, px.r, px.g, px.b])
 		var numeral: Label = _find_label(panel, GameData.roman_level(lv))
-		_check(numeral != null and numeral.get_theme_color("font_color") == UiTheme.C_TEXT,
-			"Lv%d 罗马数字 = 正文色" % lv)
+		var expect_lv_col := UiTheme.C_TEXT if lv <= 1 else (Color("#89C4F4") if lv == 2 else UiTheme.C_GOLD_HI)
+		_check(numeral != null and numeral.get_theme_color("font_color").is_equal_approx(expect_lv_col),
+			"Lv%d 罗马数字 = 等级高光色" % lv)
 		var tier_l: Label = _find_label(panel, GameData.TIER_NAMES[GameData.card_tier(card)])
-		_check(tier_l != null and tier_l.get_theme_color("font_color") == UiTheme.C_TEXT,
-			"Lv%d 档位文字 = 正文色" % lv)
+		_check(tier_l != null and tier_l.get_theme_color("font_color").is_equal_approx(press_col.lightened(0.28)),
+			"Lv%d 档位文字 = 流派亮色" % lv)
 		panel.queue_free()
 
 	# 底牌不受等级色影响，还是金

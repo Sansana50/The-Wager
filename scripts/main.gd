@@ -30,16 +30,16 @@ const C_BG_BOTTOM := Color("#060E0B")
 const Z_CARD_LIFTED := 100   # 抬起来的那张牌
 const Z_TOOLTIP := 200       # 卡牌说明气泡
 const Z_OVERLAY := 300       # 设置 / 撤离 / 战利品 / 选牌等整屏覆盖层
-const C_PANEL := Color("#0E1A15")
-const C_PANEL_EDGE := Color("#2C4438")
-const C_GOLD := Color("#E0B453")
-const C_GOLD_DIM := Color("#8C6A2A")
-const C_TEXT := Color("#EDE4CF")
-const C_TEXT_DIM := Color("#8F968C")
-const C_DEALER := Color("#D2685A")
-const C_DANGER := Color("#C0392B")
-const C_OK := Color("#7ED8A0")     # 成功线以内（和押注卡片上的 90% 同一个绿）
-const C_BAD := Color("#D2685A")    # 越过成功线
+const C_PANEL := Color("#081611")
+const C_PANEL_EDGE := Color("#234A3B")
+const C_GOLD := Color("#EBBE5E")
+const C_GOLD_DIM := Color("#8A6529")
+const C_TEXT := Color("#F7F2E6")
+const C_TEXT_DIM := Color("#96ACA2")
+const C_DEALER := Color("#F05248")
+const C_DANGER := Color("#E03A2E")
+const C_OK := Color("#3EE68A")     # 清透翡翠绿
+const C_BAD := Color("#FF5A4F")    # 鲜亮警示绯红
 
 # ---- 骰子：01 → 结果，缓出计数（彩票摇奖那种，越来越慢）----
 # 合计 1.8 秒。逐帧算「已经过了多久」而不是攒计时器，掉帧也不会把动画拖长。
@@ -112,7 +112,7 @@ var overlays = null
 # HBoxContainer 会覆写子节点的 position，所以每张卡外面套一层固定尺寸的 slot：
 # 容器管 slot，卡片在 slot 里自由位移/缩放/倾斜，互不干扰。
 const HAND_LIFT := 24.0        # 抬起多少像素
-const HAND_CARD_SC := 0.82     # 手牌卡面缩放（1.0 = 200×279；0.82 ≈ 164×229，给竖屏留余量）
+const HAND_CARD_SC := 0.82     # 手牌卡面缩放（1.0 = 200×279；0.82 ≈ 164×229，固定尺寸不跳变）
 const HAND_LIFT_SC := 1.25     # 放大到多少
 const HAND_REVEAL := 0.52      # 叠放时每张牌露出多少（占卡宽）
 const HAND_REVEAL_MIN := 0.30  # 牌多到放不下时，最多压到只露这么多
@@ -171,6 +171,7 @@ var bankroll_ins_bar: ProgressBar   # 本金条上的蓝色保险段
 var dealer_ins_bar: ProgressBar
 var bankroll_bar_text: Dictionary = {}   # {"num","ins","suffix"} 条中央的三段字
 var chips_label: Label
+var chips_dots_row: HBoxContainer = null
 var multiplier_label: Label
 var bet_hint_label: Label
 var bet_cards: Array = []       # 三档押注的小卡片 [{panel, style, gain, rate, cum, hovered}]
@@ -182,8 +183,8 @@ var settings_panel: Control = null   # 局内打开的设置覆盖层
 # 等于把这一手的结果提前写在脸上。
 var _ui_frozen := false
 var dice_tray: PanelContainer
-var dice_tens: Label
-var dice_units: Label
+var dice_tens: Control
+var dice_units: Control
 var dice_result: Label
 var dice_ui: Node                # 骰子演出（scripts/dice_overlay.gd，运行时 load：autoload 在那之后才可用）
 var bet_ui: Object               # 押注卡一排（scripts/bet_row.gd，运行时 load）
@@ -307,25 +308,13 @@ func _make_box(bg: Color, border: Color, radius: int, border_w: int) -> StyleBox
 	return UiTheme.make_box(bg, border, radius, border_w)
 
 
-# 一颗骰子（十面骰只显示一位数字）
-func _make_die(parent: Control) -> Label:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(62, 62)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var st := _make_box(Color("#12201A"), C_GOLD_DIM, 12, 2)
-	st.set_content_margin_all(4)
-	panel.add_theme_stylebox_override("panel", st)
-	parent.add_child(panel)
-
-	var lbl := Label.new()
-	lbl.text = "0"
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 34)
-	lbl.add_theme_color_override("font_color", C_GOLD)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(lbl)
-	return lbl
+# 一颗十面骰（role = "tens" 十位 / "units" 个位）
+func _make_die(parent: Control, role: String = "tens") -> Control:
+	var die := preload("res://scripts/d10_die.gd").new()
+	die.role = role
+	die.custom_minimum_size = Vector2(96, 102)
+	parent.add_child(die)
+	return die
 
 
 # 血条：胶囊形状 + 条上叠一层数字。
@@ -644,6 +633,9 @@ func _start_run(daily_arg := false) -> void:
 # 开局前把这一局的所有状态清干净。抽出来是因为「街机式再来一局」也要它
 # （见 _restart_same_mode）—— 那条路跳过选桌，但其它重置必须一模一样。
 func _reset_run_state() -> void:
+	input_locked = false
+	if log_line != null:
+		log_line.visible = true
 	Profile.ensure_ready()
 	Profile.unlock_pawn()   # 上一局掉进当铺的牌，从这一局开始可以赎回
 	Profile.clear_run()     # 开新局就把旧的存档点作废，不然菜单会一直挂着「继续上一局」
@@ -742,6 +734,7 @@ func _set_overlay_solid(solid: bool) -> void:
 
 
 func _start_battle() -> void:
+	input_locked = false
 	if dealer_area != null:
 		dealer_area.modulate.a = 1.0
 		dealer_area.scale = Vector2.ONE
@@ -1069,6 +1062,22 @@ func _win_fx() -> void:
 	win.queue_free()
 
 
+# 过场：「超量击破」额外金币奖励演出
+func _overkill_fx(gold: int, pct: int) -> void:
+	if juice == null or dealer_bar == null:
+		return
+	Sfx.play("cash")
+	_shake(7.0)
+	var from: Vector2 = hud._bar_center(dealer_bar)
+	var to := from + Vector2(0, 120)
+	if loot_label != null and is_instance_valid(loot_label):
+		to = loot_label.global_position + loot_label.size * 0.5
+	var center := Vector2.INF
+	if table_felt != null and is_instance_valid(table_felt):
+		center = table_felt.global_position + table_felt.size * 0.5
+	await juice.overkill_break(from, to, gold, pct, center)
+
+
 func _on_combat_won() -> void:
 	# 教学局赢了就结束：不进撤离点、不算战利品、不发彩蛋
 	if tutorial:
@@ -1078,6 +1087,12 @@ func _on_combat_won() -> void:
 	# 否则任何同步调用方（比如测试）看到的是「演出还没开始」的旧值。
 	run_hp = maxi(1, combat.player.bankroll)
 	run_loot += _loot_of_slot(fight_index)
+	var overkill_gold := 0
+	var overkill_pct := 0
+	if combat != null and combat.last_overkill_excess > 0:
+		overkill_gold = combat.overkill_gold(combat.last_overkill_excess)
+		overkill_pct = combat.last_overkill_pct
+		run_loot += overkill_gold
 	var kind := GameData.boss_kind(Profile.mode, stage_index, fight_index)
 	fight_index += 1
 	# 每阶段结束都能撤离：新手场前两个阶段没有 Boss，但也得给「战利品 → 撤离」，
@@ -1088,7 +1103,10 @@ func _on_combat_won() -> void:
 	if GameData.ace_condition(GameData.opponent_id(current_opponent), busts_this_fight) \
 			and not ace_taken:
 		_grant_ace()
-	# 账记完了，才开始演「你赢了这一场」
+	# 账记完了，才开始演「超量击破」与「你赢了这一场」
+	if overkill_gold > 0:
+		await _overkill_fx(overkill_gold, overkill_pct)
+		_refresh_bar()
 	await _win_fx()
 	if stage_over:
 		# 阶段结束（不管这一场是不是 Boss）：先挑战利品，再去撤离点
@@ -1343,6 +1361,12 @@ func _show_run_card(card: Dictionary) -> void:
 	overlays.show_run_card(card)
 
 
+func _back_to_run_deck() -> void:
+	if overlays == null:
+		return
+	overlays.show_run_deck(run_deck, run_loot_cards, run_loot, run_hp)
+
+
 func _close_run_deck() -> void:
 	overlays.clear()
 	overlay.visible = false
@@ -1405,7 +1429,7 @@ func _refresh_bar() -> void:
 
 	var names: Array[String] = []
 	for id in run_augments:
-		names.append(str(GameData.AUGMENTS[id]["name"]))
+		names.append(GameData.augment_name(id))
 	augment_label.text = "天赋 %d" % names.size()
 	augment_label.tooltip_text = "、".join(names) if names.size() > 0 else "本局还没有天赋"
 
@@ -1432,6 +1456,7 @@ func _refresh_bar() -> void:
 		combat.player.max_bankroll, bankroll_ins_bar)
 	hud._refresh_player_hp()
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
+	_refresh_chip_dots(combat.player.chips, combat.player.chip_cap, combat.player.chips)
 
 
 	hud._refresh_multiplier_display()
@@ -1461,7 +1486,6 @@ func _refresh_hand() -> void:
 	for i in combat.player.hand.size():
 		var card: Dictionary = combat.player.hand[i]
 		# 预览不靠鼠标信号驱动（enter/exit 的到达顺序不可靠），改成每帧轮询，见 _process
-		# 战斗手牌传动态文案：按当前押注档位把公式换成数字（desc_at_bet）
 		# 战斗手牌传动态文案：按当前押注档位把公式换成数字（desc_at_bet）
 		var widget := cards.make_card(card, _play_card_at.bind(i), Callable(), HAND_CARD_SC, GameData.desc_at_bet(card, selected_bet))
 		widget.position = Vector2.ZERO
@@ -1517,6 +1541,11 @@ func _layout_hand() -> void:
 		return
 	var cw := first.custom_minimum_size.x
 	var ch := first.custom_minimum_size.y
+	# 窗口变扁或初次布局后若牌桌高度变小，自动等比收敛缩放，绝不向上溢出盖住庄家区
+	var max_h := maxf(160.0, hand_row.size.y - HAND_GAP - HAND_ARC - 6.0)
+	var fit_sc := minf(1.0, max_h / maxf(ch, 1.0))
+	cw *= fit_sc
+	ch *= fit_sc
 	var avail := maxf(hand_row.size.x, cw + 1.0)
 
 	# 叠放间距：默认露出 62%，放不下就压紧
@@ -1546,10 +1575,11 @@ func _layout_hand() -> void:
 		# 弧线：中间高、两边低（t=0.5 时最高）
 		var dy := -HAND_ARC * (1.0 - pow(2.0 * t - 1.0, 2.0))
 		slot.position = Vector2(start_x + step * float(i), base_y + dy)
+		slot.scale = Vector2(fit_sc, fit_sc)
 		slot.set_meta("base", slot.position)
 		slot.z_index = i                      # 右边的牌压住左边的，和真手牌一样
-		card.size = Vector2(cw, ch)
-		card.pivot_offset = Vector2(cw * 0.5, ch)   # 以底边中点为轴：像捏在手里转
+		card.size = first.custom_minimum_size
+		card.pivot_offset = Vector2(first.custom_minimum_size.x * 0.5, first.custom_minimum_size.y)   # 以底边中点为轴：像捏在手里转
 		var rot := deg_to_rad(per * (float(i) - float(n - 1) * 0.5))
 		card.rotation = rot
 		slot.set_meta("rot", rot)
@@ -1817,12 +1847,14 @@ func _show_preview(index: int) -> void:
 	# 梭哈（all_or_nothing）在预览里不掷骰（见 combat._previewing）：这里显示的是
 	# 「不含梭哈」的确定值，那一次 ×2 在出牌结算时才叠上去。2026-12-04 用户的要求 ——
 	# 梭哈是独立的一次最终结算，不该因为它把整张数值预览掐掉。
+	multiplier_label.add_theme_font_size_override("font_size", 24)
 	multiplier_label.text = "×%.1f → ×%.1f" % [b["multiplier"], a["multiplier"]]
 	_pulse(multiplier_label)
 	end_turn_button.text = "收手 %d → %d" % [p["damage_before"], p["damage_after"]]
 
 	if int(a["chips"]) != int(b["chips"]):
 		chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
+		_refresh_chip_dots(int(b["chips"]), combat.player.chip_cap, int(a["chips"]))
 		_pulse(chips_label)
 
 	if int(a["insurance"]) != int(b["insurance"]):
@@ -1855,9 +1887,42 @@ func _reset_preview_labels() -> void:
 	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
 		combat.player.max_bankroll, bankroll_ins_bar)
 	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
+	_refresh_chip_dots(combat.player.chips, combat.player.chip_cap, combat.player.chips)
+	multiplier_label.add_theme_font_size_override("font_size", 46)
 	hud._refresh_multiplier_display()
 	bet_hint_label.text = ""
 	bet_ui.rebuild()
+
+
+func _refresh_chip_dots(cur: int, cap: int, after: int) -> void:
+	if chips_dots_row == null:
+		return
+	for ch in chips_dots_row.get_children():
+		chips_dots_row.remove_child(ch)
+		ch.queue_free()
+	var is_ukiyo := str(UiTheme.v("table_style", "salon")) == "ukiyo"
+	var total := maxi(cap, cur)
+	var dot_sz := 10 if is_ukiyo else 14
+	for i in total:
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(dot_sz, dot_sz)
+		dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(2 if is_ukiyo else 7)
+		if i < cur:
+			var spending := i >= after
+			var active_col := UiTheme.c("accent", Color("#D9A441")) if is_ukiyo else UiTheme.c("safe", Color("#3EE68A"))
+			sb.bg_color = UiTheme.c("danger", Color("#E8524A")) if spending else active_col
+			sb.border_color = Color(1.0, 0.92, 0.80, 0.85)
+			sb.set_border_width_all(1)
+		else:
+			sb.bg_color = UiTheme.c("panel_deep", Color(0.05, 0.10, 0.08, 0.8))
+			sb.border_color = UiTheme.c("panel_edge", Color(0.24, 0.42, 0.34, 0.5))
+			sb.set_border_width_all(1)
+		dot.add_theme_stylebox_override("panel", sb)
+		chips_dots_row.add_child(dot)
 
 
 
@@ -2267,9 +2332,10 @@ func _spawn_play_fx(index: int) -> void:
 		if inner != null:
 			widget = inner
 	var from := widget.global_position + widget.size * 0.5
-	# 几乎不位移：手牌上下都是别的界面，往上抬就会压住日志或庄家。
-	# 改成就地朝观众放大一下再化掉 —— 一样是「打出去了」，但不挡任何东西。
+	# 出牌化作流光飞向左侧倍率仪表盘，反馈直观有重量
 	var to := from + Vector2(0, -16)
+	if multiplier_label != null and is_instance_valid(multiplier_label):
+		to = multiplier_label.global_position + multiplier_label.size * 0.5
 	var flying_card: Dictionary = combat.player.hand[index]
 	# 幽灵卡必须和手牌显示同一份文案，否则牌一飞出去文字就变回公式
 	juice.fly_card(flying_card, cards, from, to, GameData.desc_at_bet(flying_card, selected_bet))
@@ -2328,6 +2394,7 @@ func _cash_out_fx() -> void:
 	var center := get_viewport_rect().size * 0.5 - Vector2(0, 70)
 	var target: Vector2 = hud._bar_center(dealer_bar)
 	await juice.cash_out(mult, dmg, center, target)
+	juice.hit_dealer(dealer_area, target)
 	_shake(5.0)
 
 
