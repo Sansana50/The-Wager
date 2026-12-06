@@ -71,6 +71,17 @@ var last_bet_roll := 0.0       # 掷出的 0..1
 var last_bet_busted := false
 var forced_bet_roll := -1.0    # >= 0 时代替随机（UI 掷出来的就是它）
 
+# 超量击破：收手伤害 >= 敌人当前血量 150% 并击破时记录溢出量与百分比
+var last_overkill_excess := 0
+var last_overkill_pct := 0
+
+
+## 根据溢出伤害计算匹配的金币奖励（溢出伤害的 50%，保底 5 金，单次上限 50 金）
+static func overkill_gold(excess: int) -> int:
+	if excess <= 0:
+		return 0
+	return clampi(int(round(float(excess) * 0.5)), 5, 50)
+
 
 func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 		augments: Array = [], depth: int = 0, player_max_hp: int = -1,
@@ -91,6 +102,8 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 	bust_ends_turn = true
 	bust_saves_card = false
 	first_round_double = false
+	last_overkill_excess = 0
+	last_overkill_pct = 0
 
 	player = Gambler.new()
 	player.display_name = "你"
@@ -110,7 +123,7 @@ func setup(player_deck: Array, player_bankroll: int, opponent: Dictionary,
 		dealer_deck = player_deck
 
 	dealer = Gambler.new()
-	dealer.display_name = opponent["name"]
+	dealer.display_name = GameData.opponent_name(opponent)
 	dealer.can_bust = bool(opponent.get("can_bust", false))
 	_setup_gambler(dealer, dealer_deck, opponent["bankroll"])
 	# 阶段成长（方案 A）：玩家靠牌组升级、天赋、词条越打越强，庄家也不能一直停在
@@ -371,7 +384,7 @@ func play_card(index: int, bet: int = 1) -> bool:
 			keep_going = true
 		bust_ends_turn = not keep_going
 		if bust_saves_card and player.hand.size() > 0:
-			var lost_idx := randi() % player.hand.size()
+			var lost_idx := rng.randi() % player.hand.size()
 			player.discard_pile.append(player.hand[lost_idx])
 			player.hand.remove_at(lost_idx)
 			message.emit("「见血」生效：弃掉一张手牌，回合继续。")
@@ -434,8 +447,13 @@ func _finish_player_turn(skip_cash: bool) -> void:
 		message.emit("你爆掉了，本回合没有输出。")
 	else:
 		var dmg := player.expected_cash(player_cash)
+		var hp_before := dealer.bankroll
 		message.emit("你收手：倍率 ×%.1f → %d 点伤害。" % [player.multiplier, dmg])
 		_deal_damage(dealer, dmg)
+		if hp_before > 0 and dealer.bankroll <= 0 and dmg * 2 >= hp_before * 3:
+			last_overkill_excess = dmg - hp_before
+			last_overkill_pct = int(round(float(last_overkill_excess) * 100.0 / float(hp_before)))
+			message.emit("【超量击破】伤害溢出 %d%%（+%d 点）！" % [last_overkill_pct, last_overkill_excess])
 		state_changed.emit()
 		if dealer.bankroll <= 0:
 			_finish(true)

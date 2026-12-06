@@ -1,6 +1,7 @@
 extends RefCounted
 
 const FoilStyles = preload("res://scripts/foil_styles.gd")
+const ThemeFlavor = preload("res://scripts/theme_flavor.gd")
 
 # ============================================================
 #  所有数值都在这里改。
@@ -301,10 +302,10 @@ static func _override_text(id: String, key: String) -> String:
 
 
 static func card_name(card) -> String:
-	var over := _override_text(card_id(card), "name")
-	if over != "":
-		return over
-	return str(card_def(card).get("name", "?"))
+	var id := card_id(card)
+	var over := _override_text(id, "name")
+	var base := over if over != "" else str(card_def(card).get("name", "?"))
+	return ThemeFlavor.card_name(id, base)
 
 
 static func card_desc(card) -> String:
@@ -1282,7 +1283,24 @@ const AUGMENT_TONES := {
 
 static func augment_mark(aug_id: String) -> String:
 	var m: Array = AUGMENT_MARK.get(aug_id, [])
-	return str(m[0]) if m.size() > 0 else "?"
+	var base := str(m[0]) if m.size() > 0 else "?"
+	return ThemeFlavor.augment_mark(aug_id, base)
+
+
+static func augment_name(aug_id: String) -> String:
+	var base := str(AUGMENTS.get(aug_id, {}).get("name", aug_id))
+	return ThemeFlavor.augment_name(aug_id, base)
+
+
+static func augment_desc(aug_id: String) -> String:
+	var base := str(AUGMENTS.get(aug_id, {}).get("desc", ""))
+	return ThemeFlavor.augment_desc(aug_id, base)
+
+
+static func opponent_name(opp: Dictionary) -> String:
+	var id := str(opp.get("id", ""))
+	var base := str(opp.get("name", "?"))
+	return ThemeFlavor.enemy_name(id, base)
 
 
 static func augment_tone(aug_id: String) -> Color:
@@ -1308,7 +1326,7 @@ static func augment_grants(id: String) -> Array:
 
 # 天赋卡面用：按 id 取卡名 / 某级卡面描述（不建实例、不吃覆盖层之外的逻辑）
 static func card_name_by_id(id: String) -> String:
-	return str(card_def(make_card(id, 1, "")).get("name", id))
+	return ThemeFlavor.card_name(id, str(card_def(make_card(id, 1, "")).get("name", id)))
 
 
 static func card_desc_by_id(id: String, lv: int) -> String:
