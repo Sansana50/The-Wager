@@ -6,6 +6,9 @@ const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const Profile = preload("res://scripts/profile.gd")
+const PadHints = preload("res://scripts/pad_hints.gd")
+const TouchHelper = preload("res://scripts/touch_helper.gd")
 
 # 网格里卡面的缩放：一屏 5 列（卡面 + 流派描边），36 张卡两屏看完
 const GRID_SC := 0.84
@@ -21,6 +24,7 @@ const SEARCH_HINTS := {
 	"affixes": "词条名、类别或效果里的字",
 	"enemies": "敌人名、规则或描述里的字",
 	"glossary": "名词或解释里的字",
+	"ledger": "成就名、敌人名或日期",
 }
 
 var grid: GridContainer
@@ -48,12 +52,16 @@ var overlay: PanelContainer
 var detail_box: VBoxContainer
 var _detail_id := ""
 var _detail_lv := 1
+var _focus_back: Control = null
 
 
 func _ready() -> void:
 	Settings.ensure_loaded()
+	Profile.ensure_loaded()
 	# 场景一进来就把焦点交给第一个可交互控件，手柄不用先瞎按一下
 	UiTheme.focus_first(self)
+	PadHints.attach(self, [["pad_nav", "移动"], ["ui_accept", "确认"], ["ui_cancel", "返回"]])
+	TouchHelper.attach(self)
 	theme = UiTheme.build_theme()
 	Sfx.setup(self)
 	UiTheme.add_background(self)
@@ -145,7 +153,7 @@ func _build() -> void:
 	tab_tray.add_child(tab_hb)
 
 	var group := ButtonGroup.new()
-	var defs := [["cards", "卡牌"], ["augments", "天赋"], ["affixes", "词条"], ["enemies", "敌人"], ["glossary", "名词"]]
+	var defs := [["cards", "卡牌"], ["augments", "天赋"], ["affixes", "词条"], ["enemies", "敌人"], ["glossary", "名词"], ["ledger", "账本"]]
 	var t_norm := UiTheme.make_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 9, 0)
 	var t_hov := UiTheme.make_box(UiTheme.c("panel_card").lightened(0.08), Color(0.87, 0.71, 0.35, 0.35), 9, 1)
 	var t_on := UiTheme.make_box(Color(UiTheme.c("accent_lo").r, UiTheme.c("accent_lo").g, UiTheme.c("accent_lo").b, 0.45), UiTheme.c("accent", UiTheme.C_GOLD), 9, 1)
@@ -215,6 +223,7 @@ func _build() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	root.add_child(scroll)
 
 	# 用 CenterContainer 包一层，卡牌网格才会居中（GridContainer 没有 alignment）
@@ -254,6 +263,8 @@ func _build() -> void:
 		shot_tab = "enemies"
 	elif "shotaffixes" in args:
 		shot_tab = "affixes"
+	elif "shotledger" in args:
+		shot_tab = "ledger"
 	if shot_tab != "":
 		_render(shot_tab)
 		if tab_buttons.has(shot_tab):
@@ -284,6 +295,11 @@ func _build_overlay() -> void:
 
 func _close_card() -> void:
 	overlay.visible = false
+	if _focus_back != null and is_instance_valid(_focus_back) and _focus_back.is_visible_in_tree():
+		_focus_back.call_deferred("grab_focus")
+		_focus_back = null
+	else:
+		UiTheme.focus_first(self)
 
 
 func _set_card_level(lv: int) -> void:
@@ -292,11 +308,14 @@ func _set_card_level(lv: int) -> void:
 
 
 func _open_card(id: String, lv: int = 1) -> void:
+	if overlay == null or not overlay.visible:
+		_focus_back = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
 	_detail_id = id
 	_detail_lv = lv
 	_detail_kind = "card"
 	_fill_detail()
 	overlay.visible = true
+	UiTheme.focus_first(detail_box)
 	# 弹出动画：背幕淡入 + 内容从 0.94 弹回原大
 	overlay.modulate = Color(1, 1, 1, 0)
 	detail_box.pivot_offset = detail_box.size * 0.5
@@ -554,6 +573,9 @@ func _render(kind: String, animate := true) -> void:
 					str(entry["desc"]),
 					UiTheme.C_GOLD,
 				))
+		"ledger":
+			grid.columns = 1
+			total = _render_ledger()
 
 	var shown := grid.get_child_count()
 	if count_label != null:
@@ -910,3 +932,202 @@ func _fill_aug_detail() -> void:
 			gd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			gd.custom_minimum_size = Vector2(440, 0)
 			right.add_child(gd)
+
+
+# ============================================================
+#  账本页签：生涯统计 / 里程碑与卡背 / 每日打卡 / 对手交战记录
+# ============================================================
+func _ledger_card(title_text: String, tint: Color) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1140, 0)
+	var sb := UiTheme.make_box(UiTheme.c("panel_card", Color("#101A16")), tint.darkened(0.25), 14, 1)
+	sb.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", sb)
+	grid.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+
+	var h := Label.new()
+	h.text = title_text
+	h.add_theme_font_override("font", UiTheme.make_font(true))
+	h.add_theme_font_size_override("font_size", 20)
+	h.add_theme_color_override("font_color", tint)
+	vb.add_child(h)
+	return vb
+
+
+func _render_ledger() -> int:
+	Profile._ensure_stats()
+	Profile.evaluate_achievements()
+	var st: Dictionary = Profile.stats
+	var runs := int(st.get("runs_total", 0))
+	var extracts := int(st.get("extracts", 0))
+	var bankrupts := int(st.get("bankrupts", 0))
+	var rate := 0 if runs == 0 else int(round(100.0 * float(extracts) / float(runs)))
+
+	# 1. 生涯总览
+	var sec1 := _ledger_card("生涯账本", UiTheme.C_GOLD_HI)
+	var kpi := GridContainer.new()
+	kpi.columns = 5
+	kpi.add_theme_constant_override("h_separation", 20)
+	kpi.add_theme_constant_override("v_separation", 10)
+	sec1.add_child(kpi)
+	var items := [
+		["总局数", str(runs)],
+		["成功撤离", "%d (%d%%)" % [extracts, rate]],
+		["破产/放弃", str(bankrupts)],
+		["最高阶段", "第 %d 阶" % int(st.get("max_stage", 0))],
+		["连胜纪录", "%d 连胜" % Profile.streak],
+		["最高得分", str(Profile.best_score)],
+		["最高倍率", "×%.1f" % float(st.get("max_mult", 1.0))],
+		["累计带出金币", str(int(st.get("total_gold_earned", 0)))],
+		["累计出牌", str(int(st.get("total_cards_played", 0)))],
+		["累计爆牌", str(int(st.get("total_busts", 0)))],
+	]
+	for it in items:
+		var cell := VBoxContainer.new()
+		cell.custom_minimum_size = Vector2(200, 0)
+		var l1 := Label.new()
+		l1.text = it[0]
+		l1.add_theme_font_size_override("font_size", 13)
+		l1.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+		var l2 := Label.new()
+		l2.text = it[1]
+		l2.add_theme_font_override("font", UiTheme.make_font(true))
+		l2.add_theme_font_size_override("font_size", 20)
+		l2.add_theme_color_override("font_color", UiTheme.C_TEXT)
+		cell.add_child(l1)
+		cell.add_child(l2)
+		kpi.add_child(cell)
+
+	# 2. 挑战里程碑与专属卡背
+	var sec2 := _ledger_card("挑战里程碑与卡背", UiTheme.C_GOLD)
+	var back_row := HBoxContainer.new()
+	back_row.add_theme_constant_override("separation", 10)
+	sec2.add_child(back_row)
+	var back_lbl := Label.new()
+	back_lbl.text = "当前卡背："
+	back_lbl.add_theme_font_size_override("font_size", 14)
+	back_lbl.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	back_row.add_child(back_lbl)
+	for bid in Profile.unlocked_backs():
+		var bname := str(GameData.CARD_BACKS.get(bid, {}).get("name", "主题默认"))
+		var b := Button.new()
+		b.text = ("✓ " if Profile.equipped_back == bid else "") + bname
+		b.custom_minimum_size = Vector2(104, 32)
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(func() -> void:
+			Profile.equip_back(bid)
+			Sfx.play("click")
+			_render("ledger", false))
+		back_row.add_child(b)
+
+	var ach_grid := GridContainer.new()
+	ach_grid.columns = 3
+	ach_grid.add_theme_constant_override("h_separation", 12)
+	ach_grid.add_theme_constant_override("v_separation", 10)
+	sec2.add_child(ach_grid)
+	for a in GameData.ACHIEVEMENTS:
+		var aid := str(a["id"])
+		var aname := str(a["name"])
+		var adesc := str(a["desc"])
+		if not _match("%s %s %s" % [aid, aname, adesc]):
+			continue
+		var done := Profile.achievements.has(aid)
+		var box := PanelContainer.new()
+		box.custom_minimum_size = Vector2(350, 0)
+		var b_sb := UiTheme.make_box(
+			Color("#152A20") if done else Color("#0B1310"),
+			UiTheme.C_GOLD if done else Color("#24362E"), 10, 1)
+		b_sb.set_content_margin_all(10)
+		box.add_theme_stylebox_override("panel", b_sb)
+		var av := VBoxContainer.new()
+		av.add_theme_constant_override("separation", 4)
+		box.add_child(av)
+		var t := Label.new()
+		t.text = ("★ " if done else "○ ") + aname
+		t.add_theme_font_override("font", UiTheme.make_font(true))
+		t.add_theme_font_size_override("font_size", 15)
+		t.add_theme_color_override("font_color", UiTheme.C_GOLD_HI if done else UiTheme.C_TEXT_DIM)
+		av.add_child(t)
+		var d := Label.new()
+		var reward_b := str(a.get("reward_back", ""))
+		var extra := ("　[卡背：%s]" % str(GameData.CARD_BACKS.get(reward_b, {}).get("name", ""))) if reward_b != "" else ""
+		d.text = adesc + extra
+		d.add_theme_font_size_override("font_size", 13)
+		d.add_theme_color_override("font_color", UiTheme.C_TEXT if done else Color(0.55, 0.62, 0.58))
+		av.add_child(d)
+		ach_grid.add_child(box)
+
+	# 3. 每日挑战打卡日历
+	var sec3 := _ledger_card("每日挑战打卡记录", Color("#6EC4F5"))
+	var dates: Array = Profile.daily_history.keys()
+	dates.sort()
+	dates.reverse()
+	if dates.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "还没有每日挑战记录，去主页「每日挑战」打一局吧。"
+		empty_l.add_theme_font_size_override("font_size", 14)
+		empty_l.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+		sec3.add_child(empty_l)
+	else:
+		var d_grid := GridContainer.new()
+		d_grid.columns = 4
+		d_grid.add_theme_constant_override("h_separation", 10)
+		d_grid.add_theme_constant_override("v_separation", 8)
+		sec3.add_child(d_grid)
+		var shown_d := 0
+		for dt in dates:
+			if not _match(str(dt)):
+				continue
+			if shown_d >= 16:
+				break
+			shown_d += 1
+			var rec: Dictionary = Profile.daily_history[dt]
+			var won := bool(rec.get("won", false))
+			var pill := Label.new()
+			pill.custom_minimum_size = Vector2(260, 0)
+			pill.text = "%s　%s　第%d阶 +%d金" % [
+				str(dt), "✓ 通关" if won else "✗ 未果",
+				int(rec.get("stage", 0)), int(rec.get("gold", 0))]
+			pill.add_theme_font_size_override("font_size", 13)
+			pill.add_theme_color_override("font_color", Color("#7ED8A0") if won else UiTheme.C_TEXT_DIM)
+			d_grid.add_child(pill)
+
+	# 4. 对手交战与常用牌统计
+	var sec4 := _ledger_card("对手交战与常用卡牌", Color("#E6985C"))
+	var kills: Dictionary = st.get("enemy_kills", {})
+	var e_grid := GridContainer.new()
+	e_grid.columns = 5
+	e_grid.add_theme_constant_override("h_separation", 12)
+	e_grid.add_theme_constant_override("v_separation", 6)
+	sec4.add_child(e_grid)
+	for opp in GameData.OPPONENTS:
+		var oid := str(opp.get("id", ""))
+		var oname := GameData.opponent_name(opp)
+		if not _match("%s %s" % [oid, oname]):
+			continue
+		var kl := Label.new()
+		kl.custom_minimum_size = Vector2(205, 0)
+		kl.text = "%s：%d 胜" % [oname, int(kills.get(oid, 0))]
+		kl.add_theme_font_size_override("font_size", 13)
+		kl.add_theme_color_override("font_color", UiTheme.C_TEXT if int(kills.get(oid, 0)) > 0 else UiTheme.C_TEXT_DIM)
+		e_grid.add_child(kl)
+
+	var plays: Dictionary = st.get("card_plays", {})
+	if not plays.is_empty():
+		var top_ids: Array = plays.keys()
+		top_ids.sort_custom(func(a, b) -> bool: return int(plays[a]) > int(plays[b]))
+		var top_parts: Array = []
+		for i in mini(5, top_ids.size()):
+			var cid := str(top_ids[i])
+			top_parts.append("%s(%d次)" % [GameData.card_name_by_id(cid), int(plays[cid])])
+		var top_l := Label.new()
+		top_l.text = "最常打出：" + "　·　".join(PackedStringArray(top_parts))
+		top_l.add_theme_font_size_override("font_size", 14)
+		top_l.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
+		sec4.add_child(top_l)
+
+	return GameData.ACHIEVEMENTS.size()

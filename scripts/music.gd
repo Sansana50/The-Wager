@@ -37,7 +37,10 @@ func _ready() -> void:
 # 首帧到这里时 Settings 已经从磁盘读过了，不会拿默认值覆盖玩家的关闭状态。
 func apply_settings() -> void:
 	if Settings.music:
-		play()
+		if _player == null:
+			call_deferred("play")
+		else:
+			play()
 	else:
 		stop()
 

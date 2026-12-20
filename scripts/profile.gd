@@ -52,6 +52,17 @@ static var daily_request := false
 # 最近一次通关每日挑战的日期（yyyy-mm-dd）。同一天只奖励一次，跨天自动失效。
 static var daily_date := ""
 
+# ---------------- 预设卡组槽位（3 套）----------------
+const DECK_SLOT_COUNT := 3
+static var deck_slots: Array = []   # [{"name": "卡组 1", "uids": [int, ...]}]
+static var active_slot := 0
+
+# ---------------- 生涯战绩 / 成就 / 每日打卡 ----------------
+static var stats: Dictionary = {}
+static var achievements: Dictionary = {}   # {ach_id: true}
+static var equipped_back := ""
+static var daily_history: Dictionary = {}  # {date: {"won": bool, "stage": int, "gold": int}}
+
 
 # 有没有可以续跑的存档点
 static func has_run() -> bool:
@@ -96,6 +107,13 @@ static func reset() -> void:
 	pawn_locked = false
 	seen_tips = {}
 	daily_date = ""
+	deck_slots = []
+	active_slot = 0
+	stats = default_stats()
+	achievements = {}
+	equipped_back = ""
+	daily_history = {}
+	ensure_deck_slots()
 	ensure_ready()
 
 
@@ -390,6 +408,7 @@ static func ensure_loaded() -> void:
 static func save_now() -> void:
 	if not persist:
 		return
+	sync_active_slot()
 	var data := {
 		"v": 1,
 		"bank": bank,
@@ -403,6 +422,12 @@ static func save_now() -> void:
 		"uid": GameData.peek_uid(),
 		"run": run,
 		"daily_date": daily_date,
+		"deck_slots": deck_slots,
+		"active_slot": active_slot,
+		"stats": stats,
+		"achievements": achievements,
+		"equipped_back": equipped_back,
+		"daily_history": daily_history,
 	}
 	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:
@@ -487,6 +512,21 @@ static func load_now() -> void:
 	var dd_v: Variant = d.get("daily_date", "")
 	if typeof(dd_v) == TYPE_STRING:
 		daily_date = str(dd_v)
+	var slots_v: Variant = d.get("deck_slots", [])
+	deck_slots = slots_v if typeof(slots_v) == TYPE_ARRAY else []
+	active_slot = clampi(int(d.get("active_slot", 0)), 0, DECK_SLOT_COUNT - 1)
+	var st_v: Variant = d.get("stats", {})
+	stats = _merge_stats(st_v if typeof(st_v) == TYPE_DICTIONARY else {})
+	var ach_v: Variant = d.get("achievements", {})
+	achievements = ach_v if typeof(ach_v) == TYPE_DICTIONARY else {}
+	var eb_v: Variant = d.get("equipped_back", "")
+	if typeof(eb_v) == TYPE_STRING:
+		equipped_back = str(eb_v)
+	var dh_v: Variant = d.get("daily_history", {})
+	daily_history = dh_v if typeof(dh_v) == TYPE_DICTIONARY else {}
+	ensure_deck_slots()
+	if active_deck.size() > 0 and deck_slots[active_slot]["uids"].is_empty():
+		sync_active_slot()
 	GameData.raise_uid(int(d.get("uid", 0)))
 
 
@@ -671,4 +711,266 @@ static func fuse(id: String, lv: int) -> Dictionary:
 	collection.append(fused)
 	save_now()
 	return fused
+
+
+# ============================================================
+#  预设卡组槽位（3 套）
+# ============================================================
+static func ensure_deck_slots() -> void:
+	while deck_slots.size() < DECK_SLOT_COUNT:
+		var idx := deck_slots.size() + 1
+		deck_slots.append({"name": "卡组 %d" % idx, "uids": []})
+	if deck_slots.size() > DECK_SLOT_COUNT:
+		deck_slots = deck_slots.slice(0, DECK_SLOT_COUNT)
+	active_slot = clampi(active_slot, 0, DECK_SLOT_COUNT - 1)
+
+
+static func sync_active_slot() -> void:
+	ensure_deck_slots()
+	var uids: Array = []
+	for c in active_deck:
+		uids.append(GameData.card_uid(c))
+	deck_slots[active_slot]["uids"] = uids
+
+
+static func switch_deck_slot(index: int) -> bool:
+	ensure_deck_slots()
+	if index < 0 or index >= DECK_SLOT_COUNT:
+		return false
+	sync_active_slot()
+	active_slot = index
+	var uid_map := {}
+	for c in collection:
+		uid_map[GameData.card_uid(c)] = c
+	var next_deck: Array = []
+	for u in deck_slots[active_slot].get("uids", []):
+		var uid := int(u)
+		if uid_map.has(uid):
+			next_deck.append(uid_map[uid])
+	active_deck = next_deck
+	sync_active_slot()
+	save_now()
+	return true
+
+
+static func rename_deck_slot(index: int, title: String) -> void:
+	ensure_deck_slots()
+	if index < 0 or index >= DECK_SLOT_COUNT:
+		return
+	var clean := title.strip_edges()
+	if clean.is_empty():
+		return
+	deck_slots[index]["name"] = clean.substr(0, 12)
+	save_now()
+
+
+# ============================================================
+#  词条加工：重铸与转移
+# ============================================================
+static func _find_collection_index(uid: int) -> int:
+	for i in collection.size():
+		if GameData.card_uid(collection[i]) == uid:
+			return i
+	return -1
+
+
+static func reforge_card_affix(uid: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var idx := _find_collection_index(uid)
+	if idx < 0:
+		return {}
+	var card: Dictionary = collection[idx]
+	var cost := GameData.reforge_cost(card)
+	if bank < cost:
+		return {}
+	var old_affix := GameData.card_affix(card)
+	var new_affix := GameData.roll_affix_excluding(old_affix, rng)
+	if new_affix.is_empty():
+		return {}
+	bank -= cost
+	card["affix"] = new_affix
+	# 如果该卡也在 active_deck 中，同步引用
+	for i in active_deck.size():
+		if GameData.card_uid(active_deck[i]) == uid:
+			active_deck[i]["affix"] = new_affix
+	save_now()
+	return card
+
+
+static func transfer_card_affix(from_uid: int, to_uid: int) -> bool:
+	if from_uid == to_uid:
+		return false
+	var fi := _find_collection_index(from_uid)
+	var ti := _find_collection_index(to_uid)
+	if fi < 0 or ti < 0:
+		return false
+	var src: Dictionary = collection[fi]
+	var dst: Dictionary = collection[ti]
+	var aff := GameData.card_affix(src)
+	if aff.is_empty():
+		return false
+	if bank < GameData.TRANSFER_AFFIX_COST:
+		return false
+	bank -= GameData.TRANSFER_AFFIX_COST
+	src["affix"] = ""
+	dst["affix"] = aff
+	for i in active_deck.size():
+		var u := GameData.card_uid(active_deck[i])
+		if u == from_uid:
+			active_deck[i]["affix"] = ""
+		elif u == to_uid:
+			active_deck[i]["affix"] = aff
+	save_now()
+	return true
+
+
+# ============================================================
+#  生涯战绩 / 成就 / 每日打卡
+# ============================================================
+static func default_stats() -> Dictionary:
+	return {
+		"runs_total": 0,
+		"extracts": 0,
+		"bankrupts": 0,
+		"max_stage": 0,
+		"total_gold_earned": 0,
+		"max_mult": 1.0,
+		"total_busts": 0,
+		"total_cards_played": 0,
+		"enemy_kills": {},
+		"card_plays": {},
+	}
+
+
+static func _merge_stats(raw: Dictionary) -> Dictionary:
+	var out := default_stats()
+	for k in out:
+		if not raw.has(k):
+			continue
+		var v: Variant = raw[k]
+		if typeof(out[k]) == TYPE_DICTIONARY:
+			if typeof(v) == TYPE_DICTIONARY:
+				out[k] = v.duplicate(true)
+		elif typeof(out[k]) == TYPE_FLOAT:
+			if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
+				out[k] = float(v)
+		else:
+			if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
+				out[k] = int(v)
+	return out
+
+
+static func _ensure_stats() -> void:
+	if stats.is_empty():
+		stats = default_stats()
+
+
+static func record_fight_win(opp_id: String, mult: float) -> void:
+	_ensure_stats()
+	if opp_id != "":
+		var kills: Dictionary = stats["enemy_kills"]
+		kills[opp_id] = int(kills.get(opp_id, 0)) + 1
+	if mult > float(stats["max_mult"]):
+		stats["max_mult"] = mult
+	evaluate_achievements()
+	save_now()
+
+
+static func record_bust() -> void:
+	_ensure_stats()
+	stats["total_busts"] = int(stats["total_busts"]) + 1
+
+
+static func record_card_play(cid: String) -> void:
+	_ensure_stats()
+	stats["total_cards_played"] = int(stats["total_cards_played"]) + 1
+	if cid != "":
+		var plays: Dictionary = stats["card_plays"]
+		plays[cid] = int(plays.get(cid, 0)) + 1
+
+
+static func record_run_end(extracted: bool, stage_idx: int, carried_gold: int) -> Array:
+	_ensure_stats()
+	stats["runs_total"] = int(stats["runs_total"]) + 1
+	if extracted:
+		stats["extracts"] = int(stats["extracts"]) + 1
+		stats["total_gold_earned"] = int(stats["total_gold_earned"]) + maxi(0, carried_gold)
+		if stage_idx + 1 > int(stats["max_stage"]):
+			stats["max_stage"] = stage_idx + 1
+	else:
+		stats["bankrupts"] = int(stats["bankrupts"]) + 1
+		if stage_idx > int(stats["max_stage"]):
+			stats["max_stage"] = stage_idx
+	var unlocked := evaluate_achievements()
+	save_now()
+	return unlocked
+
+
+static func record_daily(date: String, won: bool, stage_idx: int, gold: int) -> void:
+	if date == "":
+		return
+	var prev: Dictionary = daily_history.get(date, {})
+	var best_won := bool(prev.get("won", false)) or won
+	var best_stage := maxi(int(prev.get("stage", 0)), stage_idx + (1 if won else 0))
+	var best_gold := maxi(int(prev.get("gold", 0)), gold)
+	daily_history[date] = {"won": best_won, "stage": best_stage, "gold": best_gold}
+	evaluate_achievements()
+	save_now()
+
+
+static func _total_enemy_kills() -> int:
+	_ensure_stats()
+	var n := 0
+	for k in stats["enemy_kills"]:
+		n += int(stats["enemy_kills"][k])
+	return n
+
+
+static func _daily_win_count() -> int:
+	var n := 0
+	for d in daily_history:
+		if bool(daily_history[d].get("won", false)):
+			n += 1
+	return n
+
+
+static func evaluate_achievements() -> Array:
+	_ensure_stats()
+	var newly: Array = []
+	var conds := {
+		"first_extract": int(stats["extracts"]) >= 1,
+		"streak_3": streak >= 3,
+		"streak_5": streak >= 5,
+		"deep_3": int(stats["max_stage"]) >= 3,
+		"deep_5": int(stats["max_stage"]) >= 5,
+		"mult_20": float(stats["max_mult"]) >= 20.0,
+		"rich_5000": bank >= 5000,
+		"daily_3": _daily_win_count() >= 3,
+		"boss_10": _total_enemy_kills() >= 10,
+	}
+	for a in GameData.ACHIEVEMENTS:
+		var aid := str(a["id"])
+		if achievements.has(aid):
+			continue
+		if bool(conds.get(aid, false)):
+			achievements[aid] = true
+			newly.append(a)
+	return newly
+
+
+static func unlocked_backs() -> Array:
+	var out: Array = [""]
+	for a in GameData.ACHIEVEMENTS:
+		var aid := str(a["id"])
+		var back := str(a.get("reward_back", ""))
+		if back != "" and achievements.has(aid):
+			out.append(back)
+	return out
+
+
+static func equip_back(back_id: String) -> bool:
+	if not (back_id in unlocked_backs()):
+		return false
+	equipped_back = back_id
+	save_now()
+	return true
 

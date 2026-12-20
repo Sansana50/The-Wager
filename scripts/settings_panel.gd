@@ -8,6 +8,7 @@ extends Control
 
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const Settings = preload("res://scripts/settings.gd")
+const SwitchCompat = preload("res://scripts/switch_compat.gd")
 const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Audio = preload("res://scripts/audio.gd")
@@ -237,13 +238,26 @@ func _build() -> void:
 	list_pad.add_child(list)
 
 	_section("手柄", "pad")
-	_segment("手柄布局", "按手柄上的 A（右边那颗）能不能当确认。选错了 A / B 会对调，看起来就像「A 键没反应」。",
+	_segment("按键图标", "提示条显示的按键符号风格（自动识别会按手柄厂商区分 Xbox / PlayStation / Switch）。",
+		Settings.PAD_GLYPHS, Settings.PAD_GLYPH_NAMES, Settings.pad_glyph,
+		func(v: String) -> void:
+			Settings.pad_glyph = v
+			Settings.save_to_disk()
+			Pad.register())
+	_segment("确认 / 取消", "默认：Xbox / PS 用下键（A/×）确认，Switch 用右键（A）确认；习惯 PS 日版 ○ 确认可选右键。",
 		Settings.PAD_LAYOUTS, Settings.PAD_LAYOUT_NAMES, Settings.pad_layout,
 		func(v: String) -> void:
 			Settings.pad_layout = v
 			Settings.save_to_disk()
 			Pad.register())
-	_row("确认键", "A 键按下去完全没反应的手柄用这里：点一下，再按手柄上任意一个键，把它设成确认。",
+	_segment("手柄震动", "出牌、爆牌与战斗结算时的轻度震动反馈。",
+		["on", "off"], {"on": "开", "off": "关"}, "on" if Settings.pad_vibration else "off",
+		func(v: String) -> void:
+			Settings.pad_vibration = (v == "on")
+			Settings.save_to_disk()
+			if Settings.pad_vibration:
+				Pad.vibrate(0.25, 0.15, 0.08))
+	_row("确认键", "仅当默认确认键完全没反应时使用：点一下，再按手柄上任意一个键设为确认。",
 		func() -> Control:
 			var b := Button.new()
 			b.text = _accept_text()
@@ -299,27 +313,28 @@ func _build() -> void:
 			Settings.ui_scale = v
 			Settings.save_to_disk()
 			Settings.apply_scale())
-	_segment("窗口大小", "只决定窗口的像素尺寸，界面是矢量的，开大不会糊、只会更清楚。全屏时这一项不起作用。",
-		Settings.WINDOW_SIZES.keys(), Settings.WINDOW_SIZE_NAMES, Settings.window_size,
-		func(v: String) -> void:
-			Settings.window_size = v
-			Settings.save_to_disk()
-			Settings.apply_display(true))
-	# 「设计基准」= 界面按多大的画布排版。窗口 / 基准 = 最终缩放比例：
-	# 窗口 1920 + 基准 1280 → 1.5 倍（元素变大）；窗口 1920 + 基准 1920 → 1.0 倍（尺寸不变、一屏更多）。
-	# 两个方向都合法，所以给玩家选，而不是替他想。
-	_segment("设计基准", "界面按多大的画布排版：基准比窗口小，界面就整体放大；基准和窗口一样大，元素保持原尺寸、一屏装下更多。「自动」= 窗口到 2560×1440 才换 1080p 基准。",
-		Settings.BASE_SIZES.keys(), Settings.BASE_NAMES, Settings.ui_base,
-		func(v: String) -> void:
-			Settings.ui_base = v
-			Settings.save_to_disk()
-			Settings.apply_scale())
-	_toggle("全屏", "按桌面分辨率铺满；远程桌面/虚拟机里如果切了没画面，关掉即可回到窗口。",
-		Settings.fullscreen,
-		func(v: bool) -> void:
-			Settings.fullscreen = v
-			Settings.save_to_disk()
-			Settings.apply_display())
+	if not SwitchCompat.is_switch_mode():
+		_segment("窗口大小", "只决定窗口的像素尺寸，界面是矢量的，开大不会糊、只会更清楚。全屏时这一项不起作用。",
+			Settings.WINDOW_SIZES.keys(), Settings.WINDOW_SIZE_NAMES, Settings.window_size,
+			func(v: String) -> void:
+				Settings.window_size = v
+				Settings.save_to_disk()
+				Settings.apply_display(true))
+		# 「设计基准」= 界面按多大的画布排版。窗口 / 基准 = 最终缩放比例：
+		# 窗口 1920 + 基准 1280 → 1.5 倍（元素变大）；窗口 1920 + 基准 1920 → 1.0 倍（尺寸不变、一屏更多）。
+		# 两个方向都合法，所以给玩家选，而不是替他想。
+		_segment("设计基准", "界面按多大的画布排版：基准比窗口小，界面就整体放大；基准和窗口一样大，元素保持原尺寸、一屏装下更多。「自动」= 窗口到 2560×1440 才换 1080p 基准。",
+			Settings.BASE_SIZES.keys(), Settings.BASE_NAMES, Settings.ui_base,
+			func(v: String) -> void:
+				Settings.ui_base = v
+				Settings.save_to_disk()
+				Settings.apply_scale())
+		_toggle("全屏", "按桌面分辨率铺满；远程桌面/虚拟机里如果切了没画面，关掉即可回到窗口。",
+			Settings.fullscreen,
+			func(v: bool) -> void:
+				Settings.fullscreen = v
+				Settings.save_to_disk()
+				Settings.apply_display())
 	# 卡面镭射：学 Balatro 的 2D 加色层。正式版统一平滑箔面，只给一个总开关
 	_toggle("卡面镭射", "所有卡面叠一层缓慢扫过的平滑全息箔（加色，不影响文字）。强度、光带密度和流速在镭射工坊里调。",
 		Settings.foil == "on",
@@ -625,9 +640,9 @@ func _on_reset_tips() -> void:
 	note.text = "新手提示已经重置 —— 下次遇到会重新弹。"
 
 
-# Esc = 关闭。局内打开时走 on_close（回到牌桌），独立打开时回主页。
+# Esc / B·○ / START = 关闭。局内打开时走 on_close（回到牌桌），独立打开时回主页。
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("ui_cancel"):
+	if not (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_menu")):
 		return
 	get_viewport().set_input_as_handled()
 	if on_close.is_valid():
@@ -649,6 +664,12 @@ func _accept_text() -> String:
 
 func _input(event: InputEvent) -> void:
 	if not _capturing_accept:
+		return
+	if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+		_capturing_accept = false
+		if _accept_btn != null and is_instance_valid(_accept_btn):
+			_accept_btn.text = _accept_text()
+		get_viewport().set_input_as_handled()
 		return
 	var jb := event as InputEventJoypadButton
 	if jb == null or not jb.pressed:

@@ -41,10 +41,11 @@ func _init() -> void:
 
 	# 主题模板完整性与切换（黑金沙龙 vs 哥特星盘 vs 和风花札）
 	var presets = load("res://scripts/theme_presets.gd")
-	assert(presets.THEMES.has("salon") and presets.THEMES.has("astrolabe") and presets.THEMES.has("ukiyo"), "应同时注册 salon、astrolabe 与 ukiyo 主题")
+	assert(presets.THEMES.has("salon") and presets.THEMES.has("astrolabe") and presets.THEMES.has("ukiyo") and presets.THEMES.has("genshin"), "应同时注册 salon、astrolabe、ukiyo 与 genshin 主题")
 	for k in presets.SALON.keys():
 		assert(presets.ASTROLABE.has(k), "ASTROLABE 缺少主题键: %s" % str(k))
 		assert(presets.UKIYO.has(k), "UKIYO 缺少主题键: %s" % str(k))
+		assert(presets.GENSHIN.has(k), "GENSHIN 缺少主题键: %s" % str(k))
 	ui.set_theme("astrolabe")
 	assert(ui.c("panel_bg") == presets.ASTROLABE["panel_bg"], "切换到哥特星盘后 panel_bg 应更新")
 	assert(str(ui.v("table_style")) == "astrolabe", "哥特星盘桌面风格应为 astrolabe")
@@ -55,5 +56,25 @@ func _init() -> void:
 	assert(str(ui.v("chip_shape")) == "seal", "和风花札押注形状应为 seal")
 	ui.set_theme("salon")
 	assert(str(ui.v("table_style")) == "salon", "切回黑金沙龙后桌面风格应为 salon")
-	print("PASS theme_presets astrolabe & ukiyo")
+	ui.set_theme("genshin")
+	assert(ui.c("panel_bg") == presets.GENSHIN["panel_bg"], "切换到七圣提瓦特后 panel_bg 应更新")
+	assert(str(ui.v("table_style")) == "genshin", "七圣提瓦特桌面风格应为 genshin")
+	assert(str(ui.v("card_style")) == "genshin", "七圣提瓦特卡面风格应为 genshin")
+	assert(str(ui.v("chip_shape")) == "gem", "七圣提瓦特押注形状应为 gem")
+	var settings := load("res://scripts/settings.gd")
+	settings.lock_disk()
+	settings.theme = "genshin"
+	var m_sc: Node = (load("res://menu.tscn") as PackedScene).instantiate()
+	root.add_child(m_sc)
+	await process_frame
+	assert(m_sc.get_child_count() > 5, "genshin 主页应成功构建")
+	m_sc.queue_free()
+	var g_sc: Node = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(g_sc)
+	await process_frame
+	assert(g_sc.get_child_count() > 5, "genshin 战斗界面应成功构建")
+	g_sc.queue_free()
+	settings.theme = "salon"
+	ui.set_theme("salon")
+	print("PASS theme_presets astrolabe, ukiyo & genshin")
 	quit(0)

@@ -26,7 +26,7 @@ class ChipControl extends PanelContainer:
 
 	func _draw() -> void:
 		var shape := str(UiTheme.v("chip_shape", "circle"))
-		if shape == "diamond":
+		if shape == "diamond" or shape == "gem":
 			_draw_diamond_sigil()
 			return
 		if shape == "seal":

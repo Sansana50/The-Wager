@@ -42,6 +42,7 @@ func _run() -> void:
 		"chip": [0.10, 0.18], "hit": [0.28, 0.36], "win": [0.58, 0.70],
 		"lose": [0.84, 0.96], "augment": [0.32, 0.40], "click": [0.04, 0.08],
 		"fuse": [0.52, 0.60], "deny": [0.15, 0.21],
+		"boss": [0.40, 0.50], "unlock": [0.38, 0.46],
 	}
 	for key in Sfx.KEYS:
 		var w: AudioStreamWAV = Sfx.stream_for(key)

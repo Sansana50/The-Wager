@@ -29,41 +29,55 @@ const Audio = preload("res://scripts/audio.gd")
 
 const MIX_RATE := 22050
 const KEYS := ["dice", "card", "cash", "bust", "draw", "chip", "hit", "win",
-	"lose", "augment", "click", "fuse", "deny"]
+	"lose", "augment", "click", "fuse", "deny", "boss", "unlock"]
 const POOL_SIZE := 4
 
 static var _host: Node = null
 static var _pools: Dictionary = {}
+static var _stream_cache: Dictionary = {}
+static var _persistent_ready := false
 static var _round := 0
 
 
-# 挂在某个常驻节点下面（一般传场景根）。重复调用会重建播放池。
-# 顺带把背景音乐对齐到当前设置：音乐是 autoload（/root/Music），
-# 但 --script 跑测试时 autoload 不加载，所以这里必须 get_node_or_null 而不是直呼其名。
+# 挂在常驻节点（优先 Music autoload）下面；重复切场景不再重建播放池或重算 WAV。
 static func setup(host: Node) -> void:
 	_host = host
 	Audio.ensure_buses()
 	Audio.apply_volumes()
-	_pools = {}
-	for key in KEYS:
-		var arr: Array = []
-		for i in POOL_SIZE:
-			var p := AudioStreamPlayer.new()
-			p.stream = stream_for(key)
-			p.bus = Audio.BUS_SFX
-			host.add_child(p)
-			arr.append(p)
-		_pools[key] = arr
 	var tree := host.get_tree()
-	if tree != null:
-		var music := tree.root.get_node_or_null("Music")
+	var music := tree.root.get_node_or_null("Music") if tree != null else null
+	if music != null:
+		music.apply_settings()
+	var pool_host: Node = music if music != null else host
+	var need_build := true
+	if music != null and _persistent_ready and is_instance_valid(_pools.get("click", [null])[0]):
+		need_build = false
+	if need_build:
+		_pools = {}
+		for key in KEYS:
+			var stream := _cached_stream(key)
+			var arr: Array = []
+			for i in POOL_SIZE:
+				var p := AudioStreamPlayer.new()
+				p.stream = stream
+				p.bus = Audio.BUS_SFX
+				pool_host.add_child(p)
+				arr.append(p)
+			_pools[key] = arr
 		if music != null:
-			music.apply_settings()
-		# 所有按钮按下都响（见 _hook_button）：一条通路管全场，
-		# 否则每加一个按钮就要记得补一次 Sfx.play("click")。
+			_persistent_ready = true
+	if tree != null:
 		if not tree.node_added.is_connected(_on_node_added):
 			tree.node_added.connect(_on_node_added)
 		_wire_buttons(host)
+
+
+static func _cached_stream(key: String) -> AudioStreamWAV:
+	if _stream_cache.has(key):
+		return _stream_cache[key] as AudioStreamWAV
+	var s := stream_for(key)
+	_stream_cache[key] = s
+	return s
 
 
 # 新加到树上的 BaseButton 自动接上点击音。已经接过的用 meta 标记，
@@ -143,6 +157,10 @@ static func stream_for(key: String) -> AudioStreamWAV:
 			return _fuse()
 		"deny":
 			return _deny()
+		"boss":
+			return _boss()
+		"unlock":
+			return _unlock()
 	return _click()
 
 
@@ -395,4 +413,22 @@ static func _deny() -> AudioStreamWAV:
 		phase += freq * TAU / MIX_RATE
 		var sq: float = 1.0 if sin(phase) >= 0.0 else -1.0
 		out[i] += sq * exp(-t * 15.0) * 0.11
+	return _make_wav(out)
+
+
+# Boss / 暗注出场：低沉铜锣双频震动
+static func _boss() -> AudioStreamWAV:
+	var out := _silence(0.45)
+	_add_sine(out, 0.0, 0.44, 92.0, 4.5, 0.30)
+	_add_sine(out, 0.0, 0.40, 138.0, 5.5, 0.18)
+	_add_sine(out, 0.02, 0.25, 220.0, 8.0, 0.08)
+	return _make_wav(out)
+
+
+# 里程碑解锁：清脆三连音
+static func _unlock() -> AudioStreamWAV:
+	var out := _silence(0.42)
+	_add_sine(out, 0.00, 0.14, 587.3, 9.0, 0.20)
+	_add_sine(out, 0.09, 0.16, 740.0, 8.5, 0.22)
+	_add_sine(out, 0.18, 0.24, 880.0, 7.0, 0.26)
 	return _make_wav(out)

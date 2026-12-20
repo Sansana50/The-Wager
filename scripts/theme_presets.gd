@@ -324,11 +324,115 @@ const UKIYO := {
 	"menu_tagline": "✦ 百鬼夜行 · 押注绘卷",
 }
 
+## 模板 4：七圣提瓦特（Genshin Impact · 七圣召唤星海蓝金风）
+const GENSHIN := {
+	"id": "genshin",
+	"name": "七圣提瓦特",
+	"desc": "提瓦特星海深蓝、七圣鎏金边框、象牙羊皮纸字与七元素流派色。",
+
+	# ---- 全局背景与舞台聚光 ----
+	"bg_top": Color("#17284A"),
+	"bg_mid": Color("#0D1830"),
+	"bg_bottom": Color("#060B17"),
+	"clear_color": Color(0.024, 0.043, 0.090, 1.0),
+
+	# ---- 赌桌材质（深海绒蓝牌桌 + 星金嵌木桌沿）----
+	"table_felt": Color(0.11, 0.24, 0.44),
+	"table_felt_dark": Color(0.028, 0.055, 0.11, 0.78),
+	"table_mahogany": Color("#2E2318"),
+	"table_mahogany_battle": Color(0.16, 0.12, 0.09),
+
+	# ---- 面板与边框 ----
+	"panel_bg": Color("#0E182D"),
+	"panel_deep": Color(0.035, 0.062, 0.125, 0.96),
+	"panel_card": Color(0.055, 0.095, 0.185, 0.96),
+	"panel_edge": Color("#385180"),
+	"panel_radius": 12,
+	"modal_radius": 18,
+
+	# ---- 主题金属色三档（高光星金 / 圣金 / 古铜）----
+	"accent_hi": Color("#FFF0BD"),
+	"accent": Color("#E0B85C"),
+	"accent_lo": Color("#7D5F24"),
+
+	# ---- 文本层级 ----
+	"text": Color("#FAF4E6"),
+	"text_dim": Color("#9EB2D6"),
+
+	# ---- 语义与警告色 ----
+	"dealer": Color("#F06252"),
+	"danger": Color("#E8453C"),
+	"safe": Color("#4AD9A0"),
+
+	# ---- 主行动按钮（七圣鎏金蓝宝石按键）----
+	"cta_bg": Color(0.18, 0.34, 0.58, 0.88),
+	"cta_hover": Color(0.24, 0.44, 0.72, 0.96),
+	"cta_pressed": Color(0.12, 0.24, 0.42, 0.96),
+	"cta_shadow": Color(0.88, 0.72, 0.36, 0.34),
+	"cta_border": Color("#FFF0BD"),
+
+	# ---- 三档元素骰押注色（风 / 水 / 火）----
+	"chip_1": Color("#4CD9A4"),   # 押 1：风元素
+	"chip_2": Color("#49A8E8"),   # 押 2：水元素
+	"chip_3": Color("#F06043"),   # 押 3：火元素
+
+	# ---- 四大流派主色（火 / 水 / 雷 / 风）----
+	"tag_press": Color("#F06043"), # 压：炽火
+	"tag_guard": Color("#49A8E8"), # 守：水岩
+	"tag_poor": Color("#B072F5"),  # 穷：紫雷
+	"tag_tempo": Color("#4CD9A4"), # 快：翠风
+
+	# ---- 判定骰子（双十面元素骰 2d10）----
+	"dice_tray_bg": Color(0.055, 0.095, 0.185, 0.96),
+	"dice_tray_border": Color("#E0B85C"),
+	"dice_tens_dark": Color("#101D38"),
+	"dice_tens_lit": Color("#223B6B"),
+	"dice_units_dark": Color("#142240"),
+	"dice_units_lit": Color("#2B497D"),
+	"dice_ok_num": Color("#C2FFE6"),
+	"dice_bad_num": Color("#FFB0A6"),
+
+	# ---- 卡牌（CardView）----
+	"card_bg": Color("#0B1324"),
+	"card_desc_text": Color("#E8E4D8"),
+	"card_affix_text": Color("#BCC9E0"),
+
+	# ---- 天赋（Augment）----
+	"aug_bg": Color("#0B1324"),
+	"aug_cabin_bg": Color(0.045, 0.080, 0.160, 0.92),
+	"aug_badge_bg": Color(0.080, 0.135, 0.255, 0.95),
+	"aug_grant_bg": Color(0.060, 0.105, 0.200, 0.80),
+	"aug_desc_text": Color("#EEF2FA"),
+	"aug_rule": Color("#49A8E8"),
+	"aug_deck": Color("#B072F5"),
+	"aug_num": Color("#E0B85C"),
+	"aug_meta": Color("#4CD9A4"),
+
+	# ---- 桌面结构风格（星盘旋转阵 + 七圣塔罗金框 + 菱形元素印）----
+	"table_style": "genshin",
+	"card_style": "genshin",
+	"chip_shape": "gem",
+	"cta_radius": 999,
+	"cta_shadow_size": 14,
+	"cta_shadow_offset_y": 0,
+	"rail_bg": Color(0.045, 0.082, 0.165, 0.52),
+	"rail_border": Color(0.88, 0.72, 0.36, 0.28),
+	"rail_border_w": 1,
+	"rail_card_bg": Color(0.055, 0.095, 0.185, 0.42),
+	"rail_card_border": Color(0.88, 0.72, 0.36, 0.22),
+	"rail_card_bw": 1,
+	"btn_radius": 12,
+	"toggle_on_bg": Color("#28518A"),
+	"menu_layout": "genshin",
+	"menu_tagline": "✦ 七圣召唤 · 提瓦特牌局",
+}
+
 ## 所有已注册主题（新增主题直接往这里加键值对即可）
 const THEMES := {
 	"salon": SALON,
 	"astrolabe": ASTROLABE,
 	"ukiyo": UKIYO,
+	"genshin": GENSHIN,
 }
 
 

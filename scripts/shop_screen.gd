@@ -9,6 +9,8 @@ const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const Settings = preload("res://scripts/settings.gd")
+const PadHints = preload("res://scripts/pad_hints.gd")
+const TouchHelper = preload("res://scripts/touch_helper.gd")
 
 var cards = null
 var bank_label: Label
@@ -20,6 +22,8 @@ func _ready() -> void:
 	Settings.ensure_loaded()
 	Settings.apply_theme()
 	UiTheme.focus_first(self)
+	PadHints.attach(self, [["pad_nav", "移动"], ["ui_accept", "确认"], ["ui_cancel", "返回"]])
+	TouchHelper.attach(self)
 	theme = UiTheme.build_theme()
 	Sfx.setup(self)
 	UiTheme.add_background(self)

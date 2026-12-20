@@ -202,8 +202,57 @@ func _init() -> void:
 	check(true, "本机枚举到 %d 个手柄设备；绑定 device=-1 由 test_pad 断言" %
 		Input.get_connected_joypads().size())
 
+	# ---- 9) 手柄触发彩蛋（↑↑↓↓←→←→ABAB，且不误触「开始游戏」）----
+	print("— 手柄触发彩蛋 —")
 	if main != null:
 		main.queue_free()
+		main = null
+		await process_frame
+	var m_cheat: Node = (load("res://menu.tscn") as PackedScene).instantiate()
+	root.add_child(m_cheat)
+	for i in 4:
+		await process_frame
+	Pad.register(Pad.LAYOUT_NINTENDO)
+	var seq := [
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_UP,
+		JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_DOWN,
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT,
+		JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT,
+		JOY_BUTTON_B, JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_A,
+	]
+	for btn in seq:
+		Input.parse_input_event(joy_btn(btn))
+		await process_frame
+		var rel := joy_btn(btn)
+		rel.pressed = false
+		Input.parse_input_event(rel)
+		await process_frame
+	check(Profile.seen_tips.has("cheat_ace_claimed"), "手柄敲出 ↑↑↓↓←→←→ABAB 成功领取底牌彩蛋")
+	check(is_instance_valid(m_cheat), "敲完彩蛋后留在主页（A/B 已被拦截，没有误触进游戏）")
+	m_cheat.queue_free()
+	await process_frame
+
+	# ---- 10) 卡组编辑器手柄可聚焦卡片并打开详情弹窗 ----
+	print("— 卡组编辑器手柄操作 —")
+	var deck_sc: Node = (load("res://deck.tscn") as PackedScene).instantiate()
+	root.add_child(deck_sc)
+	for i in 4:
+		await process_frame
+	var deck_card: Control = UiTheme.find_first_focusable(deck_sc.deck_row)
+	check(deck_card != null and deck_card.focus_mode == Control.FOCUS_ALL,
+		"卡组编辑器里的卡片已支持手柄聚焦（FOCUS_ALL）")
+	if deck_card != null:
+		deck_card.grab_focus()
+		await process_frame
+		await press(JOY_BUTTON_B)   # 任天堂 A 确认打开详情弹窗
+		check(deck_sc.overlay != null and deck_sc.overlay.visible,
+			"手柄按确认打开卡组详情弹窗")
+		var detail_focus := root.gui_get_focus_owner()
+		check(detail_focus != null and deck_sc.overlay.is_ancestor_of(detail_focus),
+			"打开详情弹窗后焦点自动进入弹窗按钮")
+		await press(JOY_BUTTON_A)   # 任天堂 B 取消关闭详情
+		check(not deck_sc.overlay.visible, "手柄按取消关闭详情弹窗")
+	deck_sc.queue_free()
 	await process_frame
 
 	print("")

@@ -89,7 +89,7 @@ func _init() -> void:
 	# 玩家的物理手柄一旦落在 1/2 号，所有按键都匹配不上，症状就是「手柄完全没反应」。
 	var bad_dev: Array[String] = []
 	for a in [&"ui_accept", &"ui_cancel", &"ui_left", &"ui_right", &"ui_up", &"ui_down",
-			&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet", &"pad_deck"]:
+			&"pad_hold", &"pad_dealer", &"pad_prev_bet", &"pad_next_bet", &"pad_deck", &"pad_menu"]:
 		for ev in InputMap.action_get_events(a):
 			if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).device != -1:
 				bad_dev.append("%s→device %d" % [a, (ev as InputEventJoypadButton).device])
@@ -106,6 +106,8 @@ func _init() -> void:
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_DPAD_UP)) == &"ui_up", "十字上 → ui_up")
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_LEFT_SHOULDER)) == &"pad_prev_bet", "左肩键 → 上一档")
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_BACK)) == &"pad_deck", "BACK（View）→ 战况面板")
+	check(Pad.handle_event(joy_btn(JOY_BUTTON_START)) == &"pad_menu", "START（Menu/Options/+）→ 设置面板")
+	check(not action_has_joy_button(&"ui_accept", JOY_BUTTON_START), "START 不再误绑到 ui_accept")
 	check(Pad.handle_event(joy_btn(JOY_BUTTON_GUIDE)) == &"", "未映射键 → 空")
 	var released := joy_btn(JOY_BUTTON_B)
 	released.pressed = false
@@ -146,11 +148,15 @@ func _init() -> void:
 	main._pad_pending = -1
 
 	main.input_locked = false
+	main._pad_hand = 0
+	main._pad_pending = 0
 	var bet_before: int = main.selected_bet
-	pad(&"ui_up")
-	check(main.selected_bet == mini(3, bet_before + 1), "十字上：押注档位 +1")
 	pad(&"ui_down")
-	check(main.selected_bet == bet_before, "十字下：押注档位 -1")
+	check(main.selected_bet == mini(3, bet_before + 1), "十字下：押注档位 +1（往下选高筹码）")
+	check(main._pad_hand == 0 and main._pad_pending == 0, "换档后保留当前选卡与待出牌状态")
+	pad(&"ui_up")
+	check(main.selected_bet == bet_before, "十字上：押注档位 -1（往上选低筹码）")
+	check(main._pad_hand == 0 and main._pad_pending == 0, "再换档仍保留选卡与待出牌状态")
 
 	main._pad_pending = 2
 	pad(&"ui_cancel")
@@ -219,6 +225,76 @@ func _init() -> void:
 	Settings.pad_accept_button = -1
 	Profile.mode = keep_mode
 	Pad.register(Pad.LAYOUT_NINTENDO)
+
+	# ---- 6) 御三家识别与键位解耦 ----
+	print("— 御三家识别与键位 —")
+	check(Pad.identify_brand_from("Xbox Wireless Controller", 0x045e, "") == Pad.BRAND_XBOX,
+		"识别 Xbox (VID 045e)")
+	check(Pad.identify_brand_from("DualSense Wireless Controller", 0x054c, "") == Pad.BRAND_PS,
+		"识别 PlayStation (VID 054c)")
+	check(Pad.identify_brand_from("Generic Pad", 0, "030000004c050000c405000000000000") == Pad.BRAND_PS,
+		"通过 SDL GUID 识别 PlayStation")
+	check(Pad.identify_brand_from("Wireless Controller", 0, "") == Pad.BRAND_PS,
+		"通过 Wireless Controller 名称识别 PlayStation")
+	check(Pad.identify_brand_from("Pro Controller", 0x057e, "") == Pad.BRAND_NINTENDO,
+		"识别 Nintendo Switch (VID 057e)")
+
+	# PS 默认：图标为 PS，布局为标准（× 下确认，○ 右取消）
+	Settings.pad_glyph = "auto"
+	Settings.pad_layout = "auto"
+	Pad.register("", Pad.BRAND_PS)
+	check(Pad.brand() == Pad.BRAND_PS and Pad.layout() == Pad.LAYOUT_STANDARD,
+		"PS 默认现代标准布局（×下=确认，○右=取消）")
+	check(action_has_joy_button(&"ui_accept", JOY_BUTTON_A) and action_has_joy_button(&"ui_cancel", JOY_BUTTON_B),
+		"PS 现代标准：ui_accept=A(×), ui_cancel=B(○)")
+	check(Pad.button_glyph(JOY_BUTTON_A)["label"] == "×" and Pad.button_glyph(JOY_BUTTON_B)["label"] == "○",
+		"PS 徽章符号为 × / ○")
+
+	# PS 日版 ○ 确认：图标仍为 PS，布局切为 nintendo（○ 右确认）
+	Settings.pad_layout = Pad.LAYOUT_NINTENDO
+	Pad.register("", Pad.BRAND_PS)
+	check(Pad.brand() == Pad.BRAND_PS and Pad.layout() == Pad.LAYOUT_NINTENDO,
+		"PS 可独立切换为右键（○）确认且保留 PS 图标")
+	check(action_has_joy_button(&"ui_accept", JOY_BUTTON_B),
+		"PS 日版布局：ui_accept=B(○)")
+	Settings.pad_layout = "auto"
+
+	# ---- 7) 输入模式切换与提示条显隐 ----
+	print("— 输入模式与提示条 —")
+	var key_ev := InputEventKey.new()
+	key_ev.keycode = KEY_ESCAPE
+	key_ev.pressed = true
+	Pad.observe_input(key_ev)
+	check(not Pad.is_pad_mode(), "键盘事件切回鼠键模式（提示条隐藏）")
+	Pad.observe_input(joy_btn(JOY_BUTTON_A))
+	check(Pad.is_pad_mode(), "手柄事件切为手柄模式（提示条显示）")
+
+	# ---- 8) 震动开关 ----
+	print("— 手柄震动 —")
+	Pad.clear_last_vibrate()
+	Settings.pad_vibration = false
+	Pad.vibrate(0.5, 0.5, 0.1)
+	check(Pad.last_vibrate().is_empty(), "关闭震动开关时不触发震动")
+	Settings.pad_vibration = true
+	Pad.vibrate(0.4, 0.3, 0.12)
+	check(not Pad.last_vibrate().is_empty() and is_equal_approx(float(Pad.last_vibrate()["weak"]), 0.4),
+		"开启震动开关时记录震动参数")
+
+	# ---- 9) 战斗内 START 打开/关闭设置面板 ----
+	print("— START 键打开设置 —")
+	main.overlay.visible = false
+	main.input_locked = false
+	Input.parse_input_event(joy_btn(JOY_BUTTON_START))
+	await self.process_frame
+	await self.process_frame
+	check(main.settings_panel != null and is_instance_valid(main.settings_panel),
+		"战斗中按 START 打开设置面板")
+	if main.settings_panel != null and is_instance_valid(main.settings_panel):
+		Input.parse_input_event(joy_btn(JOY_BUTTON_START))
+		await self.process_frame
+		await self.process_frame
+		check(main.settings_panel == null or not is_instance_valid(main.settings_panel),
+			"再按 START 关闭设置面板")
 
 	print("")
 	if fails == 0:

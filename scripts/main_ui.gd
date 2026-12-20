@@ -17,6 +17,7 @@ const SettingsPanel = preload("res://scripts/settings_panel.gd")
 const TableFelt = preload("res://scripts/table_felt.gd")
 const AstrolabeUI = preload("res://scripts/main_ui_astrolabe.gd")
 const UkiyoUI = preload("res://scripts/main_ui_ukiyo.gd")
+const GenshinUI = preload("res://scripts/main_ui_genshin.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
 const TutorialBar = preload("res://scripts/tutorial_bar.gd")
@@ -28,6 +29,9 @@ static func build(m) -> void:
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	UiTheme.add_background(m)
 	var ts := str(UiTheme.v("table_style", "salon"))
+	if ts == "genshin":
+		GenshinUI.build(m)
+		return
 	if ts == "astrolabe":
 		AstrolabeUI.build(m)
 		return

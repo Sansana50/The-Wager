@@ -16,6 +16,15 @@ extends RefCounted
 const Presets = preload("res://scripts/theme_presets.gd")
 
 static var active_theme_id: String = Presets.DEFAULT_ID
+static var _theme_cache: Dictionary = {}
+static var _gold_fill_cache: Dictionary = {}
+
+
+static func _is_low_gpu() -> bool:
+	if OS.has_feature("switch") or OS.has_feature("mobile") or OS.has_feature("android") or OS.get_name().to_lower() == "switch":
+		return true
+	var args := OS.get_cmdline_user_args()
+	return "--switch" in args or "switch=on" in args
 
 
 static func set_theme(id: String) -> void:
@@ -84,7 +93,9 @@ class RaisedBox extends StyleBox:
 	func _draw(rid: RID, rect: Rect2) -> void:
 		if _shadow_box == null:
 			rebuild()
-		_shadow_box.draw(rid, rect)
+		var low := OS.has_feature("switch") or OS.has_feature("mobile") or OS.has_feature("android") or OS.get_name().to_lower() == "switch" or ("--switch" in OS.get_cmdline_user_args())
+		if not low:
+			_shadow_box.draw(rid, rect)
 		if inner_box != null:
 			inner_box.draw(rid, rect)
 		if hi_color.a > 0.0:
@@ -98,7 +109,27 @@ class RaisedBox extends StyleBox:
 		return inner_box.get_style_margin(side) if inner_box != null else 0.0
 
 
-static func make_font(bold := false) -> SystemFont:
+const ZH_FONT_PATH := "res://assets/fonts/NotoSansSC.ttf"
+static var _font_regular: Font = null
+static var _font_bold: Font = null
+
+
+static func make_font(bold := false) -> Font:
+	if bold and _font_bold != null:
+		return _font_bold
+	if not bold and _font_regular != null:
+		return _font_regular
+
+	if ResourceLoader.exists(ZH_FONT_PATH):
+		var base := load(ZH_FONT_PATH) as Font
+		if base != null:
+			_font_regular = base
+			var v := FontVariation.new()
+			v.base_font = base
+			v.variation_embolden = 0.45
+			_font_bold = v
+			return _font_bold if bold else _font_regular
+
 	var font := SystemFont.new()
 	if bold:
 		font.font_names = PackedStringArray([
@@ -204,6 +235,8 @@ static func make_btn_box(
 # 金色三段渐变（哑光）：用于进度条 fill（StyleBoxTexture 无圆角属性，
 # 直接程序生成带圆角 alpha 的渐变图）
 static func gold_fill() -> StyleBoxTexture:
+	if _gold_fill_cache.has(active_theme_id):
+		return _gold_fill_cache[active_theme_id] as StyleBoxTexture
 	var w := 48
 	var h := 12
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
@@ -232,10 +265,14 @@ static func gold_fill() -> StyleBoxTexture:
 			img.set_pixel(x, y, c)
 	var sb := StyleBoxTexture.new()
 	sb.texture = ImageTexture.create_from_image(img)
+	_gold_fill_cache[active_theme_id] = sb
 	return sb
 
 
 static func build_theme() -> Theme:
+	var cache_key := active_theme_id + ("_low" if _is_low_gpu() else "")
+	if _theme_cache.has(cache_key):
+		return _theme_cache[cache_key] as Theme
 	var t := Theme.new()
 	t.default_font = make_font()
 	t.default_font_size = 16
@@ -254,9 +291,18 @@ static func build_theme() -> Theme:
 	t.set_stylebox("hover", "Button", make_btn_box(btn_hov, ac, btn_r, 1, Color(ac, 0.45)))
 	t.set_stylebox("pressed", "Button", make_btn_box(btn_prs, ac_hi, btn_r, 1, Color(0, 0, 0, 0), 0))
 	t.set_stylebox("disabled", "Button", make_btn_box(btn_dis, p_edge, btn_r, 1, Color(0, 0, 0, 0), 0))
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	var btn_focus := StyleBoxFlat.new()
+	btn_focus.draw_center = false
+	btn_focus.border_color = Color("#FFE27A")
+	btn_focus.set_border_width_all(3)
+	btn_focus.set_corner_radius_all(btn_r + 2)
+	btn_focus.set_expand_margin_all(3.0)
+	btn_focus.shadow_color = Color(1.0, 0.85, 0.30, 0.55)
+	btn_focus.shadow_size = 8
+	t.set_stylebox("focus", "Button", btn_focus)
 	t.set_color("font_color", "Button", c("text", C_TEXT))
 	t.set_color("font_hover_color", "Button", Color("#FFF4D6"))
+	t.set_color("font_focus_color", "Button", Color("#FFF7DC"))
 	t.set_color("font_pressed_color", "Button", ac_hi)
 	t.set_color("font_disabled_color", "Button", Color("#59615A"))
 
@@ -292,6 +338,7 @@ static func build_theme() -> Theme:
 	t.set_type_variation("Dim", "Label")
 	t.set_font_size("font_size", "Dim", 13)
 	t.set_color("font_color", "Dim", C_TEXT_DIM)
+	_theme_cache[cache_key] = t
 	return t
 
 

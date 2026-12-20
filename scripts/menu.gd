@@ -5,6 +5,9 @@ const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const Settings = preload("res://scripts/settings.gd")
 const Pad = preload("res://scripts/pad.gd")
+const PadHints = preload("res://scripts/pad_hints.gd")
+const TouchHelper = preload("res://scripts/touch_helper.gd")
+const SwitchCompat = preload("res://scripts/switch_compat.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const MenuStage = preload("res://scripts/menu_stage.gd")
@@ -28,13 +31,60 @@ const CHEAT_ACE_SEQ := [
 	KEY_A, KEY_B, KEY_A, KEY_B,
 ]
 var _cheat_pos := 0
+var _pad_cheat_pos := 0
+const PAD_CHEAT_SEQ: Array[StringName] = [
+	&"ui_up", &"ui_up", &"ui_down", &"ui_down",
+	&"ui_left", &"ui_right", &"ui_left", &"ui_right",
+	&"ui_accept", &"ui_cancel", &"ui_accept", &"ui_cancel",
+]
+
+
+# 纯代码矢量绘制精致齿轮（不依赖字体符号 ⚙，全平台绝不乱码）
+class GearIcon extends Control:
+	var icon_color := Color("#F7E2A4")
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r_out := minf(size.x, size.y) * 0.34
+		var r_in := r_out * 0.68
+		var r_hole := r_out * 0.28
+		for i in 8:
+			var a := float(i) * TAU / 8.0
+			var p1 := c + Vector2(cos(a), sin(a)) * (r_in * 0.92)
+			var p2 := c + Vector2(cos(a), sin(a)) * (r_out * 1.15)
+			draw_line(p1, p2, icon_color, 3.2, true)
+		draw_arc(c, r_in, 0.0, TAU, 24, icon_color, 2.8, true)
+		draw_circle(c, r_hole, icon_color)
+
+
+func _attach_gear_icon(btn: Button, col: Color) -> void:
+	btn.text = ""
+	var ic := GearIcon.new()
+	ic.icon_color = col
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	btn.add_child(ic)
 
 
 func _ready() -> void:
 	# 手柄：主页也要能用（方向键/A/B）。布局按设备名自动判断。
 	Pad.register()
 	Pad.watch_connection()
+	PadHints.attach(self, [
+		["pad_nav", "移动"],
+		["ui_accept", "确认"],
+		["ui_cancel", "返回"],
+		["pad_menu", "设置"],
+	])
+	TouchHelper.attach(self, func() -> void:
+		if _vault_layer != null and is_instance_valid(_vault_layer):
+			_close_vault_menu()
+		elif _tut_layer != null and is_instance_valid(_tut_layer):
+			_close_tutorial_menu()
+		else:
+			TouchHelper.show_exit_confirm(self))
 	Settings.ensure_loaded()
+	SwitchCompat.apply_runtime_perf(get_viewport())
 	if "shotmenu_astrolabe" in OS.get_cmdline_user_args():
 		Settings.theme = "astrolabe"
 	elif "shotmenu_ukiyo" in OS.get_cmdline_user_args():
@@ -61,14 +111,16 @@ func _ready() -> void:
 	_build()
 	var _args := OS.get_cmdline_user_args()
 	var is_shot := "shot" in _args or "shotresume" in _args or "shottutmenu" in _args or "shotvault" in _args or "shotmenu_astrolabe" in _args or "shotmenu_ukiyo" in _args or "shotcheat" in _args
+	var low_gpu := SwitchCompat.is_low_gpu()
 	if _stage != null:
-		_stage.setup(not is_shot)
+		_stage.setup(not is_shot and not low_gpu)
 	if is_shot:
 		_capture()
 	else:
 		_polish_title()
-		_start_shimmer()
-		_start_showcase_float()
+		if not low_gpu:
+			_start_shimmer()
+			_start_showcase_float()
 		_fade_in()
 
 
@@ -99,6 +151,9 @@ func _build() -> void:
 	add_child(_stage)
 
 	var ts := str(UiTheme.v("table_style", "salon"))
+	if ts == "genshin":
+		_build_genshin()
+		return
 	if ts == "astrolabe":
 		_build_astrolabe(ts)
 		return
@@ -166,7 +221,11 @@ func _build() -> void:
 	tag_row.add_child(dot)
 
 	var tag_lbl := Label.new()
-	tag_lbl.text = "哥特星盘 · 宿命博弈塔罗" if is_astrolabe else "黑金赌桌 · 风险博弈卡牌"
+	var custom_tag := str(UiTheme.v("menu_tagline", ""))
+	if custom_tag != "":
+		tag_lbl.text = custom_tag.trim_prefix("✦ ")
+	else:
+		tag_lbl.text = "哥特星盘 · 宿命博弈塔罗" if is_astrolabe else "黑金赌桌 · 风险博弈卡牌"
 	tag_lbl.add_theme_font_size_override("font_size", 12)
 	tag_lbl.add_theme_color_override("font_color", accent_hi)
 	tag_row.add_child(tag_lbl)
@@ -270,7 +329,12 @@ func _build() -> void:
 		btn_col.add_child(resume_btn)
 
 	# 3) 每日挑战
-	var daily_btn := _make_sub_button(_daily_button_text(), 316, 46, "免入场费", Color("#F7E2A4"), Color("#FFF2C2"), true)
+	var today := GameData.daily_date()
+	var daily_done := Profile.daily_done_on(today)
+	var daily_title := "每 日 挑 战　%s" % _cn_day(today)
+	var daily_badge := "今日已通关" if daily_done else "免入场费"
+	var daily_badge_col := Color("#7ED8A0") if daily_done else Color("#FFF2C2")
+	var daily_btn := _make_sub_button(daily_title, 316, 46, daily_badge, Color("#F7E2A4"), daily_badge_col, true)
 	daily_btn.tooltip_text = "同一天所有人同一副牌序。今天首次撤离通关额外 +%d 金，免入场费。" % GameData.DAILY_BONUS
 	daily_btn.pressed.connect(_start_daily)
 	btn_col.add_child(daily_btn)
@@ -351,7 +415,7 @@ func _build() -> void:
 
 	# ---- 右上角小齿轮（黑金圆角按钮，保持最上层）----
 	var gear := Button.new()
-	gear.text = "⚙"
+	_attach_gear_icon(gear, accent_hi)
 	gear.tooltip_text = "设置"
 	gear.add_theme_font_size_override("font_size", 20)
 	var card_bg := UiTheme.c("panel_card", Color(0.04, 0.10, 0.08, 0.90))
@@ -366,6 +430,186 @@ func _build() -> void:
 	gear.offset_top = 22.0
 	gear.offset_right = -22.0
 	gear.offset_bottom = 66.0
+	gear.pressed.connect(_open_settings)
+	add_child(gear)
+
+	start_btn.grab_focus()
+
+
+func _build_genshin() -> void:
+	var accent := UiTheme.c("accent", UiTheme.C_GOLD)
+	var accent_hi := UiTheme.c("accent_hi", UiTheme.C_GOLD_HI)
+	var text_dim := UiTheme.c("text_dim", UiTheme.C_TEXT_DIM)
+
+	# 1) 左半屏八角舞台上的七圣代表卡扇形（0.82x）
+	var cv := CardView.new(self)
+	var specs := [
+		{"card": GameData.make_card("press", 3, ""), "rot": -12.0, "dx": -118.0, "dy": 14.0, "z": 1},
+		{"card": GameData.make_card("guard", 2, ""), "rot": 12.0, "dx": 118.0, "dy": 14.0, "z": 2},
+		{"card": GameData.make_card("ace", 3, ""), "rot": 0.0, "dx": 0.0, "dy": -12.0, "z": 4},
+	]
+	_showcase_cards.clear()
+	for sp in specs:
+		var c: Control = cv.make_card(sp["card"], func() -> void: pass, Callable(), 0.82)
+		c.pivot_offset = c.custom_minimum_size * 0.5
+		c.rotation_degrees = float(sp["rot"])
+		c.z_index = int(sp["z"])
+		add_child(c)
+		var entry := {
+			"node": c, "rot": float(sp["rot"]),
+			"dx": float(sp["dx"]), "dy": float(sp["dy"]), "z": int(sp["z"]),
+			"hovered": false, "base_pos": Vector2.ZERO,
+		}
+		c.mouse_entered.connect(func() -> void: _on_showcase_hover(entry, true))
+		c.mouse_exited.connect(func() -> void: _on_showcase_hover(entry, false))
+		_showcase_cards.append(entry)
+
+	_dealer_tag = Label.new()
+	_dealer_tag.text = "提 瓦 特 · 猫 尾 酒 馆"
+	_dealer_tag.add_theme_font_size_override("font_size", 11)
+	_dealer_tag.add_theme_color_override("font_color", Color(accent.r, accent.g, accent.b, 0.85))
+	_dealer_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dealer_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dealer_tag)
+
+	_fee_pill = PanelContainer.new()
+	_fee_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fee_sb := UiTheme.make_box(UiTheme.c("panel_card"), Color(accent.r, accent.g, accent.b, 0.40), 4, 1)
+	fee_sb.content_margin_left = 14.0
+	fee_sb.content_margin_right = 14.0
+	fee_sb.content_margin_top = 6.0
+	fee_sb.content_margin_bottom = 6.0
+	_fee_pill.add_theme_stylebox_override("panel", fee_sb)
+	var fee_lbl := Label.new()
+	fee_lbl.text = "入场费：新手免费 · 普通 %d · 困难 %d" % [
+		GameData.mode_fee(GameData.MODE_NORMAL),
+		GameData.mode_fee(GameData.MODE_HARD),
+	]
+	fee_lbl.add_theme_font_size_override("font_size", 12)
+	fee_lbl.add_theme_color_override("font_color", text_dim)
+	_fee_pill.add_child(fee_lbl)
+	add_child(_fee_pill)
+
+	resized.connect(_layout_showcase)
+	_layout_showcase.call_deferred()
+
+	# 2) 右半屏：七圣冒险瓦片矩阵（1 张大主卡 + 2×2 宫格瓦片）
+	var outer := MarginContainer.new()
+	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer.add_theme_constant_override("margin_left", 48)
+	outer.add_theme_constant_override("margin_right", 52)
+	outer.add_theme_constant_override("margin_top", 40)
+	outer.add_theme_constant_override("margin_bottom", 36)
+	add_child(outer)
+
+	var hbox := HBoxContainer.new()
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer.add_child(hbox)
+
+	var left_stage_sp := Control.new()
+	left_stage_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_stage_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(left_stage_sp)
+
+	var right_col := VBoxContainer.new()
+	right_col.custom_minimum_size = Vector2(510, 0)
+	right_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_col.add_theme_constant_override("separation", 16)
+	hbox.add_child(right_col)
+
+	var hdr := VBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 4)
+	right_col.add_child(hdr)
+
+	_title = Label.new()
+	_title.text = "下 注 · 七圣提瓦特"
+	_title.add_theme_font_override("font", UiTheme.make_font(true))
+	_title.add_theme_font_size_override("font_size", 36)
+	_title.add_theme_color_override("font_color", accent_hi)
+	hdr.add_child(_title)
+
+	var sub_lbl := Label.new()
+	sub_lbl.text = "✦ 七圣召唤 · 元素与风险的牌桌博弈"
+	sub_lbl.add_theme_font_size_override("font_size", 13)
+	sub_lbl.add_theme_color_override("font_color", text_dim)
+	hdr.add_child(sub_lbl)
+
+	# 超大主视觉启动卡
+	var start_btn := Button.new()
+	start_btn.text = "✦ 开始七圣对局\n进入提瓦特牌桌"
+	start_btn.custom_minimum_size = Vector2(510, 96)
+	start_btn.add_theme_font_override("font", UiTheme.make_font(true))
+	start_btn.add_theme_font_size_override("font_size", 20)
+	start_btn.add_theme_stylebox_override("normal", UiTheme.make_box(UiTheme.c("cta_bg"), UiTheme.c("cta_border"), 6, 2))
+	start_btn.add_theme_stylebox_override("hover", UiTheme.make_box(UiTheme.c("cta_hover"), Color("#FFFFFF"), 6, 2))
+	start_btn.add_theme_stylebox_override("pressed", UiTheme.make_box(UiTheme.c("cta_pressed"), UiTheme.c("cta_border"), 6, 2))
+	start_btn.add_theme_color_override("font_color", accent_hi)
+	start_btn.pressed.connect(_start_game)
+	right_col.add_child(start_btn)
+
+	if Profile.has_run():
+		var rb := _make_button("✦ 继续未完对局", 510, 48)
+		rb.pressed.connect(_resume_game)
+		right_col.add_child(rb)
+
+	# 2×2 冒险瓦片宫格
+	var tile_grid := GridContainer.new()
+	tile_grid.columns = 2
+	tile_grid.add_theme_constant_override("h_separation", 14)
+	tile_grid.add_theme_constant_override("v_separation", 14)
+	right_col.add_child(tile_grid)
+
+	var today := GameData.daily_date()
+	var d_sub := "今日已通关" if Profile.daily_done_on(today) else "免入场费 · +%d金" % GameData.DAILY_BONUS
+	var tiles := [
+		["每日挑战", d_sub, _start_daily],
+		["教学局", "三课快速上手", _open_tutorial_menu],
+		["牌 库", "卡组 / 商店 / 当铺", _open_vault_menu],
+		["图 鉴", "卡牌 / 账本 / 成就", _open_codex],
+	]
+	for t in tiles:
+		var tb := Button.new()
+		tb.text = "%s\n%s" % [t[0], t[1]]
+		tb.custom_minimum_size = Vector2(248, 86)
+		tb.add_theme_font_override("font", UiTheme.make_font(true))
+		tb.add_theme_font_size_override("font_size", 15)
+		tb.add_theme_stylebox_override("normal", UiTheme.make_box(Color(0.055, 0.10, 0.20, 0.92), Color(accent.r, accent.g, accent.b, 0.45), 6, 1))
+		tb.add_theme_stylebox_override("hover", UiTheme.make_box(Color(0.09, 0.16, 0.30, 0.96), accent_hi, 6, 2))
+		tb.add_theme_stylebox_override("pressed", UiTheme.make_box(Color(0.04, 0.08, 0.16, 0.96), accent, 6, 1))
+		tb.add_theme_color_override("font_color", accent_hi)
+		tb.pressed.connect(t[2])
+		tile_grid.add_child(tb)
+
+	# 牌手档案铭牌
+	var stat_panel := PanelContainer.new()
+	var sp_sb := UiTheme.make_box(Color(0.04, 0.08, 0.16, 0.86), Color(accent.r, accent.g, accent.b, 0.32), 6, 1)
+	sp_sb.set_content_margin_all(10)
+	stat_panel.add_theme_stylebox_override("panel", sp_sb)
+	right_col.add_child(stat_panel)
+
+	var stat_lbl := Label.new()
+	stat_lbl.text = "摩拉 %d　｜　最高分 %d　｜　连胜 %d" % [Profile.bank, Profile.best_score, Profile.streak]
+	stat_lbl.add_theme_font_size_override("font_size", 14)
+	stat_lbl.add_theme_color_override("font_color", text_dim)
+	stat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stat_panel.add_child(stat_lbl)
+
+	# 右上角设置齿轮（保持最后一个子节点在最上层）
+	var gear := Button.new()
+	_attach_gear_icon(gear, accent_hi)
+	gear.tooltip_text = "设置"
+	gear.add_theme_font_size_override("font_size", 20)
+	var g_bg := UiTheme.c("panel_card")
+	gear.add_theme_stylebox_override("normal", UiTheme.make_box(g_bg, Color(accent.r, accent.g, accent.b, 0.45), 6, 1))
+	gear.add_theme_stylebox_override("hover", UiTheme.make_box(g_bg.lightened(0.08), accent_hi, 6, 1))
+	gear.add_theme_stylebox_override("pressed", UiTheme.make_box(g_bg.lightened(0.04), accent, 6, 1))
+	gear.add_theme_color_override("font_color", accent_hi)
+	gear.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	gear.offset_left = -66.0
+	gear.offset_top = 20.0
+	gear.offset_right = -22.0
+	gear.offset_bottom = 64.0
 	gear.pressed.connect(_open_settings)
 	add_child(gear)
 
@@ -601,7 +845,7 @@ func _build_astrolabe(ts := "astrolabe") -> void:
 
 	# 右上角设置齿轮
 	var gear := Button.new()
-	gear.text = "⚙"
+	_attach_gear_icon(gear, accent_hi)
 	gear.tooltip_text = "设置"
 	gear.add_theme_font_size_override("font_size", 20)
 	var g_bg := UiTheme.c("panel_card")
@@ -823,7 +1067,7 @@ func _build_ukiyo() -> void:
 
 	# 右上角设置齿轮
 	var gear := Button.new()
-	gear.text = "⚙"
+	_attach_gear_icon(gear, accent_hi)
 	gear.tooltip_text = "设置"
 	gear.add_theme_font_size_override("font_size", 20)
 	var g_bg := UiTheme.c("panel_card")
@@ -975,6 +1219,22 @@ func _layout_showcase() -> void:
 	if w < 200.0 or h < 200.0:
 		return
 	var ts := str(UiTheme.v("table_style", "salon"))
+	if ts == "genshin":
+		var cx_g := w * 0.30
+		if _fee_pill != null:
+			_fee_pill.position = Vector2(cx_g - _fee_pill.size.x * 0.5, h * 0.83)
+		if _dealer_tag != null:
+			_dealer_tag.position = Vector2(cx_g - 90.0, maxf(40.0, h * 0.08) + 56.0)
+			_dealer_tag.size = Vector2(180.0, 18.0)
+		var cy_g := h * 0.52
+		for entry in _showcase_cards:
+			var c: Control = entry["node"]
+			var sz := c.custom_minimum_size
+			var bp := Vector2(cx_g + float(entry["dx"]) - sz.x * 0.5, cy_g + float(entry["dy"]) - sz.y * 0.5)
+			entry["base_pos"] = bp
+			if not bool(entry["hovered"]):
+				c.position = bp
+		return
 	if ts == "astrolabe":
 		var cx := w * 0.50
 		if _fee_pill != null:
@@ -1502,9 +1762,27 @@ func _open_settings() -> void:
 	_go("res://settings.tscn")
 
 
-# 秘籍 1：↑↑↓↓←→←→ABAB
-# 只记录按键、不消费事件 —— 方向键同时还要用来在菜单按钮间移动焦点。
+# 秘籍 1（键盘 + 手柄）：↑↑↓↓←→←→ABAB
+# 方向键不消费以维持正常焦点导航；敲完前 8 步后拦截 A/B 防止误触菜单按钮。
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if event is InputEventJoypadButton and not (event as InputEventJoypadButton).pressed:
+			return
+		var pad_act := Pad.handle_event(event)
+		if pad_act == &"":
+			return
+		if pad_act == PAD_CHEAT_SEQ[_pad_cheat_pos]:
+			var intercept := _pad_cheat_pos >= 8
+			_pad_cheat_pos += 1
+			if intercept:
+				get_viewport().set_input_as_handled()
+			if _pad_cheat_pos >= PAD_CHEAT_SEQ.size():
+				_pad_cheat_pos = 0
+				_grant_cheat_ace()
+				get_viewport().set_input_as_handled()
+			return
+		_pad_cheat_pos = 1 if pad_act == PAD_CHEAT_SEQ[0] else 0
+		return
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
@@ -1633,3 +1911,20 @@ func _show_cheat_ace_popup(card: Dictionary, ace_name: String) -> void:
 			close_fn.call()
 		elif ev.is_action_pressed("ui_accept") or ev.is_action_pressed("ui_cancel"):
 			close_fn.call())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if _vault_layer != null and is_instance_valid(_vault_layer):
+			get_viewport().set_input_as_handled()
+			_close_vault_menu()
+			return
+		if _tut_layer != null and is_instance_valid(_tut_layer):
+			get_viewport().set_input_as_handled()
+			_close_tutorial_menu()
+			return
+	elif event.is_action_pressed("pad_menu"):
+		if (_vault_layer == null or not is_instance_valid(_vault_layer)) \
+				and (_tut_layer == null or not is_instance_valid(_tut_layer)):
+			get_viewport().set_input_as_handled()
+			_open_settings()

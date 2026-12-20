@@ -110,6 +110,8 @@ static func rounded_material(w: float, h: float, radius := 14.0) -> ShaderMateri
 ## 有图就用图（带圆角蒙版），没图回退到 make_fallback。
 static func make_portrait(opp: Dictionary, w: float, h: float, radius := 14.0) -> Control:
 	var ts := str(UiTheme.v("table_style", "salon"))
+	if ts == "genshin":
+		return _make_genshin_portrait(opp, w, h)
 	if ts == "ukiyo":
 		return _make_ukiyo_portrait(opp, w, h)
 	if ts == "astrolabe":
@@ -248,6 +250,40 @@ static func _make_astrolabe_portrait(opp: Dictionary, w: float, h: float) -> Con
   <rect x="12" y="90" width="72" height="16" rx="8" fill="#1C142B" stroke="#E3C98F" stroke-width="1"/>
   <text x="48" y="102" text-anchor="middle" font-size="10" font-weight="bold" fill="#F7E2A4" font-family="Microsoft YaHei, sans-serif">%s</text>
 </svg>""" % [ring_col, ring_col, motif_svg, tier_txt]
+
+	var tr := TextureRect.new()
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var img := Image.new()
+	if img.load_svg_from_string(svg, 1.0) == OK:
+		tr.texture = ImageTexture.create_from_image(img)
+	panel.add_child(tr)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return panel
+
+
+static func _make_genshin_portrait(opp: Dictionary, w: float, h: float) -> Control:
+	var tier := clampi(int(opp.get("tier", 1)), 1, 3)
+	var accent := UiTheme.c("accent", Color("#E0B85C"))
+	var ring_col := "#F06043" if tier == 3 else ("#49A8E8" if tier == 2 else "#4CD9A4")
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(w, h)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UiTheme.make_box(Color("#0D1830"), accent, 12, 2)
+	sb.set_content_margin_all(2)
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var tier_txt: String = GameData.TIER_NAMES[tier - 1]
+	var svg := """<svg xmlns="http://www.w3.org/2000/svg" width="96" height="112" viewBox="0 0 96 112">
+  <rect x="2" y="2" width="92" height="108" rx="10" fill="#0B1324"/>
+  <circle cx="48" cy="46" r="32" fill="%s" fill-opacity="0.16" stroke="%s" stroke-width="1.6"/>
+  <polygon points="48,14 55,39 80,46 55,53 48,78 41,53 16,46 41,39" fill="#FFF0BD" fill-opacity="0.22" stroke="#FFF0BD" stroke-width="1.6"/>
+  <circle cx="48" cy="46" r="9" fill="%s" stroke="#FFF0BD" stroke-width="1.5"/>
+  <rect x="12" y="90" width="72" height="16" rx="8" fill="#122242" stroke="#E0B85C" stroke-width="1"/>
+  <text x="48" y="102" text-anchor="middle" font-size="10" font-weight="bold" fill="#FFF0BD" font-family="Microsoft YaHei, sans-serif">%s</text>
+</svg>""" % [ring_col, ring_col, ring_col, tier_txt]
 
 	var tr := TextureRect.new()
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

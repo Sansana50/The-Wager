@@ -10,6 +10,9 @@ extends RefCounted
 const GameData = preload("res://scripts/game_data.gd")
 const UiTheme = preload("res://scripts/ui_theme.gd")
 const FoilDriver = preload("res://scripts/card_foil_driver.gd")
+const Profile = preload("res://scripts/profile.gd")
+const TouchHelper = preload("res://scripts/touch_helper.gd")
+const SwitchCompat = preload("res://scripts/switch_compat.gd")
 
 ## 原型开关：true 时卡面改成镭射 shader（不再烘贴图）。
 ## 默认 false —— 没验证好之前，游戏里走的一直是烘贴图那条路。
@@ -108,8 +111,8 @@ const CARD_PAD := 10
 const DESC_H := 58                       # 13px × 3 行
 const AFFIX_H := 54                      # 标题 1 行 + 效果 2 行
 
-# 每个流派的卡图占位渐变按需生成一次就够了（手牌会频繁重建）
-var _art_cache := {}
+# 每个流派的卡图占位渐变按需生成一次并跨场景全局缓存。
+static var _art_cache: Dictionary = {}
 
 
 # 卡图占位：圆角矩形 + 上下渐变，整张卡就是一张「图」。
@@ -120,13 +123,20 @@ var _art_cache := {}
 func _corner_px(sc: float) -> int:
 	if square_corners:
 		return 0
-	if str(UiTheme.v("card_style", "salon")) == "ukiyo":
+	var cs := str(UiTheme.v("card_style", "salon"))
+	if cs == "ukiyo":
 		return maxi(3, int(round(6 * sc)))
+	if cs == "genshin":
+		return maxi(2, int(round(3 * sc)))
 	return int(round(16 * sc))
 
 
 func _art_texture(tint: Color, w: int, h: int, radius: int) -> ImageTexture:
-	var key := "%s|%d|%d|%d" % [tint.to_html(), w, h, radius]
+	# 渐变底图按低分辨率生成再双线性拉伸，像素数降为 ~1/12，大幅加速建卡与切场
+	var tw := mini(w, 64)
+	var th := mini(h, 90)
+	var tr := maxi(1, int(round(float(radius) * float(tw) / maxf(float(w), 1.0))))
+	var key := "%s|%d|%d|%d" % [tint.to_html(), tw, th, tr]
 	if _art_cache.has(key):
 		return _art_cache[key]
 
@@ -148,12 +158,12 @@ func _art_texture(tint: Color, w: int, h: int, radius: int) -> ImageTexture:
 	g.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
 	g.colors = PackedColorArray([top_c, mid_c, bot_c])
 
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var spot_c := Vector2(w * 0.5, h * 0.34)
-	var spot_r := float(min(w, h)) * 0.58
-	for y in h:
-		var base_row := g.sample(float(y) / float(maxi(1, h - 1)))
-		for x in w:
+	var img := Image.create(tw, th, false, Image.FORMAT_RGBA8)
+	var spot_c := Vector2(tw * 0.5, th * 0.34)
+	var spot_r := float(min(tw, th)) * 0.58
+	for y in th:
+		var base_row := g.sample(float(y) / float(maxi(1, th - 1)))
+		for x in tw:
 			var d := spot_c.distance_to(Vector2(x, y)) / maxf(spot_r, 1.0)
 			var glow := clampf(1.0 - d * d, 0.0, 1.0) * 0.22
 			var px := Color(
@@ -165,14 +175,14 @@ func _art_texture(tint: Color, w: int, h: int, radius: int) -> ImageTexture:
 			img.set_pixel(x, y, px)
 
 	# 只处理四个角，其余像素不动
-	var r := mini(radius, mini(w, h) / 2)
+	var r := mini(tr, mini(tw, th) / 2)
 	var corners := [
-		Vector2i(0, 0), Vector2i(w - r, 0),
-		Vector2i(0, h - r), Vector2i(w - r, h - r),
+		Vector2i(0, 0), Vector2i(tw - r, 0),
+		Vector2i(0, th - r), Vector2i(tw - r, th - r),
 	]
 	var centers := [
-		Vector2(r - 0.5, r - 0.5), Vector2(w - r - 0.5, r - 0.5),
-		Vector2(r - 0.5, h - r - 0.5), Vector2(w - r - 0.5, h - r - 0.5),
+		Vector2(r - 0.5, r - 0.5), Vector2(tw - r - 0.5, r - 0.5),
+		Vector2(r - 0.5, th - r - 0.5), Vector2(tw - r - 0.5, th - r - 0.5),
 	]
 	for ci in corners.size():
 		var origin: Vector2i = corners[ci]
@@ -310,26 +320,31 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	# 水平方向也必须锁住：默认 FILL 会让卡片被同一个 VBox 里更宽的兄弟
 	# （比如按钮行）横向拉长，比例就毁了，变成了方卡。
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS if TouchHelper.is_touch_active() else Control.MOUSE_FILTER_STOP
 
 	var c_style := str(UiTheme.v("card_style", "salon"))
 	var is_tarot := c_style == "astrolabe"
 	var is_ukiyo := c_style == "ukiyo"
+	var is_genshin := c_style == "genshin"
 	var style := StyleBoxFlat.new()
 	style.bg_color = UiTheme.c("card_bg", Color("#0B1411"))
 	if is_ukiyo:
 		style.border_color = Color("#140B09")
 		style.set_border_width_all(maxi(3, int(round(4 * sc))))
+	elif is_genshin:
+		style.border_color = Color("#FFF0BD") if is_ace else Color("#E0B85C")
+		style.set_border_width_all(maxi(2, int(round(3 * sc))))
 	else:
 		style.border_color = accent if is_ace else tint
 		style.set_border_width_all(3 if is_ace else 2)
+	var low_gpu := SwitchCompat.is_low_gpu()
 	style.set_corner_radius_all(_corner_px(sc))
-	style.corner_detail = 16
-	style.anti_aliasing = true
+	style.corner_detail = 4 if low_gpu else 16
+	style.anti_aliasing = not low_gpu
 	style.anti_aliasing_size = 1.2
 	style.set_content_margin_all(0)      # 内容铺满整张卡，不留在边框里
 	style.shadow_color = Color(0, 0, 0, 0.5)
-	style.shadow_size = int(round(6 * sc))
+	style.shadow_size = 0 if low_gpu else int(round(6 * sc))
 	style.shadow_offset = Vector2(0, 3)
 	panel.add_theme_stylebox_override("panel", style)
 	# 手牌抬起时要加深阴影，得能拿到这个 stylebox（它每张卡各自一份，可以安全改）
@@ -378,7 +393,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		amt = 0.0
 	# 全局镭射总开关：关闭时所有卡面（含彩蛋与掉落闪卡）统一不显示镭射；
 	# 工坊/截图显式传入 foil_amount >= 0 时除外。
-	if foil_amount < 0.0 and Settings.foil_amount() <= 0.001:
+	if (foil_amount < 0.0 and Settings.foil_amount() <= 0.001) or low_gpu:
 		amt = 0.0
 
 	# ---- 层 1.8：卡面装饰（星盘主题走塔罗勋章；和风主题走花札漆框纹样；沙龙主题走 CardArt）----
@@ -392,6 +407,16 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		hana.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		body.add_child(hana)
 		hana.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	elif is_genshin:
+		var gmed := _GenshinMedallion.new()
+		gmed.tint = tint
+		gmed.accent = accent
+		gmed.accent_hi = accent_hi
+		gmed.tags = GameData.card_tags(card)
+		gmed.is_ace = is_ace
+		gmed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.add_child(gmed)
+		gmed.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	elif is_tarot:
 		var med := _TarotMedallion.new()
 		med.tint = tint
@@ -453,12 +478,25 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		seal_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		seal_box.add_child(seal_lbl)
 		top.add_child(seal_box)
+	elif is_genshin:
+		var gem_box := PanelContainer.new()
+		gem_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var g_sb := UiTheme.make_box(Color("#122242"), Color("#E0B85C"), 6, 1)
+		g_sb.content_margin_left = 5.0 * f_sc
+		g_sb.content_margin_right = 5.0 * f_sc
+		g_sb.content_margin_top = 1.0 * f_sc
+		g_sb.content_margin_bottom = 1.0 * f_sc
+		gem_box.add_theme_stylebox_override("panel", g_sb)
+		var gem_lbl := _stack_label(GameData.TIER_NAMES[tier], f_tier, Color("#FFF0BD"))
+		gem_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gem_box.add_child(gem_lbl)
+		top.add_child(gem_box)
 	else:
 		var tier_label := _stack_label(GameData.TIER_NAMES[tier], f_tier, accent_hi if is_tarot else tint.lightened(0.28))
 		tier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		top.add_child(tier_label)
 
-	if not is_tarot and not is_ukiyo:
+	if not is_tarot and not is_ukiyo and not is_genshin:
 		var art_gap := Control.new()
 		art_gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		art_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -472,7 +510,7 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 		top_vb.add_child(name_label)
 
 	# 2B) 下半区（0.56h ~ 1.0h）：星盘/花札版先画细线 + 左对齐卡名 + 效果；沙龙版直接放效果
-	var has_top_rule := is_tarot or is_ukiyo
+	var has_top_rule := is_tarot or is_ukiyo or is_genshin
 	var bot_top := split_y + (4.0 if has_top_rule else 7.0) * f_sc
 	var bot_h := maxf(24.0, float(h - pad) - bot_top)
 	var bot_vb := VBoxContainer.new()
@@ -540,15 +578,17 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 	var border_w := 3 if is_ace else 2
 	var border_r := _corner_px(sc)
 	var border_key := "%d|%d|%d" % [border_col.to_rgba32(), border_w, border_r]
-	var border: StyleBoxFlat = _card_border_cache.get(border_key)
-	if border == null:
-		border = StyleBoxFlat.new()
-		border.bg_color = Color(0, 0, 0, 0)
-		border.border_color = border_col
-		border.set_border_width_all(border_w)
-		border.set_corner_radius_all(border_r)
-		border.draw_center = false
-		_card_border_cache[border_key] = border
+	var border_tpl: StyleBoxFlat = _card_border_cache.get(border_key)
+	if border_tpl == null:
+		border_tpl = StyleBoxFlat.new()
+		border_tpl.bg_color = Color(0, 0, 0, 0)
+		border_tpl.border_color = border_col
+		border_tpl.set_border_width_all(border_w)
+		border_tpl.set_corner_radius_all(border_r)
+		border_tpl.draw_center = false
+		_card_border_cache[border_key] = border_tpl
+	# 每张卡必须持有独立的 border 实例，否则 _on_card_hover 改 border_color 时所有同色卡会一起亮金框
+	var border: StyleBoxFlat = border_tpl.duplicate()
 
 	var frame := PanelContainer.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -592,7 +632,19 @@ func make_card(card, on_click: Callable, on_hover: Callable = Callable(), sc := 
 
 	panel.mouse_entered.connect(_on_card_hover.bind(border, border_col, true))
 	panel.mouse_exited.connect(_on_card_hover.bind(border, border_col, false))
-	panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
+	panel.gui_input.connect(_on_widget_gui_input.bind(panel, on_click))
+	if on_click.is_valid():
+		panel.focus_mode = Control.FOCUS_ALL
+		var base_bw := border.border_width_left
+		panel.focus_entered.connect(func() -> void:
+			border.border_color = Color("#FFE89C")
+			border.set_border_width_all(maxi(base_bw, 3))
+			panel.pivot_offset = panel.size * 0.5
+			panel.scale = Vector2(1.04, 1.04))
+		panel.focus_exited.connect(func() -> void:
+			border.border_color = border_col
+			border.set_border_width_all(base_bw)
+			panel.scale = Vector2.ONE)
 	if on_hover.is_valid():
 		panel.mouse_entered.connect(on_hover.bind(true))
 		panel.mouse_exited.connect(on_hover.bind(false))
@@ -620,7 +672,7 @@ func make_augment(aug_id: String, on_click: Callable, sc := 1.0) -> Control:
 	panel.pivot_offset = Vector2(float(w) * 0.5, float(h) * 0.5)
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS if TouchHelper.is_touch_active() else Control.MOUSE_FILTER_STOP
 
 	var style := StyleBoxFlat.new()
 	style.bg_color = UiTheme.c("aug_bg", Color("#0B1411"))
@@ -834,7 +886,18 @@ func make_augment(aug_id: String, on_click: Callable, sc := 1.0) -> Control:
 		style.border_color = tint
 		var tw := panel.create_tween()
 		tw.tween_property(panel, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT))
-	panel.gui_input.connect(_on_widget_gui_input.bind(on_click))
+	panel.gui_input.connect(_on_widget_gui_input.bind(panel, on_click))
+	if on_click.is_valid():
+		panel.focus_mode = Control.FOCUS_ALL
+		panel.focus_entered.connect(func() -> void:
+			border.border_color = Color("#FFE59A")
+			style.border_color = Color("#FFE59A")
+			panel.pivot_offset = panel.size * 0.5
+			panel.scale = Vector2(1.04, 1.04))
+		panel.focus_exited.connect(func() -> void:
+			border.border_color = tint
+			style.border_color = tint
+			panel.scale = Vector2.ONE)
 	panel.set_meta("card_style", border)
 	return panel
 
@@ -850,14 +913,56 @@ func _on_aug_hover(style: StyleBoxFlat, tint: Color, hovered: bool) -> void:
 	style.border_color = Color("#FFE59A") if hovered else tint
 
 
-func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
+func _on_widget_gui_input(event: InputEvent, panel: Control, on_click: Callable) -> void:
 	# 有些卡只是「展示用」（比如牌堆详情里的大卡面），传进来的是空 Callable
 	if not on_click.is_valid():
 		return
-	var mb := event as InputEventMouseButton
-	if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		on_click.call_deferred()
-		return
+	TouchHelper.observe_event(event)
+	if TouchHelper.is_touch_active():
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					panel.set_meta("_tap_pos", mb.global_position)
+					panel.set_meta("_tap_dragged", false)
+				elif panel.has_meta("_tap_pos"):
+					var start: Vector2 = panel.get_meta("_tap_pos", Vector2.ZERO)
+					var dragged := bool(panel.get_meta("_tap_dragged", false))
+					panel.remove_meta("_tap_pos")
+					panel.remove_meta("_tap_dragged")
+					if not dragged and start.distance_to(mb.global_position) <= TouchHelper.TAP_SLOP_PX:
+						on_click.call_deferred()
+				return
+		elif event is InputEventMouseMotion and panel.has_meta("_tap_pos"):
+			var mm := event as InputEventMouseMotion
+			var start: Vector2 = panel.get_meta("_tap_pos", Vector2.ZERO)
+			if start.distance_to(mm.global_position) > TouchHelper.TAP_SLOP_PX:
+				panel.set_meta("_tap_dragged", true)
+			return
+		elif event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if st.pressed:
+				panel.set_meta("_tap_pos", st.position)
+				panel.set_meta("_tap_dragged", false)
+			elif panel.has_meta("_tap_pos"):
+				var start: Vector2 = panel.get_meta("_tap_pos", Vector2.ZERO)
+				var dragged := bool(panel.get_meta("_tap_dragged", false))
+				panel.remove_meta("_tap_pos")
+				panel.remove_meta("_tap_dragged")
+				if not dragged and start.distance_to(st.position) <= TouchHelper.TAP_SLOP_PX:
+					on_click.call_deferred()
+			return
+		elif event is InputEventScreenDrag and panel.has_meta("_tap_pos"):
+			var sd := event as InputEventScreenDrag
+			var start: Vector2 = panel.get_meta("_tap_pos", Vector2.ZERO)
+			if start.distance_to(sd.position) > TouchHelper.TAP_SLOP_PX:
+				panel.set_meta("_tap_dragged", true)
+			return
+	else:
+		var mb := event as InputEventMouseButton
+		if mb and mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			on_click.call_deferred()
+			return
 	# 手柄/键盘：卡面进焦点链之后，确认键等价于点它
 	if event.is_action_pressed("ui_accept"):
 		on_click.call_deferred()
@@ -873,10 +978,18 @@ func make_card_back(sc := 1.0) -> Control:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var c_back := str(UiTheme.v("card_style", "salon"))
+	var eq_back := Profile.equipped_back
 	var is_ukiyo_back := c_back == "ukiyo"
 	var is_astro_back := c_back == "astrolabe"
-	var back_r := maxi(3, int(round(6.0 * sc))) if is_ukiyo_back else int(round(16.0 * sc))
-	var bg_tint := Color("#6E1812") if is_ukiyo_back else (Color("#301E4D") if is_astro_back else Color("#6E481A"))
+	var is_genshin_back := UiTheme.active_theme_id == "genshin" or c_back == "genshin"
+	var back_r := maxi(2, int(round(3.0 * sc))) if is_genshin_back else (maxi(3, int(round(6.0 * sc))) if is_ukiyo_back else int(round(16.0 * sc)))
+	var bg_tint := Color("#6E1812") if is_ukiyo_back else (Color("#18305E") if is_genshin_back else (Color("#301E4D") if is_astro_back else Color("#6E481A")))
+	var custom_edge := Color(0, 0, 0, 0)
+	if eq_back != "" and GameData.CARD_BACKS.has(eq_back):
+		var cb: Dictionary = GameData.CARD_BACKS[eq_back]
+		bg_tint = cb["bg"]
+		custom_edge = cb["edge"]
+		c_back = eq_back
 	var bg := TextureRect.new()
 	bg.texture = _art_texture(bg_tint, w, h, back_r)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -890,13 +1003,13 @@ func make_card_back(sc := 1.0) -> Control:
 	inner.position = Vector2(pad, pad)
 	inner.size = Vector2(w - pad * 2.0, h - pad * 2.0)
 	var inner_bw := maxi(1, int(round(sc)))
-	var inner_r := maxi(2, int(round(4.0 * sc))) if is_ukiyo_back else maxi(4, int(round(12.0 * sc)))
+	var inner_r := maxi(2, int(round(2.0 * sc))) if is_genshin_back else (maxi(2, int(round(4.0 * sc))) if is_ukiyo_back else maxi(4, int(round(12.0 * sc))))
 	var inner_key := "%s|%d|%d" % [c_back, inner_bw, inner_r]
 	var inner_sb: StyleBoxFlat = _card_back_inner_cache.get(inner_key)
 	if inner_sb == null:
 		inner_sb = StyleBoxFlat.new()
 		inner_sb.bg_color = Color(0.06, 0.025, 0.02, 0.55) if is_ukiyo_back else (Color(0.04, 0.025, 0.07, 0.55) if is_astro_back else Color(0.03, 0.04, 0.05, 0.45))
-		inner_sb.border_color = Color(0.85, 0.22, 0.16, 0.72) if is_ukiyo_back else (Color(0.69, 0.49, 0.91, 0.65) if is_astro_back else Color(UiTheme.C_GOLD_HI.r, UiTheme.C_GOLD_HI.g, UiTheme.C_GOLD_HI.b, 0.48))
+		inner_sb.border_color = Color(custom_edge.r, custom_edge.g, custom_edge.b, 0.72) if custom_edge.a > 0.0 else (Color(0.85, 0.22, 0.16, 0.72) if is_ukiyo_back else (Color(0.69, 0.49, 0.91, 0.65) if is_astro_back else Color(UiTheme.C_GOLD_HI.r, UiTheme.C_GOLD_HI.g, UiTheme.C_GOLD_HI.b, 0.48)))
 		inner_sb.set_border_width_all(inner_bw)
 		inner_sb.set_corner_radius_all(inner_r)
 		_card_back_inner_cache[inner_key] = inner_sb
@@ -911,7 +1024,7 @@ func make_card_back(sc := 1.0) -> Control:
 	var frame_key := "%s|%d|%d" % [c_back, back_r, frame_sh_sz]
 	var frame_style: StyleBoxFlat = _card_back_frame_cache.get(frame_key)
 	if frame_style == null:
-		var frame_col := Color("#D9A441") if is_ukiyo_back else (Color("#E3C98F") if is_astro_back else Color(0.92, 0.76, 0.44, 0.95))
+		var frame_col := custom_edge if custom_edge.a > 0.0 else (Color("#D9A441") if is_ukiyo_back else (Color("#E3C98F") if is_astro_back else Color(0.92, 0.76, 0.44, 0.95)))
 		frame_style = UiTheme.make_box(Color(0, 0, 0, 0), frame_col, back_r, 2)
 		frame_style.shadow_size = frame_sh_sz
 		frame_style.shadow_color = Color(0, 0, 0, 0.55)
@@ -931,6 +1044,12 @@ func make_card_back(sc := 1.0) -> Control:
 		a_crest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		a_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(a_crest)
+		return root
+	if is_genshin_back or c_back == "genshin":
+		var g_crest := _GenshinBackCrest.new()
+		g_crest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		g_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(g_crest)
 		return root
 
 	# 皇家黑金太阳纹章牌背
@@ -1134,3 +1253,93 @@ class _AstrolabeBackCrest extends Control:
 		loop.append(pts[0])
 		draw_polyline(loop, Color("#F7E2A4"), 1.4, true)
 		draw_circle(c, r * 0.14, Color("#F7E2A4"), true, -1.0, true)
+
+
+## 七圣提瓦特专属卡面：八角切角金框 + 顶部拱窗圣徽 + 四角棱星装饰
+class _GenshinMedallion extends Control:
+	var tint := Color("#F06043")
+	var accent := Color("#E0B85C")
+	var accent_hi := Color("#FFF0BD")
+	var tags: Array = []
+	var is_ace := false
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 24.0 or h < 24.0:
+			return
+		# 1) 八角切角内框（Chamfered Octagon），彻底区别于常规圆角矩形
+		var m := clampf(w * 0.045, 5.0, 8.0)
+		var ch := clampf(w * 0.075, 8.0, 14.0)
+		var oct := PackedVector2Array([
+			Vector2(m + ch, m), Vector2(w - m - ch, m),
+			Vector2(w - m, m + ch), Vector2(w - m, h - m - ch),
+			Vector2(w - m - ch, h - m), Vector2(m + ch, h - m),
+			Vector2(m, h - m - ch), Vector2(m, m + ch),
+			Vector2(m + ch, m),
+		])
+		draw_polyline(oct, Color(accent.r, accent.g, accent.b, 0.72), 1.3, true)
+
+		# 2) 四角棱星金属角花
+		var sr := 4.5
+		for corner in [
+			Vector2(m + ch * 0.45, m + ch * 0.45),
+			Vector2(w - m - ch * 0.45, m + ch * 0.45),
+			Vector2(w - m - ch * 0.45, h - m - ch * 0.45),
+			Vector2(m + ch * 0.45, h - m - ch * 0.45),
+		]:
+			var dia := PackedVector2Array([
+				corner + Vector2(0, -sr), corner + Vector2(sr, 0),
+				corner + Vector2(0, sr), corner + Vector2(-sr, 0),
+			])
+			draw_colored_polygon(dia, accent_hi)
+
+		# 3) 上半区半圆拱窗 + 八芒星元素神之眼核心
+		var c := Vector2(w * 0.5, h * 0.34)
+		var r := minf(w, h) * 0.24
+		draw_arc(c, r * 1.12, PI, TAU, 32, Color(accent.r, accent.g, accent.b, 0.48), 1.2, true)
+		draw_circle(c, r, Color(tint.r, tint.g, tint.b, 0.20), true, -1.0, true)
+		draw_arc(c, r, 0.0, TAU, 40, Color(accent.r, accent.g, accent.b, 0.72), 1.4, true)
+		var star := PackedVector2Array()
+		for i in 8:
+			var ang := float(i) * TAU / 8.0 - PI * 0.5
+			var rad := r * (0.94 if i % 2 == 0 else 0.38)
+			star.append(c + Vector2(cos(ang), sin(ang)) * rad)
+		draw_colored_polygon(star, Color(accent_hi.r, accent_hi.g, accent_hi.b, 0.26))
+		var sloop := PackedVector2Array(star)
+		sloop.append(star[0])
+		draw_polyline(sloop, accent_hi, 1.3, true)
+		draw_circle(c, r * 0.24, tint, true, -1.0, true)
+		draw_circle(c, r * 0.12, accent_hi, true, -1.0, true)
+
+
+## 七圣提瓦特专属牌背：深海蓝金八芒星罗盘与七元素点阵环
+class _GenshinBackCrest extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var r := minf(size.x, size.y) * 0.27
+		if r < 6.0:
+			return
+		draw_circle(c, r, Color(0.28, 0.52, 0.92, 0.22), true, -1.0, true)
+		draw_arc(c, r, 0.0, TAU, 48, Color("#E0B85C"), 1.6, true)
+		draw_arc(c, r * 0.72, 0.0, TAU, 36, Color("#FFF0BD", 0.55), 1.0, true)
+		# 七元素星点环
+		var elem_cols := [
+			Color("#4CD9A4"), Color("#49A8E8"), Color("#F06043"),
+			Color("#B072F5"), Color("#99D94C"), Color("#9BE0FF"), Color("#E0B85C")
+		]
+		for i in 7:
+			var a := float(i) * TAU / 7.0 - PI * 0.5
+			var p := c + Vector2(cos(a), sin(a)) * (r * 0.86)
+			draw_circle(p, maxf(2.0, r * 0.08), elem_cols[i], true, -1.0, true)
+		# 中央四芒星徽
+		var pts := PackedVector2Array()
+		for i in 8:
+			var ang := float(i) * TAU / 8.0 - PI * 0.5
+			var rad := r * (0.64 if i % 2 == 0 else 0.24)
+			pts.append(c + Vector2(cos(ang), sin(ang)) * rad)
+		draw_colored_polygon(pts, Color("#FFF0BD", 0.36))
+		var loop := PackedVector2Array(pts)
+		loop.append(pts[0])
+		draw_polyline(loop, Color("#FFF0BD"), 1.4, true)
+		draw_circle(c, r * 0.12, Color("#FFF0BD"), true, -1.0, true)

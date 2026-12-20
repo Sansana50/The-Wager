@@ -15,6 +15,8 @@ const Profile = preload("res://scripts/profile.gd")
 const GameData = preload("res://scripts/game_data.gd")
 const CardView = preload("res://scripts/card_view.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const PadHints = preload("res://scripts/pad_hints.gd")
+const TouchHelper = preload("res://scripts/touch_helper.gd")
 
 # 合成行里那个「产物预览」的缩放
 const PREVIEW_SC := 0.56
@@ -31,6 +33,8 @@ var _pending := {}
 func _ready() -> void:
 	# 场景一进来就把焦点交给第一个可交互控件，手柄不用先瞎按一下
 	UiTheme.focus_first(self)
+	PadHints.attach(self, [["pad_nav", "移动"], ["ui_accept", "确认"], ["ui_cancel", "返回"]])
+	TouchHelper.attach(self)
 	theme = UiTheme.build_theme()
 	Sfx.setup(self)
 	UiTheme.add_background(self)

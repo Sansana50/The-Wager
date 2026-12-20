@@ -16,10 +16,12 @@ static var PATH := "user://settings.cfg"
 # 一次性演出（收手结算 / 撤离点 / 破产）不吃这个系数 —— 那是节奏点，加速就没意义了。
 const SPEEDS := {"slow": 1.45, "normal": 1.0, "fast": 0.62}
 
-# 手柄布局。auto = 按设备名猜；猜不准时玩家自己选（设备名常常显示成
-# "XInput Controller" 之类，看不出是 Xbox 还是 Switch 手柄）。
+# 手柄图标风格与确认/取消布局。auto = 按设备 VID/PID 与名称自动识别；
+# 识别不准或有个人习惯（如 PS 日版 ○ 确认）时可独立覆写。
+const PAD_GLYPHS := ["auto", "xbox", "ps", "nintendo"]
+const PAD_GLYPH_NAMES := {"auto": "自动识别", "xbox": "Xbox", "ps": "PlayStation", "nintendo": "Switch"}
 const PAD_LAYOUTS := ["auto", "standard", "nintendo"]
-const PAD_LAYOUT_NAMES := {"auto": "自动识别", "standard": "Xbox", "nintendo": "Switch"}
+const PAD_LAYOUT_NAMES := {"auto": "自动识别", "standard": "下键确认 (A/×)", "nintendo": "右键确认 (B/○)"}
 
 # 卡组页「收藏」的排序方式（2026-12-05）。等级是玩家最常找的那一维，做默认。
 const DECK_SORTS := ["level", "value", "tier", "archetype", "name"]
@@ -69,7 +71,9 @@ const LOG_NAMES := {"all": "全部", "brief": "只显示关键"}
 const LOG_KEYWORDS := ["爆", "撤离", "破产", "天赋", "腐蚀", "降级", "Boss"]
 
 static var deck_sort := "level"
+static var pad_glyph := "auto"
 static var pad_layout := "auto"
+static var pad_vibration := true
 # 自定义确认键（-1 = 跟随布局）。有些手柄的 A 键在特定驱动下根本不产生
 # 手柄事件（自检里 B/X/Y/十字键全有、唯独 button 0 没有），那种手柄按什么
 # 都没法确认。这里存玩家实测有反应的那个键，绑到 ui_accept 上。
@@ -92,8 +96,8 @@ static var ui_base := "auto"
 # 0.14/0.26/0.44 三档也是这个量级，改成二值开关时手滑写成了 0.8。
 const UiTheme = preload("res://scripts/ui_theme.gd")
 
-const THEME_MODES := ["salon", "astrolabe", "ukiyo"]
-const THEME_NAMES := {"salon": "黑金沙龙", "astrolabe": "哥特星盘", "ukiyo": "和风花札"}
+const THEME_MODES := ["salon", "astrolabe", "ukiyo", "genshin"]
+const THEME_NAMES := {"salon": "黑金沙龙", "astrolabe": "哥特星盘", "ukiyo": "和风花札", "genshin": "七圣提瓦特"}
 static var theme := "salon"
 
 const FOIL_MODES := {"off": 0.0, "on": 0.30}
@@ -162,8 +166,11 @@ static func load_from_disk(force := false) -> void:
 		return
 	deck_sort = _pick(str(cfg.get_value("feel", "deck_sort", deck_sort)),
 		DECK_SORTS, deck_sort)
+	pad_glyph = _pick(str(cfg.get_value("feel", "pad_glyph", pad_glyph)),
+		PAD_GLYPHS, pad_glyph)
 	pad_layout = _pick(str(cfg.get_value("feel", "pad_layout", pad_layout)),
 		PAD_LAYOUTS, pad_layout)
+	pad_vibration = bool(cfg.get_value("feel", "pad_vibration", pad_vibration))
 	pad_accept_button = clampi(int(cfg.get_value("feel", "pad_accept_button",
 		pad_accept_button)), -1, 20)
 	speed = _pick(str(cfg.get_value("feel", "speed", speed)), SPEEDS.keys(), speed)
@@ -202,7 +209,9 @@ static func save_to_disk() -> void:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("feel", "deck_sort", deck_sort)
+	cfg.set_value("feel", "pad_glyph", pad_glyph)
 	cfg.set_value("feel", "pad_layout", pad_layout)
+	cfg.set_value("feel", "pad_vibration", pad_vibration)
 	cfg.set_value("feel", "pad_accept_button", pad_accept_button)
 	cfg.set_value("feel", "speed", speed)
 	cfg.set_value("feel", "dice", dice)
@@ -227,6 +236,8 @@ static func save_to_disk() -> void:
 
 # 卡面镭射强度（0 = 关）。CardView.make_card() 每次建卡时读一次。
 static func foil_amount() -> float:
+	if OS.has_feature("switch") or OS.has_feature("mobile") or OS.has_feature("android") or OS.get_name().to_lower() == "switch" or ("--switch" in OS.get_cmdline_user_args()):
+		return 0.0
 	return float(FOIL_MODES.get(foil, 0.0))
 
 

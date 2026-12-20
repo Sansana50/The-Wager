@@ -18,6 +18,9 @@ const EnemyPortrait = preload("res://scripts/enemy_portrait.gd")
 const Shot = preload("res://scripts/shot.gd")
 const MainUi = preload("res://scripts/main_ui.gd")
 const Pad = preload("res://scripts/pad.gd")
+const PadHints = preload("res://scripts/pad_hints.gd")
+const TouchHelper = preload("res://scripts/touch_helper.gd")
+const SwitchCompat = preload("res://scripts/switch_compat.gd")
 
 # ---------------- 配色 ----------------
 const C_BG_TOP := Color("#12362A")
@@ -69,6 +72,12 @@ var used_augments: Array = []
 # 0 是「还没掷过」的哨兵。
 var event_at := 0
 var event_pick: Dictionary = {}
+var next_dark_table := false
+var cur_dark_table := false
+var next_bonus_chips := 0
+var safebox_gold_used := false
+var bm_used: Dictionary = {}   # 本撤离点黑市已购项：{"heal": true, "chips": true, "upgrade": true}
+var bm_burn_count := 0         # 本局黑市烧牌次数（整局限 1 次）
 var _continues := 0          # 本局按过几次「继续」（加码用）
 var starter_choices: Array = []
 var combat: Combat = null
@@ -140,7 +149,11 @@ var _hand_tweens: Array = []
 var _touch_mode := false
 var _pad_hand := -1   # 手柄当前选中的手牌（-1 = 没选）
 var _pad_pending := -1   # 手柄第一次按 A 选中的那张，再按一次才打出
+var _deck_overlay_mode := ""
 var _touch_pending := -1
+var _drag_card_idx := -1
+var _drag_start := Vector2.ZERO
+var _drag_active := false
 
 # ---------- 手感层用的「上一帧看得见的值」 ----------
 # 战斗层是同步算完的，界面靠对比这些值才知道"刚刚发生了什么"
@@ -164,7 +177,8 @@ var current_opponent: Dictionary = {}   # combat 不存对手字典，UI 自己�
 var log_box: RichTextLabel
 var log_line: Label
 var log_ui: Object
-var hud: Object        # 牌桌 HUD，scripts/table_hud.gd，运行时 load               # 日志与 ticker（scripts/log_view.gd，运行时 load）
+var hud: Object        # 牌桌 HUD，scripts/table_hud.gd，运行时 load
+var hand_ui: Object    # 手牌交互与悬停预览，scripts/table_hand.gd，运行时 load
 var hand_row: Control   # 扇形手牌：位置由 _layout_hand() 算，不是容器布局
 var bankroll_bar: ProgressBar
 var bankroll_ins_bar: ProgressBar   # 本金条上的蓝色保险段
@@ -197,8 +211,20 @@ func _ready() -> void:
 	# 手柄：按设备名自动选布局（Xbox=标准、Switch=任天堂），插拔时重绑
 	Pad.register()
 	Pad.watch_connection()
-	# 触屏设备上走「点选预览」分支；桌面仍是鼠标悬停那一套
-	_touch_mode = DisplayServer.is_touchscreen_available()
+	PadHints.attach(self, [
+		["ui_accept", "选中/出牌"],
+		["ui_cancel", "取消"],
+		["pad_dealer", "庄家"],
+		["pad_hold", "收手"],
+		["pad_prev_bet", "换档"],
+		["pad_deck", "牌组"],
+		["pad_menu", "设置"],
+	])
+	# 触屏设备上走「点选预览 + 上滑出牌」分支；桌面仍是鼠标悬停那一套
+	_touch_mode = TouchHelper.is_touch_active()
+	TouchHelper.attach(self)
+	TouchHelper.apply_safe_area.call_deferred(ui_margin)
+	SwitchCompat.apply_runtime_perf(get_viewport())
 	Settings.ensure_loaded()
 	Profile.enable_persistence()
 	# 截图/调试：-- foil=off|on 覆盖卡面镭射开关（settings.cfg 里也有这一项）
@@ -238,6 +264,8 @@ func _ready() -> void:
 	log_ui.setup(log_box, log_line, Settings)
 	hud = load("res://scripts/table_hud.gd").new()
 	hud.setup(self)
+	hand_ui = load("res://scripts/table_hand.gd").new()
+	hand_ui.setup(self)
 	# 三个入口：教学局 → 续跑 → 新局。优先级最高的放前面，
 	# 每个分支都要把另一个 request 标志清掉，免得上一次点的按钮串到这一次。
 	var cli_args := OS.get_cmdline_user_args()
@@ -651,6 +679,12 @@ func _reset_run_state() -> void:
 	used_augments = []
 	event_at = 0
 	event_pick = {}
+	next_dark_table = false
+	cur_dark_table = false
+	next_bonus_chips = 0
+	safebox_gold_used = false
+	bm_used = {}
+	bm_burn_count = 0
 	starter_choices = []
 	_continues = 0
 
@@ -747,10 +781,10 @@ func _start_battle() -> void:
 
 	# 牌组必须满 9 张才开打：强杀进程、中途改牌组都可能留下半副牌。
 	# 这里再兜一次底 —— 宁可把玩家送回选牌组，也不让他拿 5 张牌进场。
-	if run_deck.size() != Profile.MAX_DECK:
+	if run_deck.size() < 5:
 		if Profile.ensure_deck_ready():
 			run_deck = GameData.normalize_deck(Profile.active_deck)
-		if run_deck.size() != Profile.MAX_DECK:
+		if run_deck.size() < 5:
 			overlays.show_deck_select()
 			return
 
@@ -790,10 +824,27 @@ func _start_battle() -> void:
 	_shown_hand_size = -1
 
 	log_ui.clear()
+	var opp: Dictionary = stage_fights[fight_index].duplicate(true)
+	cur_dark_table = next_dark_table
+	next_dark_table = false
+	if cur_dark_table:
+		opp["bankroll"] = int(round(float(opp.get("bankroll", 50)) * 1.2))
+		opp["name"] = "【暗注】" + str(opp.get("name", ""))
 	# 第七个参数是战斗内牌序的 seed：从局内 RNG 派生，续跑时靠 rng_state 接上
-	combat.setup(run_deck, run_hp, stage_fights[fight_index], run_augments, stage_index,
+	combat.setup(run_deck, run_hp, opp, run_augments, stage_index,
 		run_hp_max, int(_rng.randi()))
-	current_opponent = stage_fights[fight_index]   # combat 不存对手字典，UI 自己留一份
+	if cur_dark_table:
+		combat.dealer.damage_mult *= 1.15
+	if next_bonus_chips > 0:
+		combat.player.chips += next_bonus_chips
+		next_bonus_chips = 0
+	current_opponent = opp   # combat 不存对手字典，UI 自己留一份
+
+	var bkind := GameData.boss_kind(Profile.mode, stage_index, fight_index)
+	if (bkind == "bigboss" or bkind == "miniboss" or cur_dark_table) and juice != null:
+		Sfx.play("boss")
+		var bmsg := "暗注开局：胜者通吃" if cur_dark_table else ("大庄家亲临牌桌" if bkind == "bigboss" else "小 Boss 坐上牌桌")
+		juice.pop_text(bmsg, get_viewport_rect().size * Vector2(0.5, 0.25), juice.C_GOLD, 22)
 
 
 	_refresh_ui()
@@ -1086,7 +1137,16 @@ func _on_combat_won() -> void:
 	# 先记账再演出：状态必须在 await 之前定下来，
 	# 否则任何同步调用方（比如测试）看到的是「演出还没开始」的旧值。
 	run_hp = maxi(1, combat.player.bankroll)
-	run_loot += _loot_of_slot(fight_index)
+	var base_loot := _loot_of_slot(fight_index)
+	run_loot += base_loot
+	if cur_dark_table:
+		run_loot += int(round(float(base_loot) * 0.6))
+		var dark_card := GameData.roll_loot_card(true, Profile.mode, run_deck, stage_index, _rng)
+		GameData.apply_foil(dark_card, "loot")
+		run_loot_cards.append(dark_card)
+		cur_dark_table = false
+	safebox_gold_used = false
+	bm_used = {}
 	var overkill_gold := 0
 	var overkill_pct := 0
 	if combat != null and combat.last_overkill_excess > 0:
@@ -1094,6 +1154,7 @@ func _on_combat_won() -> void:
 		overkill_pct = combat.last_overkill_pct
 		run_loot += overkill_gold
 	var kind := GameData.boss_kind(Profile.mode, stage_index, fight_index)
+	Profile.record_fight_win(str(current_opponent.get("id", "")), combat.player.multiplier if combat != null else 1.0)
 	fight_index += 1
 	# 每阶段结束都能撤离：新手场前两个阶段没有 Boss，但也得给「战利品 → 撤离」，
 	# 否则那两段只能一路打到底（2026-12-02 用户指出）。
@@ -1153,6 +1214,32 @@ func _on_event_pick(key: String, index: int) -> void:
 						Sfx.play("cash")
 				"augment":
 					_grant_event_augment()
+				"loan":
+					run_loot += 120
+					next_bonus_chips += 2
+					next_dark_table = true
+					Sfx.play("cash")
+				"chips":
+					next_bonus_chips += 3
+					Sfx.play("chip")
+				"gamble":
+					if run_hp > 20:
+						run_hp -= 20
+						run_loot += 80
+						next_dark_table = true
+						Sfx.play("cash")
+				"upgrade":
+					var cands: Array = []
+					for i in run_deck.size():
+						if GameData.card_lv(run_deck[i]) < Profile.MAX_CARD_LV:
+							cands.append(i)
+					if cands.size() > 0:
+						var pick_i: int = cands[_rng.randi() % cands.size()]
+						run_deck[pick_i]["lv"] = GameData.card_lv(run_deck[pick_i]) + 1
+						Sfx.play("fuse")
+					else:
+						run_loot += 60
+						Sfx.play("cash")
 		_:
 			pass
 	_start_battle()
@@ -1195,6 +1282,8 @@ func _on_hand_overflow_picked(indices: Array) -> void:
 
 func _on_combat_busted() -> void:
 	busts_this_fight += 1
+	if not tutorial:
+		Profile.record_bust()
 
 
 # 彩蛋「底牌」：庄家把底牌留在了桌上
@@ -1249,6 +1338,7 @@ func _skip_loot() -> void:
 
 func _on_combat_lost() -> void:
 	Sfx.play("lose")
+	Pad.vibrate(0.50, 0.65, 0.20)
 	Profile.clear_run()   # 这一局已经结束，存档点作废
 	# 教学局输了也不结算 —— 新手不该在学规则的时候掉钱
 	if tutorial:
@@ -1267,6 +1357,9 @@ func _on_combat_lost() -> void:
 		else:
 			# 不是删除：牌组进当铺，下一局起可以按身价的 60% 赎回来
 			Profile.pawn_active_deck()
+	if daily:
+		Profile.record_daily(daily_day, false, stage_index, 0)
+	Profile.record_run_end(false, stage_index, 0)
 	Profile.save_now()
 	overlays.show_game_over()
 
@@ -1351,6 +1444,7 @@ func _open_run_deck() -> void:
 	if overlays == null or input_locked:
 		return
 	input_locked = true
+	_deck_overlay_mode = "deck"
 	_set_hand_lift(-1, Vector2.ZERO)
 	overlays.show_run_deck(run_deck, run_loot_cards, run_loot, run_hp)
 
@@ -1358,16 +1452,19 @@ func _open_run_deck() -> void:
 func _show_run_card(card: Dictionary) -> void:
 	if overlays == null:
 		return
+	_deck_overlay_mode = "card"
 	overlays.show_run_card(card)
 
 
 func _back_to_run_deck() -> void:
 	if overlays == null:
 		return
+	_deck_overlay_mode = "deck"
 	overlays.show_run_deck(run_deck, run_loot_cards, run_loot, run_hp)
 
 
 func _close_run_deck() -> void:
+	_deck_overlay_mode = ""
 	overlays.clear()
 	overlay.visible = false
 	input_locked = false
@@ -1415,6 +1512,7 @@ func _refresh_bar() -> void:
 	_cancel_pulse()
 
 	var kind := GameData.boss_kind(Profile.mode, stage_index, fight_index)
+	Profile.record_fight_win(str(current_opponent.get("id", "")), combat.player.multiplier if combat != null else 1.0)
 	var kind_name := "普通局"
 	if kind == "miniboss":
 		kind_name = "小 Boss"
@@ -1663,327 +1761,65 @@ func _layout_dealer_hand() -> void:
 			c.rotation = rot
 
 
-# 翻一张庄家的牌。中间那一下 scale:x 收到 0.04 换面，
-# 看起来就像牌绕竖轴转了 90° —— 只动 x，不动 y，所以卡片不会跳出牌位。
+# 庄家牌翻面 / 手牌抬起 / 悬停预览已拆至 scripts/table_hand.gd（保留轻量转发供内部与测试调用）
 func _flip_dealer(index: int, show_front: bool) -> void:
-	if index < 0 or index >= dealer_slots.size():
-		return
-	var s: Dictionary = dealer_slots[index]
-	var back := s["back"] as Control
-	var front := s["front"] as Control
-	if back == null or front == null:
-		return
-	if show_front and front.visible:
-		return
-	if not show_front and not front.visible:
-		return
-	# 镜像扇形是左压右，被压住的那张翻过来也只露出三分之一 ——
-	# 悬停的那张必须临时浮到最上层，不然「翻面」等于没翻。
-	var slot := s["slot"] as Control
-	if slot != null:
-		slot.z_index = 100 if show_front else (dealer_slots.size() - 1 - index)
-	var tw := create_tween()
-	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var showing := back if not show_front else front
-	tw.tween_property(showing, "scale:x", 0.04, 0.09)
-	tw.tween_callback(func() -> void:
-		back.visible = not show_front
-		front.visible = show_front)
-	var target := front if show_front else back
-	tw.tween_property(target, "scale:x", 1.0, 0.11)
+	hand_ui.flip_dealer(index, show_front)
 
 
-# 和手牌抬起同一套做法：每帧轮询一次鼠标压着谁，不用 mouse_entered 信号
-# （信号在卡片被重建、被别的控件压住时都会漏，两套驱动一叠就打架）。
 func _dealer_hit_at(mouse: Vector2) -> int:
-	for i in dealer_slots.size():
-		var slot := dealer_slots[i]["slot"] as Control
-		if slot == null or not is_instance_valid(slot):
-			continue
-		if slot.get_global_rect().has_point(mouse):
-			return i
-	return -1
+	return hand_ui.dealer_hit_at(mouse)
 
 
 func _update_dealer_hover(mouse: Vector2) -> void:
-	var hit := _dealer_hit_at(mouse)
-	if hit == _dealer_hover:
-		return
-	if _dealer_hover >= 0:
-		_flip_dealer(_dealer_hover, false)
-	_dealer_hover = hit
-	if hit >= 0:
-		_flip_dealer(hit, true)
+	hand_ui.update_dealer_hover(mouse)
 
 
-# 触屏没有悬停：点一下翻面、再点同一张收起。
-# 桌面走 _update_dealer_hover 的每帧轮询，触屏走这里 —— 两条路分开，
-# 否则「鼠标位置」只是最后一次触摸的残留，牌会一直翻着收不回去。
 func _touch_toggle_dealer(at: Vector2) -> bool:
-	var hit := _dealer_hit_at(at)
-	if hit < 0:
-		return false
-	if _dealer_hover == hit:
-		_flip_dealer(hit, false)
-		_dealer_hover = -1
-	else:
-		if _dealer_hover >= 0:
-			_flip_dealer(_dealer_hover, false)
-		_dealer_hover = hit
-		_flip_dealer(hit, true)
-	return true
+	return hand_ui.touch_toggle_dealer(at)
 
 
-# ------------------------------------------------------------
-#  手牌抬起：鼠标压在哪张，哪张就抽出来放大、往前倾
-#
-#  驱动只有一个：_process 每帧算一次「鼠标现在压着谁」，
-#  和悬停预览共用同一个数据源，所以不会出现两张牌同时抬着。
-# ------------------------------------------------------------
 func _cancel_hand_lift() -> void:
-	for tw in _hand_tweens:
-		if tw != null and tw is Tween and tw.is_valid():
-			tw.kill()
-	_hand_tweens.clear()
-	_hand_hover = -1
+	hand_ui.cancel_hand_lift()
 
 
 func _set_hand_lift(index: int, mouse: Vector2) -> void:
-	if index == _hand_hover:
-		if index >= 0:
-			_apply_hand_tilt(index, mouse)   # 同一张牌：只更新倾斜角
-		return
-	_hand_hover = index
-	for i in hand_slots.size():
-		_animate_hand_slot(i, i == index)
-	if index >= 0:
-		_apply_hand_tilt(index, mouse)
+	hand_ui.set_hand_lift(index, mouse)
 
 
-func _animate_hand_slot(i: int, lifted: bool) -> void:
-	if i < 0 or i >= hand_slots.size():
-		return
-	var s: Dictionary = hand_slots[i]
-	var card := s["card"] as Control
-	var slot := s["slot"] as Control
-	if card == null or slot == null:
-		return
-
-	# 悬停时整排散开：被抬起那张左边的往左滑、右边的往右滑，给抽出来的牌腾位置
-	var base: Vector2 = slot.get_meta("base", slot.position)
-	var spread := 0.0
-	if not lifted and _hand_hover >= 0:
-		spread = HAND_SPREAD * signf(float(i) - float(_hand_hover))
-	var target_slot_pos := Vector2(base.x + spread, base.y)
-
-	var target_scale := HAND_LIFT_SC if lifted else 1.0
-	var target_pos := Vector2(0.0, -HAND_LIFT if lifted else 0.0)
-	var dur := Settings.t(HAND_TWEEN)
-	slot.z_index = Z_CARD_LIFTED if lifted else i   # 抬起来的那张画在整排前面
-
-	if i < _hand_tweens.size() and _hand_tweens[i] != null and _hand_tweens[i] is Tween and _hand_tweens[i].is_valid():
-		_hand_tweens[i].kill()
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(slot, "position", target_slot_pos, dur) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(card, "scale", Vector2.ONE * target_scale, dur) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(card, "position", target_pos, dur) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
-	var style := s["style"] as StyleBoxFlat
-	if style != null:
-		tw.tween_property(style, "shadow_size", HAND_SHADOW_ON if lifted else HAND_SHADOW_OFF, dur)
-		tw.tween_property(style, "shadow_offset", Vector2(0, 9) if lifted else Vector2(0, 3), dur)
-
-	while _hand_tweens.size() <= i:
-		_hand_tweens.append(null)
-	_hand_tweens[i] = tw
-
-
-# 跟手倾斜：鼠标停在卡的左半边就左边往下压，右半边就右边压
-func _apply_hand_tilt(index: int, mouse: Vector2) -> void:
-	if index < 0 or index >= hand_slots.size():
-		return
-	var s: Dictionary = hand_slots[index]
-	var card := s["card"] as Control
-	var slot := s["slot"] as Control
-	if card == null or slot == null:
-		return
-	# 用静止落位框算相对位置 —— 实时 rect 会随抬起/散开动画移动，用它算会抖
-	var r := _hand_slot_rect(index)
-	var t := clampf((mouse.x - r.position.x) / maxf(r.size.x, 1.0), 0.0, 1.0)
-	# 扇形本来就带一个底角，跟手倾斜叠在它上面
-	var base_rot: float = slot.get_meta("rot", 0.0)
-	card.rotation = base_rot + deg_to_rad(HAND_TILT_DEG) * (t - 0.5) * 2.0
-
-
-# ------------------------------------------------------------
-#  悬停预览：把「打出去之后会变成什么」直接写在对应位置上
-#
-#  只由 _process 每帧轮询驱动，不接 mouse_entered / mouse_exited。
-#  原因：这两个信号的到达顺序不可靠 —— 上一张卡的 mouse_exited 迟到时，
-#  会把下一张卡刚亮起来的预览清掉，表现为「悬停某张牌完全没反应」。
-#  轮询只有一个数据源：鼠标现在在哪张卡上，就显示哪张。
-# ------------------------------------------------------------
 func _show_preview(index: int) -> void:
-	if combat == null:
-		return
-	var p := combat.preview_play(index, selected_bet)
-	if p.is_empty():
-		# 这张牌现在打不了（筹码不够 / 回合结束 / 索引已失效）—— 把数值条还原
-		_preview_index = -1
-		_preview_blocked = index
-		_refresh_bar()
-		return
-	_preview_blocked = -1
-	_reset_preview_labels()   # 先把上一张牌的增量擦掉，再写这一张的
-	# 押注卡的成功率要跟着「悬停的是哪张牌」走（加倍 +15%、觉察 −cut 等爆率修正），
-	# 平移进去再重建一次，让 bet_row 用 _hovered_card() 算真实值。
-	if bet_ui != null:
-		bet_ui.rebuild()
-	var b: Dictionary = p["before"]
-	var a: Dictionary = p["after"]
-	# 梭哈（all_or_nothing）在预览里不掷骰（见 combat._previewing）：这里显示的是
-	# 「不含梭哈」的确定值，那一次 ×2 在出牌结算时才叠上去。2026-12-04 用户的要求 ——
-	# 梭哈是独立的一次最终结算，不该因为它把整张数值预览掐掉。
-	multiplier_label.add_theme_font_size_override("font_size", 24)
-	multiplier_label.text = "×%.1f → ×%.1f" % [b["multiplier"], a["multiplier"]]
-	_pulse(multiplier_label)
-	end_turn_button.text = "收手 %d → %d" % [p["damage_before"], p["damage_after"]]
-
-	if int(a["chips"]) != int(b["chips"]):
-		chips_label.text = "筹码 %d → %d" % [b["chips"], a["chips"]]
-		_refresh_chip_dots(int(b["chips"]), combat.player.chip_cap, int(a["chips"]))
-		_pulse(chips_label)
-
-	if int(a["insurance"]) != int(b["insurance"]):
-		# 保险现在是条上的蓝段：预览时先按预估画出来，玩家直接看见「多出这一截」
-		_set_bar_text(bankroll_bar_text, int(a["bankroll"]), int(a["insurance"]),
-			combat.player.max_bankroll, bankroll_ins_bar)
+	hand_ui.show_preview(index)
 
 
-# 梭哈：每张牌 70% 概率让本次倍率涨幅 ×2 —— 预览算出来的「→ ×N」只对一半的出牌成立，
-# 提前摊开就等于替玩家掷骰子。有它的时候倍率/收手不写；筹码/保险照常。
 func _preview_has_random_aug() -> bool:
-	if combat == null:
-		return false
-	return combat.aug_ids.has("all_or_nothing")
+	return hand_ui.preview_has_random_aug()
 
 
-# 当前悬停的那张手牌（没有就返回空字典）——押注卡的成功率按它算卡牌修正
 func _hovered_card() -> Dictionary:
-	if combat == null or _hand_hover < 0 or _hand_hover >= combat.player.hand.size():
-		return {}
-	return combat.player.hand[_hand_hover]
+	return hand_ui.hovered_card()
 
 
-# 预览只写「有变化的那几格」，所以换一张牌之前必须先还原 ——
-# 否则上一张牌的增量会留在屏幕上（从「护盘」移到「压注」时保险还显示 0 → 9）。
 func _reset_preview_labels() -> void:
-	if combat == null:
-		return
-	_cancel_pulse()
-	_set_bar_text(bankroll_bar_text, combat.player.bankroll, combat.player.insurance,
-		combat.player.max_bankroll, bankroll_ins_bar)
-	chips_label.text = "筹码 %d / %d" % [combat.player.chips, combat.player.chip_cap]
-	_refresh_chip_dots(combat.player.chips, combat.player.chip_cap, combat.player.chips)
-	multiplier_label.add_theme_font_size_override("font_size", 46)
-	hud._refresh_multiplier_display()
-	bet_hint_label.text = ""
-	bet_ui.rebuild()
+	hand_ui.reset_preview_labels()
 
 
 func _refresh_chip_dots(cur: int, cap: int, after: int) -> void:
-	if chips_dots_row == null:
-		return
-	for ch in chips_dots_row.get_children():
-		chips_dots_row.remove_child(ch)
-		ch.queue_free()
-	var is_ukiyo := str(UiTheme.v("table_style", "salon")) == "ukiyo"
-	var total := maxi(cap, cur)
-	var dot_sz := 10 if is_ukiyo else 14
-	for i in total:
-		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(dot_sz, dot_sz)
-		dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(2 if is_ukiyo else 7)
-		if i < cur:
-			var spending := i >= after
-			var active_col := UiTheme.c("accent", Color("#D9A441")) if is_ukiyo else UiTheme.c("safe", Color("#3EE68A"))
-			sb.bg_color = UiTheme.c("danger", Color("#E8524A")) if spending else active_col
-			sb.border_color = Color(1.0, 0.92, 0.80, 0.85)
-			sb.set_border_width_all(1)
-		else:
-			sb.bg_color = UiTheme.c("panel_deep", Color(0.05, 0.10, 0.08, 0.8))
-			sb.border_color = UiTheme.c("panel_edge", Color(0.24, 0.42, 0.34, 0.5))
-			sb.set_border_width_all(1)
-		dot.add_theme_stylebox_override("panel", sb)
-		chips_dots_row.add_child(dot)
-
+	hand_ui.refresh_chip_dots(cur, cap, after)
 
 
 func _end_preview() -> void:
-	_preview_index = -1
-	_preview_blocked = -1
-	_set_hand_lift(-1, Vector2.ZERO)
-	_refresh_bar()
-	if bet_ui != null:
-		bet_ui.rebuild()   # 悬停牌一走，押注成功率回到基础值
+	hand_ui.end_preview()
 
 
 func _pulse(label: Label) -> void:
-	if label == null:
-		return
-	var tw := create_tween()
-	tw.set_loops()   # 一直闪到鼠标移开
-	tw.tween_property(label, "modulate", Color(2.0, 1.85, 1.15), 0.28)
-	tw.tween_property(label, "modulate", Color.WHITE, 0.38)
-	_pulse_tweens.append(tw)
+	hand_ui.pulse(label)
 
 
 func _cancel_pulse() -> void:
-	for tw in _pulse_tweens:
-		if tw != null and tw.is_valid():
-			tw.kill()
-	_pulse_tweens.clear()
-	for l in [multiplier_label, chips_label, bet_hint_label]:
-		if l != null:
-			l.modulate = Color.WHITE
+	hand_ui.cancel_pulse()
 
 
-# 悬停预览的唯一数据源：每帧看鼠标压在哪张手牌上。
-# 只有一个判断点，所以不存在「谁先把谁清掉」的问题。
 func _process(_delta: float) -> void:
-	# 触屏点选预览：手指离开后鼠标位置不再更新，别让轮询把选中的预览清掉
-	if _touch_mode and _touch_pending >= 0:
-		return
-	var mouse := get_global_mouse_position()
-	# 触屏不拿「鼠标位置」驱动庄家牌翻面：那个位置只是最后一次触摸的残留，
-	# 会让牌一直翻着、第二次点也收不回去。触屏走 _unhandled_input 的点击切换。
-	if not _touch_mode:
-		_update_dealer_hover(mouse)   # 庄家的牌背面朝上，悬停才翻面
-	if _preview_forced or combat == null or hand_row == null:
-		return
-	# 回合结束 / 战斗结束 / 动画锁输入时，预览没有意义
-	if not combat.player_turn_active or combat.finished or input_locked:
-		if _preview_index >= 0:
-			_end_preview()
-		_set_hand_lift(-1, Vector2.ZERO)
-		return
-
-	# 设置里可以关掉悬停预览（有人不适应整排数字一直闪）——
-	# 但「把卡抽出来」这层手感不吃这个开关，它不闪数字，只是卡在动。
-	if not Settings.hover_preview:
-		if _preview_index >= 0:
-			_end_preview()
-		_set_hand_lift(_preview_hit(mouse), mouse)
-		return
-
-	_update_preview_at(mouse)
+	hand_ui.process_hover()
 
 
 # ------------------------------------------------------------
@@ -2014,126 +1850,31 @@ func select_bet(bet: int) -> void:
 	selected_bet = b
 	# 记到最后一次的档位：卡店 / 卡组页的卡面按它算真数字
 	Settings.last_bet = b
+	var keep_hand := _pad_hand
+	var keep_pending := _pad_pending
 	_refresh_ui()
+	if keep_hand >= 0 and combat != null and keep_hand < combat.player.hand.size():
+		_pad_hand = keep_hand
+		_pad_pending = keep_pending if keep_pending < combat.player.hand.size() else -1
+		_start_touch_preview(_pad_hand)
 	if tutorial and tut_step == 0 and (tut_lesson == 1 or tut_lesson == 3):
 		_tut_enter(1)
 
 
-# 命中检测 + 状态切换。抽出来是为了能脱离鼠标事件直接测。
 func _preview_hit(mouse: Vector2) -> int:
-	if hand_row == null:
-		return -1
-	# 已经抬起的那张优先：它放大后盖住了右边的邻居，如果不优先，
-	# 判定会跳到邻居身上，两张牌来回抢（表现为一上一下地抖）。
-	# 切换只认「静止落位框」：它不随抬起/散开动画移动，鼠标在交界处不会一帧换一张。
-	if _hand_hover >= 0 and _hand_hover < hand_slots.size():
-		if _hand_hit_at(_hand_hover, mouse, true):
-			return _hand_hover
-		for i in range(hand_slots.size() - 1, -1, -1):
-			if i != _hand_hover and _hand_hit_at(i, mouse, true):
-				return i
-		# 都不在静止框里：还在抬起那张的放大/散开范围（静止框外扩 24px）就保持，
-		# 移出去才放下 —— 否则鼠标刚出框、卡一缩，又落回框外/框内来回抖。
-		if _hand_slot_rect(_hand_hover).grow(24.0).has_point(mouse):
-			return _hand_hover
-		return -1
-	# 没有抬起的牌：静止框优先，卡角（旋转后伸出槽位的几像素）用多边形兜底
-	for i in range(hand_slots.size() - 1, -1, -1):
-		if _hand_hit_at(i, mouse):
-			return i
-	return -1
+	return hand_ui.preview_hit(mouse)
 
 
-# 一张牌的命中范围 = 静止落位框（左右各放 8px）∪ 卡片抬起后的真实形状。
-#
-# 以前这里并的是「旋转后的轴对齐包围盒」。问题在于：手牌是扇形排布的，
-# 边上那几张带着 9° 倾斜、抬起后还放大到 1.25 倍，它们的 AABB 比真实形状
-# 大出 10~15%，相邻两张的 AABB 在底部交界处互相覆盖。鼠标停在那条缝里，
-# 两张牌就来回抢 hover —— 玩家报的「从牌上移到这个位置卡牌会抖动」就是它。
-# 改成四角多边形判定之后，AABB 的虚胖部分不再参与，交界处不抢了。
-# 一张手牌的「静止落位框」：槽位最终停下的位置（不含抬起/散开动画的位移）。
-# 命中判定必须用它 —— 用 get_global_rect() 会在动画过程中每帧移动，
-# 鼠标停在两张牌交界处时会一帧命中、一帧落空，表现为卡牌来回抖（2026-12-02 用户报）。
 func _hand_slot_rect(i: int) -> Rect2:
-	if hand_row == null or i < 0 or i >= hand_slots.size():
-		return Rect2()
-	var slot := hand_slots[i]["slot"] as Control
-	if slot == null:
-		return Rect2()
-	var base: Vector2 = slot.get_meta("base", slot.position)
-	var off := slot.position - base
-	return Rect2(slot.get_global_rect().position - off, slot.size)
-
-
-func _hand_hit_at(i: int, mouse: Vector2, box_only := false) -> bool:
-	var r := _hand_slot_rect(i)
-	if r.size == Vector2.ZERO:
-		return false
-	# 左右只各放 2px：放 8px 时，叠放间距压到 80px 后相邻牌判定区互相覆盖，
-	# 鼠标停在右边那张的左上角会先命中邻居（倒序扫描）。2px 只补亚像素缝。
-	if r.grow_individual(2.0, 0.0, 2.0, 0.0).has_point(mouse):
-		return true
-	if box_only:
-		return false
-	var slot := hand_slots[i]["slot"] as Control
-	if slot != null and slot.get_child_count() > 0:
-		var card := slot.get_child(0) as Control
-		if card != null:
-			return _rotated_poly_hit(card, mouse)
-	return false
-
-
-# 点在「旋转 + 缩放过的矩形」里面吗：把四角变换到屏幕空间，逐个叉积看是否同号
-func _rotated_poly_hit(c: Control, mouse: Vector2) -> bool:
-	var xf := c.get_global_transform()
-	var r := Rect2(Vector2.ZERO, c.size)
-	var pts: Array[Vector2] = [
-		xf * r.position,
-		xf * Vector2(r.end.x, r.position.y),
-		xf * r.end,
-		xf * Vector2(r.position.x, r.end.y),
-	]
-	var side := 0.0
-	for i in 4:
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % 4]
-		var cross := (b - a).cross(mouse - a)
-		if absf(cross) < 0.001:
-			continue
-		if side == 0.0:
-			side = signf(cross)
-		elif signf(cross) != side:
-			return false
-	return true
+	return hand_ui.hand_slot_rect(i)
 
 
 func _update_preview_at(mouse: Vector2) -> void:
-	if combat == null or hand_row == null:
-		return
-	var hit := _preview_hit(mouse)
-	_set_hand_lift(hit, mouse)
-	if hit == _preview_index:
-		return
-	if hit < 0:
-		_end_preview()
-		return
-	# 这张牌打不了 —— 已经试过了，鼠标不动就别每帧重试（否则会每帧刷一遍数值条）
-	if hit == _preview_blocked:
-		return
-	_preview_index = hit
-	_show_preview(hit)
+	hand_ui.update_preview_at(mouse)
 
 
-# 触屏方案 A：第一下点牌 = 选中并显示预览；同一张再点才打出。
-# 手牌槽位命中框和悬停共用，所以这里直接按 index 抬牌，不依赖鼠标位置。
 func _start_touch_preview(index: int) -> void:
-	if hand_row == null or index < 0 or index >= hand_slots.size():
-		return
-	_set_hand_lift(index, _hand_slot_rect(index).get_center())
-	if _preview_index == index:
-		return
-	_preview_index = index
-	_show_preview(index)
+	hand_ui.start_touch_preview(index)
 
 
 # 手柄战斗操作（任天堂布局：A=确认、B=取消、X=翻看庄家、Y=收手、肩键=押注档）
@@ -2150,9 +1891,9 @@ func _pad_action(action: StringName) -> void:
 		&"ui_right":
 			_pad_move_hand(1)
 		&"ui_up":
-			_pad_bet(1)
-		&"ui_down":
 			_pad_bet(-1)
+		&"ui_down":
+			_pad_bet(1)
 		&"pad_prev_bet":
 			_pad_bet(-1)
 		&"pad_next_bet":
@@ -2163,6 +1904,8 @@ func _pad_action(action: StringName) -> void:
 			_pad_cycle_dealer()
 		&"pad_deck":
 			_open_run_deck()
+		&"pad_menu":
+			_open_settings_overlay()
 
 
 func _pad_accept() -> void:
@@ -2204,7 +1947,6 @@ func _pad_move_hand(dir: int) -> void:
 
 func _pad_bet(dir: int) -> void:
 	var b := clampi(selected_bet + dir, 1, 3)
-	_pad_pending = -1
 	select_bet(b)
 
 
@@ -2251,6 +1993,7 @@ func _play_card_at(index: int) -> void:
 	# 反过来的话手牌已经被重建了，那张卡早就不在了，飞不出来。
 	_spawn_play_fx(index)
 	Sfx.play("card")
+	Pad.vibrate(0.22, 0.0, 0.06)
 	# 骰子判定：先掷出这一手的值，战斗用它来判 —— 所以屏幕上的点数和结果一定一致。
 	# 判定概率含卡牌修正（例如「加倍」会额外降成功率），所以骰子读的是 combat 的实算值。
 	if tutorial and tut_step <= 2:
@@ -2264,7 +2007,11 @@ func _play_card_at(index: int) -> void:
 	log_ui.set_hold(true)
 	# 从这里到骰子落定，面板一律不刷（见 _ui_frozen 的注释）
 	_ui_frozen = true
+	if not tutorial and index >= 0 and index < combat.player.hand.size():
+		Profile.record_card_play(GameData.card_id(combat.player.hand[index]))
 	combat.play_card(index, bet)
+	if not tutorial and combat != null and combat.player.multiplier > float(Profile.stats.get("max_mult", 1.0)):
+		Profile.stats["max_mult"] = combat.player.multiplier
 	if combat == null:
 		_ui_frozen = false
 		input_locked = false
@@ -2298,6 +2045,7 @@ func _play_card_at(index: int) -> void:
 # 爆牌反馈：让玩家看见发生了什么
 func _play_bust_fx() -> void:
 	Sfx.play("bust")
+	Pad.vibrate(0.45, 0.55, 0.16)
 	_flash(Color("#C0392B"))
 	_shake()
 	_big_text("爆 了")
@@ -2433,6 +2181,103 @@ func _on_augment_clicked(id: String) -> void:
 
 
 
+func _continue_dark_run() -> void:
+	next_dark_table = true
+	_continue_run()
+
+
+func safebox_send_half_gold() -> bool:
+	if safebox_gold_used or run_loot < 40:
+		return false
+	var gross := run_loot / 2
+	var fee := GameData.safebox_gold_fee(gross)
+	var net := maxi(1, gross - fee)
+	run_loot -= gross
+	Profile.bank += net
+	Profile.save_now()
+	safebox_gold_used = true
+	Sfx.play("cash")
+	return true
+
+
+func safebox_send_card(loot_idx: int) -> bool:
+	if loot_idx < 0 or loot_idx >= run_loot_cards.size():
+		return false
+	var card: Dictionary = run_loot_cards[loot_idx]
+	var fee := GameData.safebox_card_fee(card)
+	if run_loot < fee:
+		return false
+	run_loot -= fee
+	run_loot_cards.remove_at(loot_idx)
+	Profile.add_to_collection([card])
+	Sfx.play("cash")
+	return true
+
+
+func swap_loot_into_deck(loot_idx: int, deck_idx: int) -> bool:
+	if loot_idx < 0 or loot_idx >= run_loot_cards.size():
+		return false
+	if deck_idx < 0 or deck_idx >= run_deck.size():
+		return false
+	var new_card: Dictionary = run_loot_cards[loot_idx]
+	var new_id := GameData.card_id(new_card)
+	var cnt := 0
+	for i in run_deck.size():
+		if i != deck_idx and GameData.card_id(run_deck[i]) == new_id:
+			cnt += 1
+	if cnt >= Profile.MAX_SAME_CARD:
+		return false
+	run_deck[deck_idx] = GameData.normalize(new_card)
+	run_loot_cards.remove_at(loot_idx)
+	Sfx.play("card")
+	return true
+
+
+func blackmarket_heal() -> bool:
+	if bm_used.has("heal") or run_loot < 140 or run_hp >= run_hp_max:
+		return false
+	run_loot -= 140
+	run_hp = mini(run_hp_max, run_hp + 40)
+	bm_used["heal"] = true
+	Sfx.play("cash")
+	return true
+
+
+func blackmarket_chips() -> bool:
+	if bm_used.has("chips") or run_loot < 120:
+		return false
+	run_loot -= 120
+	next_bonus_chips += 2
+	bm_used["chips"] = true
+	Sfx.play("chip")
+	return true
+
+
+func blackmarket_upgrade(deck_idx: int) -> bool:
+	if bm_used.has("upgrade") or run_loot < 180 or deck_idx < 0 or deck_idx >= run_deck.size():
+		return false
+	var lv := GameData.card_lv(run_deck[deck_idx])
+	if lv >= Profile.MAX_CARD_LV:
+		return false
+	run_loot -= 180
+	run_deck[deck_idx]["lv"] = lv + 1
+	bm_used["upgrade"] = true
+	Sfx.play("fuse")
+	return true
+
+
+func blackmarket_burn(deck_idx: int) -> bool:
+	if bm_burn_count >= 1 or run_loot < 160 or run_deck.size() <= 7:
+		return false
+	if deck_idx < 0 or deck_idx >= run_deck.size():
+		return false
+	run_loot -= 160
+	run_deck.remove_at(deck_idx)
+	bm_burn_count += 1
+	Sfx.play("bust")
+	return true
+
+
 func _continue_run() -> void:
 	# 阶段无尽：只要玩家还敢往下走，就一直开。敌人按阶段加厚
 	# （scale_opponent 每阶段 +28% 本金、每 3 阶段 +1 筹码；伤害 +6%/阶段），
@@ -2448,6 +2293,7 @@ func _continue_run() -> void:
 
 func _do_extract() -> void:
 	Sfx.play("win")
+	Pad.vibrate(0.30, 0.25, 0.12)
 	# 每日挑战：首次撤离算通关，额外奖励一笔 —— 只在这一天第一次算
 	if daily and not Profile.daily_done_on(daily_day):
 		run_loot += GameData.DAILY_BONUS
@@ -2476,10 +2322,19 @@ func _do_extract() -> void:
 		Profile.best_score = score
 	var streak_now := Profile.streak + 1
 	Profile.streak = streak_now
+	if daily:
+		Profile.record_daily(daily_day, true, stage_index, earned)
+	var new_achs := Profile.record_run_end(true, stage_index, earned)
 	run_loot = 0
 	run_loot_cards = []
 	Profile.clear_run()   # 这一局已经结束，存档点作废
 	Profile.save_now()
+	if new_achs.size() > 0:
+		Sfx.play("unlock")
+		var names: Array = []
+		for a in new_achs:
+			names.append(str(a["name"]))
+		juice.pop_text("解锁里程碑：" + "、".join(names), get_viewport_rect().size * Vector2(0.5, 0.28), juice.C_GOLD, 24)
 	overlays.show_extract_summary(earned, cards_carried, forged, score, is_record, streak_now)
 
 
@@ -2517,6 +2372,33 @@ func _restart() -> void:
 # Esc：只关自己打开的面板，绝不「返回主页」。
 # 战斗里按一下 Esc 就把进行中的一局连牌组一起丢掉，是比「没反应」坏得多的体验。
 func _input(event: InputEvent) -> void:
+	var was_pad := Pad.is_pad_mode()
+	Pad.observe_input(event)
+	TouchHelper.observe_event(event)
+	if not _touch_mode and TouchHelper.is_touch_active():
+		_touch_mode = true
+	if was_pad and not Pad.is_pad_mode() and _pad_hand >= 0:
+		_pad_hand = -1
+		_pad_pending = -1
+	if _touch_mode and _handle_touch_drag(event):
+		return
+	# 局内设置面板打开时，手柄交给它：里面要捕获「确认键」，
+	# 被这里抢走的话那个功能永远录不到键。
+	if settings_panel != null and is_instance_valid(settings_panel):
+		return
+	if event.is_action_pressed("pad_menu") and (overlay == null or not overlay.visible):
+		_open_settings_overlay()
+		get_viewport().set_input_as_handled()
+		return
+	if overlay != null and overlay.visible and _deck_overlay_mode != "":
+		if _deck_overlay_mode == "card" and event.is_action_pressed("ui_cancel"):
+			_back_to_run_deck()
+			get_viewport().set_input_as_handled()
+			return
+		if _deck_overlay_mode == "deck" and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_deck")):
+			_close_run_deck()
+			get_viewport().set_input_as_handled()
+			return
 	# 战斗进行中优先把手柄交给战斗操作：押注按钮拿到焦点后，焦点导航会抢走
 	# 方向键（玩家会感觉「手柄在战斗里没用」）。菜单/面板仍走焦点导航。
 	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
@@ -2525,15 +2407,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if overlay != null and overlay.visible:
 		return
-	# 局内设置面板打开时，手柄交给它：里面要捕获「确认键」（按一个键设成确认），
-	# 被这里抢走的话那个功能永远录不到键。
-	if settings_panel != null and is_instance_valid(settings_panel):
-		return
 	var pad_action := Pad.handle_event(event)
-	if pad_action == &"":
+	if pad_action != &"":
+		_pad_action(pad_action)
+		get_viewport().set_input_as_handled()
 		return
-	_pad_action(pad_action)
-	get_viewport().set_input_as_handled()
+	# 节流期或未过死区的左摇杆事件也要在战斗内消费，防止漏给 GUI 焦点系统抢焦点。
+	if Pad.should_consume_in_combat(event):
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2551,7 +2432,125 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 	if not event.is_action_pressed("ui_cancel"):
+		# PC 端战斗快捷键（非覆盖层 / 非锁输入时生效）
+		if event is InputEventKey and event.pressed and not event.echo:
+			var k := event as InputEventKey
+			if combat != null and not combat.finished and not input_locked and not (overlay != null and overlay.visible) and (settings_panel == null or not is_instance_valid(settings_panel)):
+				match k.keycode:
+					KEY_1:
+						select_bet(1)
+						get_viewport().set_input_as_handled()
+						return
+					KEY_2:
+						select_bet(2)
+						get_viewport().set_input_as_handled()
+						return
+					KEY_3:
+						select_bet(3)
+						get_viewport().set_input_as_handled()
+						return
+					KEY_SPACE:
+						_on_end_turn_pressed()
+						get_viewport().set_input_as_handled()
+						return
+					KEY_TAB:
+						if not tutorial and overlays != null:
+							overlays.show_run_deck(run_deck, run_loot_cards, run_loot, run_hp)
+							get_viewport().set_input_as_handled()
+							return
+					KEY_Q:
+						_pad_move_hand(-1)
+						get_viewport().set_input_as_handled()
+						return
+					KEY_E:
+						_pad_move_hand(1)
+						get_viewport().set_input_as_handled()
+						return
 		return
 	if settings_panel != null and is_instance_valid(settings_panel):
 		get_viewport().set_input_as_handled()
 		_close_settings()
+
+
+func _handle_touch_drag(event: InputEvent) -> bool:
+	if combat == null or combat.finished or not combat.player_turn_active or input_locked:
+		_drag_card_idx = -1
+		_drag_active = false
+		return false
+	if (overlay != null and overlay.visible) or (settings_panel != null and is_instance_valid(settings_panel)):
+		_drag_card_idx = -1
+		_drag_active = false
+		return false
+
+	var is_press := false
+	var is_release := false
+	var is_move := false
+	var pos := Vector2.ZERO
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return false
+		pos = mb.global_position
+		is_press = mb.pressed
+		is_release = not mb.pressed
+	elif event is InputEventMouseMotion:
+		pos = (event as InputEventMouseMotion).global_position
+		is_move = true
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		pos = st.position
+		is_press = st.pressed
+		is_release = not st.pressed
+	elif event is InputEventScreenDrag:
+		pos = (event as InputEventScreenDrag).position
+		is_move = true
+	else:
+		return false
+
+	if is_press:
+		var hit: int = _preview_hit(pos)
+		if hit >= 0 and hit < hand_slots.size():
+			_drag_card_idx = hit
+			_drag_start = pos
+			_drag_active = false
+		else:
+			_drag_card_idx = -1
+			_drag_active = false
+		return false
+
+	if is_move and _drag_card_idx >= 0 and _drag_card_idx < hand_slots.size():
+		var dy := pos.y - _drag_start.y
+		if not _drag_active and _drag_start.distance_to(pos) > TouchHelper.TAP_SLOP_PX:
+			_drag_active = true
+			_touch_pending = _drag_card_idx
+			_start_touch_preview(_drag_card_idx)
+		if _drag_active:
+			var card_node := hand_slots[_drag_card_idx]["card"] as Control
+			if card_node != null and is_instance_valid(card_node):
+				card_node.position.y = clampf(-HAND_LIFT + dy, -140.0, 20.0)
+			if dy <= -55.0:
+				bet_hint_label.text = "松手打出"
+			else:
+				bet_hint_label.text = "上滑打出"
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+
+	if is_release and _drag_card_idx >= 0:
+		var idx := _drag_card_idx
+		var was_dragging := _drag_active
+		var dy := pos.y - _drag_start.y
+		_drag_card_idx = -1
+		_drag_active = false
+		if was_dragging:
+			get_viewport().set_input_as_handled()
+			if dy <= -55.0:
+				_touch_pending = idx
+				_play_card_at(idx)
+			else:
+				_touch_pending = -1
+				_end_preview()
+				_set_hand_lift(-1, Vector2.ZERO)
+				bet_hint_label.text = ""
+			return true
+	return false

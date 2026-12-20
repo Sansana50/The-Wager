@@ -68,7 +68,7 @@ func _run() -> void:
 	await process_frame
 	var gear: Button = null
 	for child in menu_node.get_children():
-		if child is Button and str(child.text) == "⚙":
+		if child is Button and (str(child.text) == "⚙" or str(child.tooltip_text) == "设置"):
 			gear = child
 	check(gear != null, "主页有设置齿轮")
 	if gear != null:

@@ -1132,6 +1132,30 @@ const EVENTS := [
 		"title": "洗手间的老头",
 		"body": "「小子，你这套打法我看了一晚上。」\n他递过来一样东西，「别问哪来的。」",
 	},
+	{
+		"id": "loan",
+		"kind": "loan",
+		"title": "地下放贷人",
+		"body": "桌角戴墨镜的男人把一叠筹码推过来：\n「先拿去用，利息算在下一桌庄家头上。」",
+	},
+	{
+		"id": "chip_boost",
+		"kind": "chips",
+		"title": "私藏筹码",
+		"body": "发牌员趁人不注意，往你手心多塞了几枚筹码。\n「手气好就多押两把。」",
+	},
+	{
+		"id": "blood_gamble",
+		"kind": "gamble",
+		"title": "桌下加码",
+		"body": "对面敲了敲桌面：「敢不敢拿 20 点本金赌下一桌的暗注？」",
+	},
+	{
+		"id": "tune_deck",
+		"kind": "upgrade",
+		"title": "老匠人修牌",
+		"body": "角落里的老匠人接过你的牌摩挲片刻：\n「边角有点毛了，我免费帮你修一张。」",
+	},
 ]
 
 
@@ -2135,3 +2159,75 @@ static func daily_seed_for(date: String) -> int:
 		h = (h ^ date.unicode_at(i)) * 16777619
 		h = h & 0x7fffffff
 	return h
+
+
+# ------------------------------------------------------------
+#  词条加工（局外重铸 / 转移）
+# ------------------------------------------------------------
+const TRANSFER_AFFIX_COST := 100
+
+
+static func reforge_cost(card) -> int:
+	var tier := card_tier(card_id(card))
+	var idx := clampi(tier - 1, 0, TIER_PRICE.size() - 1)
+	return int(TIER_PRICE[idx])
+
+
+static func roll_affix_excluding(exclude: String, rng: RandomNumberGenerator = null) -> String:
+	var r := _rand(rng)
+	var keys := AFFIXES.keys()
+	var pool: Array = []
+	for k in keys:
+		if str(k) != exclude:
+			pool.append(str(k))
+	if pool.is_empty():
+		return ""
+	return str(pool[r.randi() % pool.size()])
+
+
+# ------------------------------------------------------------
+#  撤离点保险箱（提前寄回银行）
+# ------------------------------------------------------------
+const SAFEBOX_FEE_RATIO := 0.25
+
+
+static func safebox_gold_fee(amount: int) -> int:
+	if amount <= 0:
+		return 0
+	return maxi(10, int(round(float(amount) * SAFEBOX_FEE_RATIO)))
+
+
+static func safebox_card_fee(card) -> int:
+	return maxi(15, int(round(float(card_price(card)) * SAFEBOX_FEE_RATIO)))
+
+
+# ------------------------------------------------------------
+#  挑战里程碑与专属卡背
+# ------------------------------------------------------------
+const CARD_BACKS := {
+	"": {"name": "主题默认", "bg": Color(0, 0, 0, 0), "edge": Color(0, 0, 0, 0)},
+	"obsidian_gold": {"name": "金边黑曜", "bg": Color("#14151A"), "edge": Color("#E5B85C")},
+	"crimson_velvet": {"name": "绯红丝绒", "bg": Color("#5C1216"), "edge": Color("#F0C26E")},
+	"jade_dragon": {"name": "皇家翡翠", "bg": Color("#0C3D2C"), "edge": Color("#7BE0AD")},
+	"abyss_violet": {"name": "深渊紫金", "bg": Color("#24123D"), "edge": Color("#C98BFF")},
+	"star_compass": {"name": "星辰罗盘", "bg": Color("#132742"), "edge": Color("#99D1FF")},
+}
+
+const ACHIEVEMENTS := [
+	{"id": "first_extract", "name": "初尝甜头", "desc": "成功撤离 1 次", "reward_back": ""},
+	{"id": "streak_3", "name": "连战连捷", "desc": "连续撤离 3 局", "reward_back": "obsidian_gold"},
+	{"id": "streak_5", "name": "赌场常客", "desc": "连续撤离 5 局", "reward_back": "crimson_velvet"},
+	{"id": "deep_3", "name": "深潜者", "desc": "到达第 3 阶段并撤离", "reward_back": ""},
+	{"id": "deep_5", "name": "无尽深渊", "desc": "到达第 5 阶段并撤离", "reward_back": "abyss_violet"},
+	{"id": "mult_20", "name": "倍率狂人", "desc": "单场倍率达到 ×20.0 以上", "reward_back": ""},
+	{"id": "rich_5000", "name": "金库大亨", "desc": "银行存款达到 5000 金", "reward_back": "jade_dragon"},
+	{"id": "daily_3", "name": "每日打卡", "desc": "累计通关 3 次每日挑战", "reward_back": "star_compass"},
+	{"id": "boss_10", "name": "庄家克星", "desc": "累计击败 10 名对手", "reward_back": ""},
+]
+
+
+static func achievement_by_id(id: String) -> Dictionary:
+	for a in ACHIEVEMENTS:
+		if str(a.get("id", "")) == id:
+			return a
+	return {}

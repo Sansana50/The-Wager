@@ -653,9 +653,23 @@ func _on_widget_gui_input(event: InputEvent, on_click: Callable) -> void:
 func _make_focusable(panel: Control, style: StyleBoxFlat, first := false,
 		base_border: Color = Color.TRANSPARENT) -> void:
 	var base: Color = base_border if base_border.a > 0.0 else style.border_color
+	var base_w := style.border_width_left
+	var base_shadow_col := style.shadow_color
+	var base_shadow_sz := style.shadow_size
 	panel.focus_mode = Control.FOCUS_ALL
-	panel.focus_entered.connect(func() -> void: style.border_color = UiTheme.C_GOLD)
-	panel.focus_exited.connect(func() -> void: style.border_color = base)
+	panel.focus_entered.connect(func() -> void:
+		style.border_color = Color("#FFE89C")
+		style.set_border_width_all(maxi(base_w, 3))
+		style.shadow_color = Color(1.0, 0.84, 0.35, 0.60)
+		style.shadow_size = maxi(base_shadow_sz, 12)
+		panel.pivot_offset = panel.size * 0.5
+		panel.scale = Vector2(1.04, 1.04))
+	panel.focus_exited.connect(func() -> void:
+		style.border_color = base
+		style.set_border_width_all(base_w)
+		style.shadow_color = base_shadow_col
+		style.shadow_size = base_shadow_sz
+		panel.scale = Vector2.ONE)
 	if first:
 		panel.call_deferred("grab_focus")
 
@@ -808,7 +822,11 @@ func show_event(ev: Dictionary, loot: Array, on_pick: Callable) -> void:
 	var kind := str(ev.get("kind", ""))
 	var kind_tag := "✦ 牌桌奇遇 · 交易" if kind == "sell" else (
 		"✦ 牌桌奇遇 · 意外之财" if kind == "gold" else (
-		"✦ 牌桌奇遇 · 酒馆歇脚" if kind == "heal" else "✦ 牌桌奇遇 · 神秘馈赠"))
+		"✦ 牌桌奇遇 · 酒馆歇脚" if kind == "heal" else (
+		"✦ 牌桌奇遇 · 地下借贷" if kind == "loan" else (
+		"✦ 牌桌奇遇 · 筹码补给" if kind == "chips" else (
+		"✦ 牌桌奇遇 · 桌下对赌" if kind == "gamble" else (
+		"✦ 牌桌奇遇 · 匠人修牌" if kind == "upgrade" else "✦ 牌桌奇遇 · 神秘馈赠"))))))
 	var kind_col := Color("#DFB45A") if kind == "sell" or kind == "gold" else (Color("#32D486") if kind == "heal" else Color("#AC66F5"))
 
 	var card_panel := PanelContainer.new()
@@ -920,6 +938,18 @@ func show_event(ev: Dictionary, loot: Array, on_pick: Callable) -> void:
 			act_row.add_child(b)
 		"augment":
 			act_row.add_child(_make_event_accept("收下馈赠", on_pick))
+		"loan":
+			act_row.add_child(_make_event_accept("借下（+120金 / 下场暗注+2筹码）", on_pick))
+		"chips":
+			act_row.add_child(_make_event_accept("收下（下场开局 +3 筹码）", on_pick))
+		"gamble":
+			var gb := _make_event_accept("压上 20 本金（+80金，下场暗注）", on_pick)
+			if m.run_hp <= 20:
+				gb.disabled = true
+				gb.text = "本金不足（需 > 20）"
+			act_row.add_child(gb)
+		"upgrade":
+			act_row.add_child(_make_event_accept("修一张牌（随机 1 张 +1 级）", on_pick))
 
 	var no := Button.new()
 	no.text = "算了"
@@ -1010,7 +1040,7 @@ func show_tutorial_done(won: bool, gold: int) -> void:
 	_style_action_btn(real, "primary")
 	real.pressed.connect(m._restart)
 	row.add_child(real)
-	real.grab_focus()
+	real.call_deferred("grab_focus")
 
 	var home := Button.new()
 	home.text = "回到主页"
@@ -1141,25 +1171,80 @@ func show_extract() -> void:
 	if Profile.first_time("extract"):
 		_tip("离场 = 拿走桌上的钱。继续 = 再赌一个阶段，输了全没。")
 
+	# ---- 局内整备：保险箱 / 战利品上桌 / 地下黑市 ----
+	var prep_row := HBoxContainer.new()
+	prep_row.add_theme_constant_override("separation", 8)
+	prep_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(prep_row)
+
+	var safe_gold := Button.new()
+	var half_g: int = m.run_loot / 2
+	var half_fee := GameData.safebox_gold_fee(half_g)
+	safe_gold.custom_minimum_size = Vector2(150, 36)
+	safe_gold.add_theme_font_size_override("font_size", 12)
+	if m.safebox_gold_used:
+		safe_gold.text = "金币已寄回"
+		safe_gold.disabled = true
+	elif m.run_loot < 40:
+		safe_gold.text = "寄回一半金(需40+)"
+		safe_gold.disabled = true
+	else:
+		safe_gold.text = "寄回%d金(费%d)" % [half_g - half_fee, half_fee]
+		safe_gold.pressed.connect(func() -> void:
+			if m.safebox_send_half_gold():
+				show_extract())
+	prep_row.add_child(safe_gold)
+
+	var safe_card := Button.new()
+	safe_card.custom_minimum_size = Vector2(130, 36)
+	safe_card.add_theme_font_size_override("font_size", 12)
+	safe_card.text = "寄回战利品(%d)" % m.run_loot_cards.size()
+	safe_card.disabled = m.run_loot_cards.is_empty()
+	safe_card.pressed.connect(show_safebox_card_picker)
+	prep_row.add_child(safe_card)
+
+	var swap_btn := Button.new()
+	swap_btn.custom_minimum_size = Vector2(120, 36)
+	swap_btn.add_theme_font_size_override("font_size", 12)
+	swap_btn.text = "战利品上桌"
+	swap_btn.disabled = m.run_loot_cards.is_empty()
+	swap_btn.pressed.connect(show_loot_swap_picker)
+	prep_row.add_child(swap_btn)
+
+	var bm_btn := Button.new()
+	bm_btn.custom_minimum_size = Vector2(110, 36)
+	bm_btn.add_theme_font_size_override("font_size", 12)
+	bm_btn.text = "地下黑市"
+	bm_btn.pressed.connect(show_blackmarket)
+	prep_row.add_child(bm_btn)
+
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 12)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(row)
 
 	var leave := Button.new()
 	leave.text = "收手离场（带走 %d）" % m.run_loot
-	leave.custom_minimum_size = Vector2(236, 52)
+	leave.custom_minimum_size = Vector2(210, 52)
 	_style_action_btn(leave, "primary")
 	leave.pressed.connect(m._do_extract)
 	row.add_child(leave)
-	leave.grab_focus()
+	leave.call_deferred("grab_focus")
 
 	var push := Button.new()
 	push.text = next_hint
-	push.custom_minimum_size = Vector2(196, 52)
+	push.custom_minimum_size = Vector2(168, 52)
 	_style_action_btn(push, "gold")
 	push.pressed.connect(m._continue_run)
 	row.add_child(push)
+
+	var dark_btn := Button.new()
+	dark_btn.text = "暗注桌(掉×1.6)"
+	dark_btn.custom_minimum_size = Vector2(150, 52)
+	dark_btn.tooltip_text = "敌人本金 +20%、伤害 +15%；胜利金币 ×1.6 且保底掉 1 张词条卡。"
+	_style_action_btn(dark_btn, "danger")
+	dark_btn.pressed.connect(m._continue_dark_run)
+	row.add_child(dark_btn)
 
 
 func extract_note() -> String:
@@ -1336,6 +1421,7 @@ func show_run_deck(deck: Array, loot: Array, gold: int, hp: int) -> void:
 	_style_action_btn(close, "gold")
 	close.pressed.connect(m._close_run_deck)
 	m.overlay_box.add_child(close)
+	close.call_deferred("grab_focus")
 
 
 # 一块牌堆：标题 + 一排能点开的小牌。牌数多时最多列 9 张，剩下的写个「+N」。
@@ -1429,7 +1515,7 @@ func add_end_buttons(retry_text: String, with_continue := false, same_mode := tr
 	_style_action_btn(retry, "primary")
 	retry.pressed.connect(m._restart_same_mode if same_mode else m._restart)
 	row.add_child(retry)
-	retry.grab_focus()
+	retry.call_deferred("grab_focus")
 
 	var home := Button.new()
 	home.text = "回到主页"
@@ -1446,3 +1532,175 @@ func add_end_buttons(retry_text: String, with_continue := false, same_mode := tr
 		_style_action_btn(again, "gold")
 		again.pressed.connect(m._reopen_stage)
 		row.add_child(again)
+
+
+# ------------------------------------------------------------
+#  保险箱寄回战利品 / 战利品上桌 / 地下黑市
+# ------------------------------------------------------------
+func show_safebox_card_picker() -> void:
+	_begin()
+	var card := _make_modal_card(760.0, UiTheme.C_GOLD)
+	var vb: VBoxContainer = card[1]
+	vb.add_child(_make_pill("✦ 保险箱寄回（立即入收藏）", UiTheme.C_GOLD))
+
+	var info := Label.new()
+	info.text = "桌上战利金：%d　·　寄回每张卡需付其身价 25%% 的手续费" % m.run_loot
+	info.add_theme_font_size_override("font_size", 14)
+	info.add_theme_color_override("font_color", UiTheme.C_TEXT_DIM)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(info)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+
+	for i in m.run_loot_cards.size():
+		var idx: int = i
+		var c: Dictionary = m.run_loot_cards[idx]
+		var fee := GameData.safebox_card_fee(c)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 6)
+		col.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_child(m.cards.make_card(c, func() -> void: pass, Callable(), 0.72, GameData.desc_all_bets(c)))
+		var b := Button.new()
+		b.text = "寄回（费 %d 金）" % fee
+		b.custom_minimum_size = Vector2(140, 34)
+		b.disabled = m.run_loot < fee
+		b.pressed.connect(func() -> void:
+			if m.safebox_send_card(idx):
+				show_extract())
+		col.add_child(b)
+		row.add_child(col)
+
+	var back := Button.new()
+	back.text = "返回撤离点"
+	back.custom_minimum_size = Vector2(150, 42)
+	_style_action_btn(back, "subtle")
+	back.pressed.connect(show_extract)
+	vb.add_child(back)
+	back.call_deferred("grab_focus")
+
+
+func show_loot_swap_picker(picked_loot: int = -1) -> void:
+	_begin()
+	var card := _make_modal_card(900.0, UiTheme.C_GOLD)
+	var vb: VBoxContainer = card[1]
+	if picked_loot < 0:
+		vb.add_child(_make_pill("✦ 战利品上桌（第 1 步：选战利品）", UiTheme.C_GOLD))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_child(row)
+		for i in m.run_loot_cards.size():
+			var idx: int = i
+			var c: Dictionary = m.run_loot_cards[idx]
+			row.add_child(m.cards.make_card(c, func() -> void:
+				show_loot_swap_picker(idx), Callable(), 0.78, GameData.desc_all_bets(c)))
+	else:
+		vb.add_child(_make_pill("✦ 战利品上桌（第 2 步：选要替换的牌组卡）", UiTheme.C_GOLD))
+		var grid := GridContainer.new()
+		grid.columns = 5
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		vb.add_child(grid)
+		for i in m.run_deck.size():
+			var didx: int = i
+			var dc: Dictionary = m.run_deck[didx]
+			grid.add_child(m.cards.make_card(dc, func() -> void:
+				if m.swap_loot_into_deck(picked_loot, didx):
+					show_extract(), Callable(), 0.66, GameData.desc_all_bets(dc)))
+
+	var back := Button.new()
+	back.text = "返回撤离点"
+	back.custom_minimum_size = Vector2(150, 42)
+	_style_action_btn(back, "subtle")
+	back.pressed.connect(show_extract)
+	vb.add_child(back)
+	back.call_deferred("grab_focus")
+
+
+func show_blackmarket(deck_action: String = "") -> void:
+	_begin()
+	var card := _make_modal_card(820.0, Color("#B56CE8"))
+	var vb: VBoxContainer = card[1]
+	vb.add_child(_make_pill("✦ 地下黑市 · 仅本局生效", Color("#B56CE8")))
+
+	var status := Label.new()
+	status.text = "桌上战利金：%d　｜　当前本金：%d / %d　｜　本局牌组：%d 张" % [
+		m.run_loot, m.run_hp, m.run_hp_max, m.run_deck.size()]
+	status.add_theme_font_size_override("font_size", 15)
+	status.add_theme_color_override("font_color", UiTheme.C_TEXT)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(status)
+
+	if deck_action == "upgrade" or deck_action == "burn":
+		var tip := Label.new()
+		tip.text = "点击要%s的牌：" % ("临时升星 (+1级，180金)" if deck_action == "upgrade" else "销毁 (160金，整局限1次)")
+		tip.add_theme_font_size_override("font_size", 14)
+		tip.add_theme_color_override("font_color", UiTheme.C_GOLD_HI)
+		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(tip)
+
+		var grid := GridContainer.new()
+		grid.columns = 5
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		vb.add_child(grid)
+		for i in m.run_deck.size():
+			var idx: int = i
+			var dc: Dictionary = m.run_deck[idx]
+			grid.add_child(m.cards.make_card(dc, func() -> void:
+				var ok: bool = m.blackmarket_upgrade(idx) if deck_action == "upgrade" else m.blackmarket_burn(idx)
+				if ok:
+					show_blackmarket(), Callable(), 0.65, GameData.desc_all_bets(dc)))
+	else:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 14)
+		grid.add_theme_constant_override("v_separation", 12)
+		vb.add_child(grid)
+
+		var b1 := Button.new()
+		b1.text = "黑市急救：已用" if m.bm_used.has("heal") else "黑市急救：回血 +40（140 金）"
+		b1.custom_minimum_size = Vector2(340, 48)
+		b1.disabled = m.bm_used.has("heal") or m.run_loot < 140 or m.run_hp >= m.run_hp_max
+		b1.pressed.connect(func() -> void:
+			if m.blackmarket_heal():
+				show_blackmarket())
+		grid.add_child(b1)
+
+		var b2 := Button.new()
+		b2.text = "暗筹码：已购" if m.bm_used.has("chips") else "暗筹码：下场 +2 筹码（120 金）"
+		b2.custom_minimum_size = Vector2(340, 48)
+		b2.disabled = m.bm_used.has("chips") or m.run_loot < 120
+		b2.pressed.connect(func() -> void:
+			if m.blackmarket_chips():
+				show_blackmarket())
+		grid.add_child(b2)
+
+		var b3 := Button.new()
+		b3.text = "临时锻造：已用" if m.bm_used.has("upgrade") else "临时锻造：1 张卡 +1 级（180 金）"
+		b3.custom_minimum_size = Vector2(340, 48)
+		b3.disabled = m.bm_used.has("upgrade") or m.run_loot < 180
+		b3.pressed.connect(func() -> void: show_blackmarket("upgrade"))
+		grid.add_child(b3)
+
+		var b4 := Button.new()
+		b4.text = "烧牌精简：本局已达上限" if m.bm_burn_count >= 1 else "烧牌精简：销毁 1 张卡（160 金·限1次）"
+		b4.custom_minimum_size = Vector2(340, 48)
+		b4.disabled = m.bm_burn_count >= 1 or m.run_loot < 160 or m.run_deck.size() <= 7
+		b4.pressed.connect(func() -> void: show_blackmarket("burn"))
+		grid.add_child(b4)
+
+	var back := Button.new()
+	back.text = "返回撤离点" if deck_action == "" else "返回黑市"
+	back.custom_minimum_size = Vector2(160, 42)
+	_style_action_btn(back, "subtle")
+	back.pressed.connect(func() -> void:
+		if deck_action == "":
+			show_extract()
+		else:
+			show_blackmarket())
+	vb.add_child(back)
+	back.call_deferred("grab_focus")

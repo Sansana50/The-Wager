@@ -29,11 +29,11 @@ func _init() -> void:
 	Pad.register()
 
 	print("== 事件池 ==")
-	check(GameData.EVENTS.size() == 4, "共 4 个事件（实际 %d）" % GameData.EVENTS.size())
+	check(GameData.EVENTS.size() == 8, "共 8 个事件（实际 %d）" % GameData.EVENTS.size())
 	var kinds := {}
 	for ev in GameData.EVENTS:
 		kinds[str(ev.get("kind", ""))] = true
-	for k in ["sell", "gold", "heal", "augment"]:
+	for k in ["sell", "gold", "heal", "augment", "loan", "chips", "gamble", "upgrade"]:
 		check(kinds.has(k), "有 kind=%s 的事件" % k)
 
 	print("== 战利品为空时不出「陌生人」 ==")
@@ -108,6 +108,33 @@ func _init() -> void:
 	main.event_pick = {"id": "tip", "kind": "augment"}
 	main._on_event_pick("accept", -1)
 	check(main.run_augments.size() == 1, "augment 事件：拿到 1 个天赋（实际 %d）" % main.run_augments.size())
+
+	# loan / chips / gamble / upgrade
+	main.run_loot = 0
+	main.next_bonus_chips = 0
+	main.next_dark_table = false
+	main.event_pick = {"id": "loan", "kind": "loan"}
+	main._on_event_pick("accept", -1)
+	check(main.run_loot == 120 and main.next_bonus_chips == 2 and main.next_dark_table,
+		"loan 事件：+120金 +2筹码 +暗注")
+
+	main.next_bonus_chips = 0
+	main.event_pick = {"id": "chip_boost", "kind": "chips"}
+	main._on_event_pick("accept", -1)
+	check(main.next_bonus_chips == 3, "chips 事件：下场 +3 筹码")
+
+	main.run_hp = 80
+	main.run_loot = 0
+	main.next_dark_table = false
+	main.event_pick = {"id": "blood_gamble", "kind": "gamble"}
+	main._on_event_pick("accept", -1)
+	check(main.run_hp == 60 and main.run_loot == 80 and main.next_dark_table,
+		"gamble 事件：-20本金 +80金 +暗注")
+
+	main.run_deck = [GameData.make_card("press", 1, "")]
+	main.event_pick = {"id": "tune_deck", "kind": "upgrade"}
+	main._on_event_pick("accept", -1)
+	check(GameData.card_lv(main.run_deck[0]) == 2, "upgrade 事件：随机 1 张卡升到 Lv2")
 
 	print("== 事件送天赋也守互斥 ==")
 	# 已经拿了 double_down，事件不能再送同组的 slow_play / all_in

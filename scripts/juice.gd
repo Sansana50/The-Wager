@@ -13,6 +13,7 @@ const C_ORANGE := Color("#FFA554")   # 倍率变热
 const C_HEAT := Color("#FF7A5F")     # 倍率烫手
 
 const Settings = preload("res://scripts/settings.gd")
+const UiTheme = preload("res://scripts/ui_theme.gd")
 
 ## 所有飘字都挂在这个全屏层上。它在游戏 UI 之上、遮罩层之下。
 var layer: Control = null
@@ -82,6 +83,24 @@ func fly_card(card: Dictionary, cards_ref, from_global: Vector2, to_global: Vect
 	ghost.modulate = Color(1, 1, 1, 0.0)
 
 	var to := _local(to_global) - sz * 0.5
+	if str(UiTheme.v("table_style", "salon")) == "genshin":
+		ring_ripple(from_global, Color("#49A8E8"), 68.0, _t(0.28))
+		burst_sparks(from_global, 6)
+		var peak := _local(from_global) - sz * 0.5 + Vector2(0.0, -48.0)
+		ghost.rotation = deg_to_rad(-8.0)
+		var gtw := create_tween()
+		gtw.tween_property(ghost, "modulate:a", 1.0, _t(0.04))
+		gtw.parallel().tween_property(ghost, "position", peak, _t(0.11)) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		gtw.parallel().tween_property(ghost, "scale", Vector2(1.18, 1.18), _t(0.11)) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		gtw.parallel().tween_property(ghost, "rotation", 0.0, _t(0.11))
+		gtw.tween_property(ghost, "position", to, _t(0.18)) \
+			.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		gtw.parallel().tween_property(ghost, "scale", Vector2(0.45, 0.45), _t(0.18))
+		gtw.parallel().tween_property(ghost, "modulate:a", 0.0, _t(0.16)).set_delay(_t(0.02))
+		gtw.chain().tween_callback(ghost.queue_free)
+		return
 	ghost.rotation = randf_range(-0.06, 0.06)
 	var tw := create_tween()
 	tw.set_parallel(true)
@@ -260,22 +279,27 @@ func cash_out(mult: float, dmg: int, center_global: Vector2, target_global: Vect
 		1.0, mult, _t(0.22)) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.10)
+	var is_genshin := str(UiTheme.v("table_style", "salon")) == "genshin"
 	# 换算成伤害：这里只有一瞬间的停顿，然后是重量
 	tw.tween_callback(func() -> void:
 		label.text = "%d" % dmg
-		label.add_theme_font_size_override("font_size", 74)
-		label.add_theme_color_override("font_color", C_DMG)
-		label.scale = Vector2(1.18, 1.18)
+		label.add_theme_font_size_override("font_size", 78 if is_genshin else 74)
+		label.add_theme_color_override("font_color", Color("#FFF0BD") if is_genshin else C_DMG)
+		label.scale = Vector2(1.34, 1.34) if is_genshin else Vector2(1.18, 1.18)
+		if is_genshin:
+			ring_ripple(center_global, Color("#49A8E8"), 96.0, 0.34)
+			ring_ripple(center_global, C_GOLD, 64.0, 0.28)
+			burst_sparks(center_global, 12)
 	)
 	tw.tween_property(label, "scale", Vector2.ONE, 0.12) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		.set_trans(Tween.TRANS_BACK if is_genshin else Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	# 顿帧：数字定住 3 帧不动，眼睛才来得及读这个数。这就是「打击感」的来源，
 	# 不是更响的音效、也不是更大的抖动。
 	tw.tween_interval(0.06)
 	# 砸向庄家
 	var to := _local(target_global) - label.size * 0.5
 	tw.tween_property(label, "position", to, 0.24) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		.set_trans(Tween.TRANS_EXPO if is_genshin else Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(label, "scale", Vector2(0.45, 0.45), 0.24)
 	tw.parallel().tween_property(label, "modulate:a", 0.0, 0.24)
 	tw.tween_callback(label.queue_free)

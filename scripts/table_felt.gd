@@ -6,6 +6,7 @@ extends Control
 # ============================================================
 
 const UiTheme = preload("res://scripts/ui_theme.gd")
+const SwitchCompat = preload("res://scripts/switch_compat.gd")
 
 
 var _astrolabe_angle := 0.0
@@ -14,11 +15,13 @@ var _ukiyo_time := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if SwitchCompat.is_low_gpu():
+		set_process(false)
 
 
 func _process(delta: float) -> void:
 	var ts := str(UiTheme.v("table_style", "salon"))
-	if ts == "astrolabe" and DisplayServer.get_name() != "headless":
+	if (ts == "astrolabe" or ts == "genshin") and DisplayServer.get_name() != "headless":
 		_astrolabe_angle = fmod(_astrolabe_angle + delta * (TAU / 45.0), TAU)
 		queue_redraw()
 	elif ts == "ukiyo" and DisplayServer.get_name() != "headless":
@@ -44,6 +47,22 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# ---- 2) 根据主题桌面结构绘制：无框星盘 vs 红木镶金边 ----
+	if str(UiTheme.v("table_style", "salon")) == "genshin":
+		var cx := Vector2(w * 0.5, h * 0.52)
+		var ring_r := minf(w, h) * 0.39
+		draw_circle(cx, ring_r * 0.96, Color(0.20, 0.45, 0.85, 0.08), true, -1.0, true)
+		draw_arc(cx, ring_r, 0.0, TAU, 96, Color(c_gold.r, c_gold.g, c_gold.b, 0.30), 1.6, true)
+		draw_arc(cx, ring_r * 0.84, 0.0, TAU, 72, Color(0.29, 0.66, 0.91, 0.25), 1.2, true)
+		var elem_cols := [
+			Color("#4CD9A4"), Color("#49A8E8"), Color("#F06043"),
+			Color("#B072F5"), Color("#99D94C"), Color("#9BE0FF"), Color("#E0B85C")
+		]
+		for i in 7:
+			var a := _astrolabe_angle + float(i) * TAU / 7.0
+			var p := cx + Vector2(cos(a), sin(a)) * ring_r
+			draw_circle(p, 4.0, Color(elem_cols[i].r, elem_cols[i].g, elem_cols[i].b, 0.72), true, -1.0, true)
+		return
+
 	if str(UiTheme.v("table_style", "salon")) == "astrolabe":
 		var cx := Vector2(w * 0.5, h * 0.52)
 		var ring_r := minf(w, h) * 0.39

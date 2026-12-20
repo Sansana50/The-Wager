@@ -21,6 +21,7 @@ var _dealer_badge: PanelContainer = null
 
 func setup(animate := true) -> void:
 	_animate = animate
+	set_process(animate)
 
 
 func _ready() -> void:
@@ -46,15 +47,18 @@ func _build_dealer_badge() -> void:
 	var ts := str(UiTheme.v("table_style", "salon"))
 	var is_astrolabe := ts == "astrolabe"
 	var is_ukiyo := ts == "ukiyo"
+	var is_genshin := ts == "genshin"
 	var gold: Color = UiTheme.c("accent", C_GOLD)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = UiTheme.c("panel_card", Color(0.035, 0.082, 0.066, 0.90))
 	sb.border_color = Color(gold.r, gold.g, gold.b, 0.50)
 	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(99 if is_astrolabe else (4 if is_ukiyo else 14))
+	sb.set_corner_radius_all(99 if (is_astrolabe or is_genshin) else (4 if is_ukiyo else 14))
 	sb.corner_detail = 16
 	sb.anti_aliasing = true
-	if is_astrolabe:
+	if is_genshin:
+		sb.shadow_color = Color(0.29, 0.66, 0.91, 0.35)
+	elif is_astrolabe:
 		sb.shadow_color = Color(0.69, 0.49, 0.91, 0.25)
 	elif is_ukiyo:
 		sb.shadow_color = Color(0.85, 0.22, 0.16, 0.28)
@@ -84,7 +88,16 @@ func _build_dealer_badge() -> void:
   <path d="M27,62 L32,26 Q48,21 64,26 L69,62 Z" fill="url(#h)" stroke="url(#g)" stroke-width="2.4"/>
   <path d="M29,52 Q48,57 67,52 L68,58 Q48,63 28,58 Z" fill="#A82720" stroke="url(#g)" stroke-width="1.5"/>
 </svg>"""
-	if is_astrolabe:
+	if is_genshin:
+		svg = """<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <circle cx="48" cy="48" r="36" fill="#0F1C38" stroke="#E0B85C" stroke-width="2.4"/>
+  <circle cx="48" cy="48" r="27" fill="none" stroke="#49A8E8" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <polygon points="48,14 55,40 82,48 55,56 48,82 41,56 14,48 41,40" fill="#FFF0BD" fill-opacity="0.24" stroke="#FFF0BD" stroke-width="1.8"/>
+  <circle cx="48" cy="24" r="3" fill="#4CD9A4"/><circle cx="72" cy="48" r="3" fill="#49A8E8"/>
+  <circle cx="48" cy="72" r="3" fill="#F06043"/><circle cx="24" cy="48" r="3" fill="#B072F5"/>
+  <circle cx="48" cy="48" r="6" fill="#FFF0BD"/>
+</svg>"""
+	elif is_astrolabe:
 		svg = """<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
   <circle cx="48" cy="48" r="36" fill="#161024" stroke="#E3C98F" stroke-width="2.2"/>
   <circle cx="48" cy="48" r="24" fill="none" stroke="#B07CE8" stroke-width="1.4" stroke-dasharray="5 4"/>
@@ -130,6 +143,10 @@ func _position_dealer_badge() -> void:
 	if w < 100.0 or h < 100.0:
 		return
 	var ts := str(UiTheme.v("table_style", "salon"))
+	if ts == "genshin":
+		_dealer_badge.position = Vector2(w * 0.30 - 26.0, maxf(40.0, h * 0.08) + sin(_time * 1.4) * 3.0)
+		_dealer_badge.size = Vector2(52.0, 52.0)
+		return
 	if ts == "astrolabe":
 		_dealer_badge.position = Vector2(w * 0.50 - 26.0, maxf(18.0, h * 0.035) + sin(_time * 1.4) * 3.0)
 		_dealer_badge.size = Vector2(52.0, 52.0)
@@ -152,6 +169,9 @@ func _draw() -> void:
 	_position_dealer_badge()
 
 	var ts := str(UiTheme.v("table_style", "salon"))
+	if ts == "genshin":
+		_draw_genshin_stage(w, h)
+		return
 	if ts == "astrolabe":
 		_draw_astrolabe_stage(w, h)
 		return
@@ -382,3 +402,51 @@ func _draw_ukiyo_stage(w: float, h: float) -> void:
 	gold_line.border_color = Color(gold.r, gold.g, gold.b, 0.65)
 	gold_line.set_border_width_all(2)
 	draw_style_box(gold_line, Rect2(8, 8, w - 16, h - 16))
+
+
+## 七圣提瓦特专属迎宾牌桌（左置八角切角牌桌 + 七元素星盘）
+func _draw_genshin_stage(w: float, h: float) -> void:
+	var gold: Color = UiTheme.c("accent", Color("#E0B85C"))
+	var gold_hi: Color = UiTheme.c("accent_hi", Color("#FFF0BD"))
+	var c := Vector2(w * 0.30, h * 0.51)
+
+	# 1) 左侧八角切角牌桌轮廓
+	var tw := minf(w * 0.48, 560.0)
+	var th := minf(h * 0.78, 540.0)
+	var x0 := c.x - tw * 0.5
+	var y0 := c.y - th * 0.5
+	var x1 := c.x + tw * 0.5
+	var y1 := c.y + th * 0.5
+	var ch := 34.0
+	var oct := PackedVector2Array([
+		Vector2(x0 + ch, y0), Vector2(x1 - ch, y0),
+		Vector2(x1, y0 + ch), Vector2(x1, y1 - ch),
+		Vector2(x1 - ch, y1), Vector2(x0 + ch, y1),
+		Vector2(x0, y1 - ch), Vector2(x0, y0 + ch),
+		Vector2(x0 + ch, y0),
+	])
+	draw_colored_polygon(oct, Color(0.055, 0.11, 0.22, 0.86))
+	draw_polyline(oct, Color(gold.r, gold.g, gold.b, 0.65), 2.2, true)
+
+	# 2) 中央七圣七元素星盘
+	var outer_r := minf(tw, th) * 0.36
+	draw_circle(c, outer_r, Color(0.14, 0.32, 0.62, 0.12), true, -1.0, true)
+	draw_arc(c, outer_r, 0.0, TAU, 72, Color(gold.r, gold.g, gold.b, 0.40), 1.6, true)
+	draw_arc(c, outer_r * 0.80, 0.0, TAU, 64, Color(0.29, 0.66, 0.91, 0.32), 1.2, true)
+	var elem_cols := [
+		Color("#4CD9A4"), Color("#49A8E8"), Color("#F06043"),
+		Color("#B072F5"), Color("#99D94C"), Color("#9BE0FF"), Color("#E0B85C")
+	]
+	for i in 7:
+		var a := _time * 0.14 + float(i) * TAU / 7.0
+		var p := c + Vector2(cos(a), sin(a)) * outer_r
+		draw_circle(p, 4.5, Color(elem_cols[i].r, elem_cols[i].g, elem_cols[i].b, 0.88), true, -1.0, true)
+
+	# 3) 漂浮的星尘光粒
+	for i in 24:
+		var sx := fmod(float(i) * 0.413 + 0.07, 1.0)
+		var sy := fmod(float(i) * 0.679 + 0.13, 1.0)
+		var px := sx * w + sin(_time * 0.9 + float(i)) * 14.0
+		var py := fmod(sy - _time * (0.02 + float(i % 3) * 0.01) + 1.0, 1.0) * h
+		var alpha := 0.25 + 0.35 * sin(_time * 2.2 + float(i))
+		draw_circle(Vector2(px, py), 1.5 + float(i % 2), Color(gold_hi.r, gold_hi.g, gold_hi.b, maxf(0.05, alpha)), true, -1.0, true)
